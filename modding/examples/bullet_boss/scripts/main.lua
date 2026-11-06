@@ -102,7 +102,7 @@ function S:onTick(ctx)
       f.cool = 5 * SUB
       local a = m.inside and math.atan(m.y - f.py, m.x - f.px) or -math.pi / 2
       f.shots[#f.shots + 1] = { x = f.px, y = f.py, vx = math.cos(a) * 7 * K, vy = math.sin(a) * 7 * K }
-      sound.play(0x15, 60)
+      sound.play("base:sound/chime1", 60)
     end
 
     -- the boss
@@ -124,7 +124,7 @@ function S:onTick(ctx)
         f.boss.hp = 0
         f.over = "win"
         f.overT = 0
-        sound.play(0x53)
+        sound.play("base:sound/chime4")
         local best = save.get("best") or 0
         if f.lives > best then save.set("best", f.lives) end
       end
@@ -157,7 +157,7 @@ function S:onTick(ctx)
   if hit then
     f.lives = f.lives - 1
     f.inv = 90 * SUB
-    sound.play(0x2d)
+    sound.play("base:sound/click")
     -- a hit clears the bullets close to the ship
     local nb = 0
     for i = 1, #f.bullets do

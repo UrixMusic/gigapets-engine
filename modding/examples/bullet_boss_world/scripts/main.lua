@@ -23,7 +23,7 @@ local G = Game.hooks()
 local A = Area.hooks(ARENA)
 
 local f                          -- the fight, or nil
-local cam = { x = 0, y = 0 }     -- the camera's top left corner in the arena (camera.view tells us)
+local cam = { x = 0, y = 0, mx = 0, my = 0 } -- the camera: its top left corner in the arena, and the middle of its view (camera.view tells us both)
 local origin                     -- where the pet was before it came here: { area, x, y }
 
 local function fire(x, y, angle, speed, r, kind)
@@ -87,7 +87,11 @@ end
 -- ---- the camera: zoomed out, and we learn where it is ----
 local C = System.hooks("camera.view")
 function C:before(ctx) if f then ctx.zoom = ZOOM end end
-function C:after(ctx) cam.x, cam.y = ctx.camX, ctx.camY end
+function C:after(ctx)
+  cam.x, cam.y = ctx.camX, ctx.camY
+  -- the zoom scales around the middle of the VIEW, which is 320 x 240 in 4:3 but 426 x 240 in 16:9: take its size from the hook, not from 320
+  cam.mx, cam.my = ctx.camX + ctx.viewW / 2, ctx.camY + ctx.viewH / 2
+end
 
 -- start it with a middle click in the world
 function G:onTickStart(ctx)
@@ -127,11 +131,11 @@ function A:onTick(ctx)
     f.cool = f.cool - 1
     if (m.left or held.z) and f.cool <= 0 then
       f.cool = 5
-      local wx = cam.x + 160 + (m.x - 160) / ZOOM
-      local wy = cam.y + 120 + (m.y - 120) / ZOOM
+      local wx = cam.mx + (m.x - 160) / ZOOM -- (m.x is in the 320 picture, whose middle is the screen's middle)
+      local wy = cam.my + (m.y - 120) / ZOOM
       local a = math.atan(wy - cy, wx - cx)
       f.shots[#f.shots + 1] = { x = cx, y = cy, px = cx, py = cy, vx = math.cos(a) * 9, vy = math.sin(a) * 9 }
-      sound.play(0x15, 60)
+      sound.play("base:sound/chime1", 60)
     end
 
     -- the boss swings about the arena
@@ -153,7 +157,7 @@ function A:onTick(ctx)
         f.boss.hp = 0
         f.over = "win"
         f.overT = 0
-        sound.play(0x53)
+        sound.play("base:sound/chime4")
         player.react("happy")
         local best = save.get("best") or 0
         if f.lives > best then save.set("best", f.lives) end
@@ -183,7 +187,7 @@ function A:onTick(ctx)
   if hit then
     f.lives = f.lives - 1
     f.inv = 90
-    sound.play(0x2d)
+    sound.play("base:sound/click")
     camera.shake()
     player.react("sad")
     local nb = 0 -- a hit clears the bullets close to the pet
@@ -204,7 +208,7 @@ function G:onPostWorld(g)
   if not f or area.current() ~= ARENA then return end
   local ox = (g.w - 320) // 2                  -- (426 wide in 16:9: the picture sits in the middle)
   local z, a = ZOOM, g.alpha
-  local cx, cy = cam.x + 160, cam.y + 120      -- the middle of the view, which the zoom scales around
+  local cx, cy = cam.mx, cam.my                -- the middle of the view, which the zoom scales around
   local function sx(wx) return math.floor(ox + 160 + (wx - cx) * z) end
   local function sy(wy) return math.floor(120 + (wy - cy) * z) end
   local function lerp(p, c) return p + (c - p) * a end
