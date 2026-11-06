@@ -1,0 +1,38 @@
+[
+ {
+  "type": "text",
+  "mode": "add",
+  "id": "bullet_boss_world:str/boss",
+  "text": "Gloop King"
+ },
+ {
+  "type": "text",
+  "mode": "add",
+  "id": "bullet_boss_world:str/lives",
+  "text": "Lives"
+ },
+ {
+  "type": "text",
+  "mode": "add",
+  "id": "bullet_boss_world:str/win",
+  "text": "You win!"
+ },
+ {
+  "type": "text",
+  "mode": "add",
+  "id": "bullet_boss_world:str/lose",
+  "text": "Game over"
+ },
+ {
+  "type": "text",
+  "mode": "add",
+  "id": "bullet_boss_world:str/help",
+  "text": "Arrows: move   Mouse: aim   Left button or Z: shoot"
+ },
+ {
+  "type": "text",
+  "mode": "add",
+  "id": "bullet_boss_world:str/bullets",
+  "text": "Bullets: {n}"
+ }
+]

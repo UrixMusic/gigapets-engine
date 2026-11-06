@@ -1,0 +1,7 @@
+{
+  "id": "bullet_boss_world",
+  "name": "Bullet Boss (world)",
+  "version": "1.0",
+  "game_api": "1",
+  "description": "A bullet-hell boss fight in the walking world: your pet is the ship, in its own arena with the camera zoomed out. Middle click to start. Arrows move, the mouse aims, left button (or Z) shoots. Digging, talking and the menu are off during the fight."
+}
