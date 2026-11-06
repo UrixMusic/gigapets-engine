@@ -26,7 +26,19 @@ I ran the fight's Lua in the script host with the boss firing 1, 10, 30 and 60 t
 | 30x | about 1,200 | 0.49 / 2.30 ms | 0.64 / 2.53 ms | about 2,000 |
 | 60x | about 1,900 (the script's own cap of 2,000) | 0.68 / 5.46 ms | 0.89 / 4.16 ms | about 2,060 |
 
-A step is 33 ms, so the script is a small part of it even at nearly 2,000 bullets. The limits that matter are the **draw calls a frame** (4,000 across all mods: a circle is one call, so a few thousand bullets is the ceiling) and the 1,000,000 instructions one call into a script may use (nowhere near it here). I also ran the 1,200 and 1,900 bullet cases in the real game: they started, drew, and closed with no errors. I did not measure the game's frame rate while drawing them, only the script's side; try it and see how the window feels.
+A step is 33 ms, so the script is a small part of it even at nearly 2,000 bullets. (Those numbers are for the scene at 30 steps a second.) The limits that matter are the **draw calls a frame** (4,000 across all mods: a circle is one call, so a few thousand bullets is the ceiling) and the 1,000,000 instructions one call into a script may use (nowhere near it here). I also ran the 1,200 and 1,900 bullet cases in the real game: they started, drew, and closed with no errors. I did not measure the game's frame rate while drawing them, only the script's side; try it and see how the window feels.
+
+## Running it faster: `scene.setRate`
+
+The fight runs at **120 steps a second** (`RATE` at the top of the script): `scene.setRate(RATE)` in `onOpen` makes the scene's `onTick` run four times for each game step. The world is frozen during a scene, so nothing else changes. The script scales distances by `K = 30 / RATE` and timers by `SUB = RATE // 30` so the fight plays the same at any rate: the bullets and the ship move in smaller steps and hits are checked four times as often. Script time per game step with the boss firing 1x / 30x / 60x as much (about 40 / 1,200 / 1,900 bullets), averaged:
+
+| `RATE` | 1x | 30x | 60x |
+|---|---|---|---|
+| 30 | 0.02 ms | 0.5 ms | 0.7 ms |
+| 120 | 0.08 ms | 1.7 ms | 2.0 ms |
+| 240 | 0.15 ms | 2.9 ms | 3.7 ms |
+
+Even 240 steps a second with nearly 2,000 bullets is about 4 ms of the 33 ms a game step has. (I did not measure drawing, only the script.) The scene ran at 120 Hz in the real game with no errors.
 
 ## Ideas to take it further
 

@@ -161,6 +161,7 @@ public:
     auto drawFrame()
     {
         renderAlpha = smoothCam ? float(std::min(acc * tickHz(), 1.0)) : 1.f;
+        scripts.setFrame(renderAlpha, gp::logicalW()); // g.alpha / g.screenW for the scripts' drawing
         const float petFX = smoothAt(prevPos.x, pos.x), petFY = smoothAt(prevPos.y, pos.y); // pet's drawn position
         float zoom = 1.f, angle = 0.f;
         float camX = clampCamF(petFX - W / 2, cur->img.w, W);

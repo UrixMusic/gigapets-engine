@@ -1986,6 +1986,9 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
             E.exposeFn("area.legacyId", "int", [&] { return gp::EngineValue::ofInt(cur->def->legacyId); });
             E.exposeFn("area.width", "int", [&] { return gp::EngineValue::ofInt(cur->def->widthPx()); }, {}, "pixels");
             E.exposeFn("area.height", "int", [&] { return gp::EngineValue::ofInt(cur->def->heightPx()); }, {}, "pixels");
+            E.exposeFn("display.width", "int", [&] { return gp::EngineValue::ofInt(gp::logicalW()); }, {}, "the whole screen's width: 320 (4:3), or 426 (16:9). The picture the game and its menus use is 320 x 240 either way");
+            E.exposeFn("display.wide", "int", [&] { return gp::EngineValue::ofInt(gp::logicalW() > 320 ? 1 : 0); }, {}, "1 in 16:9");
+            E.exposeFn("display.smooth", "int", [&] { return gp::EngineValue::ofInt(smoothCam ? 1 : 0); }, {}, "1 with the smooth camera (interpolation) on: the world is drawn between the 30 Hz steps");
             E.exposeFn("npcs.count", "int", [&] { return gp::EngineValue::ofInt(int(npcs.size())); });
             // gameplay numbers (engine/tuning.hpp): the base game's values until a mod sets them
             gp::Tuning &T = gp::tuning();

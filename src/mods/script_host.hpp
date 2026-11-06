@@ -355,6 +355,7 @@ namespace gp
             bind("scene", "open", l_scOpen);
             bind("scene", "close", l_scClose);
             bind("scene", "isOpen", l_scIsOpen);
+            bind("scene", "setRate", l_scSetRate);
             bind("objective", "set", l_objSet);
             bind("objective", "clear", l_objClear);
             bind("objective", "has", l_objHas);
@@ -403,6 +404,24 @@ namespace gp
         // The game calls this once a step with what the mouse is doing (input.mouse(), and ctx.mouse of the tick hooks).
         void setMouse(const MouseState &m) { mouse_ = m; }
         void setUi(UiHooks h) { ui_ = std::move(h); }
+        // g.alpha, g.screenW, g.screenH on the drawing handle at the top of the stack. alpha: how far between the last step and the next this frame is (0 to 1; with the
+        // smooth camera off it is always 1): a mod that keeps where a thing was a step ago draws it at prev + (cur - prev) * g.alpha and it glides at the frame rate.
+        // screenW / screenH: the whole screen (320 x 240, or 426 x 240 in 16:9). Only onPostDraw can draw outside the 320 x 240 picture, so elsewhere they just say which it is.
+        void pushFrameFields(lua_State *L) const
+        {
+            lua_pushnumber(L, frameAlpha_);
+            lua_setfield(L, -2, "alpha");
+            lua_pushinteger(L, screenW_);
+            lua_setfield(L, -2, "screenW");
+            lua_pushinteger(L, 240);
+            lua_setfield(L, -2, "screenH");
+        }
+        // The game calls this each frame before the scripts draw: g.alpha and g.screenW (see pushFrameFields)
+        void setFrame(float alpha, int screenW)
+        {
+            frameAlpha_ = alpha;
+            screenW_ = screenW;
+        }
         // A script has called ui.focus / ui.activate / input.block: it points at the menus itself, so the game leaves its own pointing (Menu Pointing) alone.
         bool uiUsed() const { return uiUsed_; }
 
@@ -967,12 +986,36 @@ namespace gp
             sceneOpen_ = true;
             sceneId_ = id;
             sceneTicks_ = 0;
+            sceneRate_ = 30;
             closeRequested_ = false;
             sceneCmds_.clear();
             runHook(sceneHooks_, 'S', id, "onOpen", [&] { pushSceneArg(); }, nullptr);
             checkSceneFailed("onOpen");
         }
+        // One step of the open scene: its onTick runs sceneRate_ / 30 times (scene.setRate), each with ctx.dt = 1 / rate. The keys and mouse buttons that went down this step
+        // are seen by the first of them only; what is held (and the cursor) by all.
         bool tickScene(const SceneInput &in)
+        {
+            const int n = std::clamp(sceneRate_ / 30, 1, 8);
+            if (n == 1)
+                return tickSceneOnce(in, 1.0 / 30.0);
+            const MouseState mouseNow = mouse_;
+            bool ran = false;
+            for (int k = 0; k < n && sceneOpen_ && !closeRequested_; ++k)
+            {
+                SceneInput s = in;
+                if (k > 0)
+                {
+                    s.z = s.x = s.left = s.right = s.up = s.down = false;
+                    mouse_.pressedLeft = mouse_.pressedRight = mouse_.pressedMiddle = false;
+                    mouse_.wheel = 0;
+                }
+                ran = tickSceneOnce(s, 1.0 / (30.0 * n));
+            }
+            mouse_ = mouseNow;
+            return ran;
+        }
+        bool tickSceneOnce(const SceneInput &in, double dt)
         {
             if (!sceneOpen_ || closeRequested_)
                 return false;
@@ -1001,7 +1044,7 @@ namespace gp
                                          lua_setfield(L_, -2, "mouse");
                                          lua_pushinteger(L_, sceneTicks_);
                                          lua_setfield(L_, -2, "tick");
-                                         lua_pushnumber(L_, 1.0 / 30.0);
+                                         lua_pushnumber(L_, dt);
                                          lua_setfield(L_, -2, "dt"); },
                                      nullptr);
             checkSceneFailed("onTick");
@@ -1022,7 +1065,8 @@ namespace gp
                             lua_pushlightuserdata(L_, this);
                             lua_pushcclosure(L_, f, 1);
                             lua_setfield(L_, -2, name);
-                        } },
+                        }
+                        pushFrameFields(L_); },
                     nullptr);
             drawing_ = false;
             checkSceneFailed("onDraw");
@@ -1044,6 +1088,7 @@ namespace gp
                     lua_pushcclosure(L_, f, 1);
                     lua_setfield(L_, -2, name);
                 }
+                pushFrameFields(L_);
             };
             drawing_ = hud_ = true;
             runHook(gameHooks_, 'G', "", "onHud", fns, nullptr);
@@ -1074,6 +1119,7 @@ namespace gp
                 lua_setfield(L_, -2, "w");
                 lua_pushinteger(L_, 240);
                 lua_setfield(L_, -2, "h");
+                pushFrameFields(L_);
             };
             drawing_ = hud_ = true;
             runHook(gameHooks_, 'G', "", hook, fns, nullptr);
@@ -1559,6 +1605,9 @@ namespace gp
         bool sceneOpen_ = false, closeRequested_ = false, drawing_ = false, hud_ = false, canvasOpen_ = false;
         std::string sceneId_, pendingOpen_;
         long sceneTicks_ = 0;
+        int sceneRate_ = 30; // steps a second of the open scene's onTick (scene.setRate)
+        float frameAlpha_ = 1.f; // g.alpha: how far between the last step and the next the frame is (the game sets it each frame)
+        int screenW_ = 320;      // g.screenW: the whole screen's width (320, or 426 in 16:9)
         std::vector<DrawCmd> sceneCmds_;
         int argKind_ = 0, resultKind_ = 0; // 0 none, 1 number, 2 string, 3 boolean
         double argNum_ = 0, resultNum_ = 0;
@@ -2344,6 +2393,18 @@ namespace gp
             if (!known)
                 return luaL_error(L, "scene.open: no scene '%s' (define it with Scene.hooks(\"%s\"))", id, id);
             lua_pushboolean(L, accepted);
+            return 1;
+        }
+        // scene.setRate(hz) -> the rate it set: how many times a second the open scene's onTick runs, 30 (the default, set again each time a scene opens) to 240 in steps of 30
+        // (another number is rounded to one). The world is frozen while a scene is up, so nothing else changes; ctx.dt is 1 / hz, ctx.tick counts the faster steps, and what went down
+        // this step (ctx.input, ctx.mouse.pressed, ctx.mouse.wheel) is seen by the first of them only, while ctx.held and the cursor are seen by all. Scale speeds and timers by ctx.dt.
+        static int l_scSetRate(lua_State *L)
+        {
+            ScriptHost &h = self(L);
+            const lua_Number hz = luaL_checknumber(L, 1);
+            luaL_argcheck(L, hz >= 1 && hz <= 100000, 1, "a rate in steps a second (30 to 240)");
+            h.sceneRate_ = std::clamp(int(std::lround(hz / 30.0)), 1, 8) * 30;
+            lua_pushinteger(L, h.sceneRate_);
             return 1;
         }
         // scene.close([result]) -> true if a scene was open. The scene closes at the end of this tick (the screen fades); `result` (a number,

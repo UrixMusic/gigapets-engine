@@ -8,18 +8,26 @@
 local G = Game.hooks()
 local S = Scene.hooks("bullet_boss:scene/fight")
 
+local f -- the fight
+
 -- knobs (a test raises STRESS to see how many bullets the game copes with; GODMODE makes the ship unhittable)
+-- RATE: the scene runs its onTick this many times a second (scene.setRate, 30 to 240). The world is frozen while a scene is up, so a finer step costs nothing else:
+-- bullets move in smaller steps and hits are checked more often. Everything below is written for 30 steps a second and scaled by K (distance per tick) and SUB
+-- (ticks per 30 Hz step), so the fight plays the same at any RATE.
 local STRESS, GODMODE = 1, false
+local RATE = 120
+local SUB = RATE // 30
+local K = 30 / RATE
+local function every(n) return f.tick % (n * SUB) == 0 end -- true every n 30 Hz steps
 
 local BOSS_HP, BOSS_R = 400, 22
-local SHIP_SPEED, SHIP_R = 2.4, 3
+local SHIP_SPEED, SHIP_R = 2.4 * K, 3
 local MAX_BULLETS = 2000
 
-local f -- the fight
 
 local function fire(x, y, angle, speed, r, kind)
   if #f.bullets >= MAX_BULLETS then return end
-  f.bullets[#f.bullets + 1] = { x = x, y = y, vx = math.cos(angle) * speed, vy = math.sin(angle) * speed, r = r or 3, kind = kind or 1 }
+  f.bullets[#f.bullets + 1] = { x = x, y = y, vx = math.cos(angle) * speed * K, vy = math.sin(angle) * speed * K, r = r or 3, kind = kind or 1 }
 end
 
 local function ring(x, y, n, speed, offset, r, kind)
@@ -37,25 +45,25 @@ local function bossAttack()
   local ph = phase()
   for _ = 1, STRESS do
     if ph == 1 then
-      if t % 4 == 0 then f.spin = f.spin + 0.33; fire(b.x, b.y, f.spin, 1.5, 3, 1) end
-      if t % 90 == 0 then ring(b.x, b.y, 16, 1.0, rand.int(0, 628) / 100, 4, 2) end
+      if every(4) then f.spin = f.spin + 0.33; fire(b.x, b.y, f.spin, 1.5, 3, 1) end
+      if every(90) then ring(b.x, b.y, 16, 1.0, rand.int(0, 628) / 100, 4, 2) end
     elseif ph == 2 then
-      if t % 3 == 0 then
+      if every(3) then
         f.spin = f.spin + 0.27
         fire(b.x, b.y, f.spin, 1.7, 3, 1)
         fire(b.x, b.y, -f.spin + math.pi, 1.7, 3, 1)
       end
-      if t % 60 == 0 then -- an aimed burst of five
+      if every(60) then -- an aimed burst of five
         local a = math.atan(f.py - b.y, f.px - b.x)
         for k = -2, 2 do fire(b.x, b.y, a + k * 0.16, 2.6, 3, 3) end
       end
     else
-      if t % 2 == 0 then
+      if every(2) then
         f.spin = f.spin + 0.21
         for arm = 0, 2 do fire(b.x, b.y, f.spin + arm * 2.094, 2.0, 3, 1) end
       end
-      if t % 70 == 0 then ring(b.x, b.y, 28, 1.4, rand.int(0, 628) / 100, 4, 2) end
-      if t % 45 == 0 then
+      if every(70) then ring(b.x, b.y, 28, 1.4, rand.int(0, 628) / 100, 4, 2) end
+      if every(45) then
         local a = math.atan(f.py - b.y, f.px - b.x)
         for k = -3, 3 do fire(b.x, b.y, a + k * 0.12, 3.0, 3, 3) end
       end
@@ -64,6 +72,7 @@ local function bossAttack()
 end
 
 function S:onOpen(ctx)
+  scene.setRate(RATE)
   f = { px = 160, py = 205, lives = 3, inv = 0, cool = 0, tick = 0, spin = 0, over = nil, overT = 0,
         boss = { x = 160, y = 55, hp = BOSS_HP }, bullets = {}, shots = {}, stars = {} }
   for i = 1, 40 do f.stars[i] = { x = rand.int(0, 319), y = rand.int(0, 239), s = rand.int(1, 3) } end
@@ -76,7 +85,7 @@ function S:onTick(ctx)
 
   if f.over then
     f.overT = f.overT + 1
-    if f.overT > 150 then scene.close(f.over == "win" and f.lives or 0) end
+    if f.overT > 150 * SUB then scene.close(f.over == "win" and f.lives or 0) end
     -- the bullets keep drifting for the show
   else
     -- the ship
@@ -90,16 +99,16 @@ function S:onTick(ctx)
     -- shooting: toward the cursor if it is over the picture, else straight up
     f.cool = f.cool - 1
     if (m.left or held.z) and f.cool <= 0 then
-      f.cool = 5
+      f.cool = 5 * SUB
       local a = m.inside and math.atan(m.y - f.py, m.x - f.px) or -math.pi / 2
-      f.shots[#f.shots + 1] = { x = f.px, y = f.py, vx = math.cos(a) * 7, vy = math.sin(a) * 7 }
+      f.shots[#f.shots + 1] = { x = f.px, y = f.py, vx = math.cos(a) * 7 * K, vy = math.sin(a) * 7 * K }
       sound.play(0x15, 60)
     end
 
     -- the boss
     local b = f.boss
-    b.x = 160 + 95 * math.sin(f.tick / 75)
-    b.y = 55 + 14 * math.sin(f.tick / 40)
+    b.x = 160 + 95 * math.sin(f.tick / (75 * SUB))
+    b.y = 55 + 14 * math.sin(f.tick / (40 * SUB))
     bossAttack()
   end
 
@@ -147,7 +156,7 @@ function S:onTick(ctx)
 
   if hit then
     f.lives = f.lives - 1
-    f.inv = 90
+    f.inv = 90 * SUB
     sound.play(0x2d)
     -- a hit clears the bullets close to the ship
     local nb = 0
@@ -165,7 +174,7 @@ local COLORS = { { 255, 90, 90 }, { 120, 200, 255 }, { 255, 220, 80 } }
 
 function S:onDraw(g)
   g.clear({ 8, 10, 28 })
-  for _, st in ipairs(f.stars) do g.rect(st.x, math.floor((st.y + f.tick * st.s * 0.3) % 240), 1, 1, { 120, 120, 160 }) end
+  for _, st in ipairs(f.stars) do g.rect(st.x, math.floor((st.y + f.tick * K * st.s * 0.3) % 240), 1, 1, { 120, 120, 160 }) end
 
   -- the boss
   local b = f.boss
@@ -188,7 +197,7 @@ function S:onDraw(g)
   end
 
   -- the ship: blinks while it cannot be hurt
-  if f.over ~= "lose" and (f.inv == 0 or f.tick % 6 < 3) then
+  if f.over ~= "lose" and (f.inv == 0 or (f.tick // SUB) % 6 < 3) then
     g.circle(math.floor(f.px), math.floor(f.py), 7, { 80, 160, 255 })
     g.circle(math.floor(f.px), math.floor(f.py), SHIP_R, { 255, 255, 255 })
   end
@@ -202,7 +211,7 @@ function S:onDraw(g)
   g.text("bullet_boss:str/bullets", 312, 224, { align = "right", vars = { n = #f.bullets } })
   if f.over == "win" then g.text("bullet_boss:str/win", 160, 110, { align = "center" })
   elseif f.over == "lose" then g.text("bullet_boss:str/lose", 160, 110, { align = "center" }) end
-  if f.tick < 150 then g.text("bullet_boss:str/help", 160, 84, { align = "center" }) end
+  if f.tick < 150 * SUB then g.text("bullet_boss:str/help", 160, 84, { align = "center" }) end
   local m = input.mouse()
   if m.inside then
     g.circle(math.floor(m.x), math.floor(m.y), 5, { 255, 255, 255 }, false)
