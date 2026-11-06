@@ -1,0 +1,9 @@
+[
+  { "type": "text", "mode": "add", "id": "bullet_boss:str/boss", "text": "Gloop King" },
+  { "type": "text", "mode": "add", "id": "bullet_boss:str/lives", "text": "Lives" },
+  { "type": "text", "mode": "add", "id": "bullet_boss:str/bullets", "text": "Bullets: {n}" },
+  { "type": "text", "mode": "add", "id": "bullet_boss:str/win", "text": "You win!" },
+  { "type": "text", "mode": "add", "id": "bullet_boss:str/lose", "text": "Game over" },
+  { "type": "text", "mode": "add", "id": "bullet_boss:str/best", "text": "Best: {n} lives left" },
+  { "type": "text", "mode": "add", "id": "bullet_boss:str/help", "text": "Arrows: move   Mouse: aim   Left button or Z: shoot   X: give up" }
+]

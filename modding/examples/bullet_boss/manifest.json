@@ -1,0 +1,7 @@
+{
+  "id": "bullet_boss",
+  "name": "Bullet Boss",
+  "version": "1.0",
+  "game_api": "1",
+  "description": "A bullet-hell boss fight in one scene. Middle click in the world to start. Arrow keys move, the mouse aims, hold the left button (or Z) to shoot. Three phases, 3 lives. All Lua, no art."
+}
