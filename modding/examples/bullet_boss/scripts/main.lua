@@ -180,7 +180,7 @@ function S:onDraw(g)
   local b = f.boss
   local ph = phase()
   local bc = ph == 1 and { 90, 200, 110 } or ph == 2 and { 220, 170, 60 } or { 230, 70, 70 }
-  local bx, by = math.floor(b.x), math.floor(b.y)
+  local bx, by = b.x, b.y -- (drawing positions may have fractions)
   g.circle(bx, by, BOSS_R, bc)
   g.circle(bx, by, BOSS_R - 7, { 30, 30, 40 })
   g.circle(bx - 7, by - 3, 3, { 255, 255, 255 })
@@ -189,17 +189,17 @@ function S:onDraw(g)
   -- the bullets and the ship's shots (the drawing calls take whole numbers)
   for i = 1, #f.bullets do
     local bl = f.bullets[i]
-    g.circle(math.floor(bl.x), math.floor(bl.y), bl.r, COLORS[bl.kind])
+    g.circle(bl.x, bl.y, bl.r, COLORS[bl.kind])
   end
   for i = 1, #f.shots do
     local s = f.shots[i]
-    g.rect(math.floor(s.x) - 1, math.floor(s.y) - 1, 3, 3, { 255, 255, 255 })
+    g.rect(s.x - 1, s.y - 1, 3, 3, { 255, 255, 255 })
   end
 
   -- the ship: blinks while it cannot be hurt
   if f.over ~= "lose" and (f.inv == 0 or (f.tick // SUB) % 6 < 3) then
-    g.circle(math.floor(f.px), math.floor(f.py), 7, { 80, 160, 255 })
-    g.circle(math.floor(f.px), math.floor(f.py), SHIP_R, { 255, 255, 255 })
+    g.circle(f.px, f.py, 7, { 80, 160, 255 })
+    g.circle(f.px, f.py, SHIP_R, { 255, 255, 255 })
   end
 
   -- the HUD
@@ -214,8 +214,8 @@ function S:onDraw(g)
   if f.tick < 150 * SUB then g.text("bullet_boss:str/help", 160, 84, { align = "center" }) end
   local m = input.mouse()
   if m.inside then
-    g.circle(math.floor(m.x), math.floor(m.y), 5, { 255, 255, 255 }, false)
-    g.rect(math.floor(m.x) - 1, math.floor(m.y) - 1, 3, 3, { 255, 255, 255 })
+    g.circle(m.x, m.y, 5, { 255, 255, 255 }, false)
+    g.rect(m.x - 1, m.y - 1, 3, 3, { 255, 255, 255 })
   end
 end
 

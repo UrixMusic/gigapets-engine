@@ -26,10 +26,12 @@ b.x, b.y = b.x + b.vx, b.y + b.vy
 -- in onDraw (every frame): draw it between the two
 local x = b.px + (b.x - b.px) * g.alpha
 local y = b.py + (b.y - b.py) * g.alpha
-g.circle(math.floor(x), math.floor(y), 3, color)
+g.circle(x, y, 3, color) -- positions may have fractions: see below
 ```
 
 With `g.alpha` at 1 (smooth camera off) this draws exactly where the thing is, as before.
+
+**Fractions are drawn.** `g.rect`, `g.circle`, `g.line` and `g.sprite` take positions and sizes with fractions and draw them at the window's resolution, not snapped to whole pixels of the 320 x 240 picture. This matters with the smooth camera: the world scrolls in fractions of a pixel, so a thing drawn at a whole pixel would shimmer against it. (`g.text` and `g.num` still take whole numbers.) A number that is not finite (nan, infinity) or beyond a million is an error.
 
 ## Faster ticks for a scene: `scene.setRate`
 

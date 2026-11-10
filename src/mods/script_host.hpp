@@ -237,6 +237,10 @@ namespace gp
         };
         Kind kind = Kind::Clear;
         int x = 0, y = 0, w = 0, h = 0;
+        // Rect, Circle (fw = the radius), Line and Sprite: the same numbers as given, with their fractions, when `precise` (what g.rect / circle / line / sprite make: a position
+        // like 100.4 is drawn at 100.4, not at 100). x, y, w, h, x2, y2 keep the rounded values for anything that reads whole numbers.
+        float fx = 0, fy = 0, fw = 0, fh = 0, fx2 = 0, fy2 = 0;
+        bool precise = false;
         int r = 0, g = 0, b = 0, a = 255; // Clear, Rect
         bool fill = true;                 // Rect: false = an outline
         int blend = 0;                    // Rect: 0 normal (alpha), 1 add (lighten), 2 multiply (darken / tint)
@@ -2524,12 +2528,22 @@ namespace gp
             self(L).sceneCmds_.push_back(std::move(d));
             return 0;
         }
+        // A position or size for the drawing calls: any number (whole or with a fraction), nothing wild. The fraction is drawn: a thing at 100.4 is 0.4 further than one at 100.
+        static double drawCoord(lua_State *L, int idx)
+        {
+            const double v = luaL_checknumber(L, idx);
+            luaL_argcheck(L, std::isfinite(v) && std::fabs(v) <= 1000000.0, idx, "a number that is not huge");
+            return v;
+        }
+        static int roundCoord(double v) { return int(std::lround(v)); }
         // g.rect(x, y, w, h, color [, fill = true [, mode = "blend"]]): mode "add" lightens what is under it, "mul" multiplies it (darken / tint), "blend" is the usual alpha
-        // g.rect(x, y, w, h, color [, fill = true])
+        // g.rect(x, y, w, h, color [, fill = true]): x, y, w and h may have fractions (g.circle, g.line and g.sprite too): they are drawn where they are, at the window's resolution,
+        // not snapped to the 320 x 240 picture's pixels, so a thing at 100.4 sits a little right of one at 100 and glides with the smooth camera. Not nan, infinity or beyond a million.
         static int l_gRect(lua_State *L)
         {
             drawGuard(L);
-            const int x = int(luaL_checkinteger(L, 1)), y = int(luaL_checkinteger(L, 2)), w = int(luaL_checkinteger(L, 3)), hh = int(luaL_checkinteger(L, 4));
+            const double fx = drawCoord(L, 1), fy = drawCoord(L, 2), fw = drawCoord(L, 3), fh = drawCoord(L, 4);
+            const int x = roundCoord(fx), y = roundCoord(fy), w = roundCoord(fw), hh = roundCoord(fh);
             int c[4];
             colourArg(L, 5, c);
             const bool fill = lua_isnoneornil(L, 6) || lua_toboolean(L, 6);
@@ -2548,6 +2562,11 @@ namespace gp
             d.y = y;
             d.w = w;
             d.h = hh;
+            d.fx = float(fx);
+            d.fy = float(fy);
+            d.fw = float(fw);
+            d.fh = float(fh);
+            d.precise = true;
             d.r = c[0];
             d.g = c[1];
             d.b = c[2];
@@ -2624,16 +2643,21 @@ namespace gp
             const float al = optNum(L, idx, "alpha", 1.f);
             d.ta = int(al < 0.f ? 0.f : al > 1.f ? 255.f : al * 255.f + 0.5f);
         }
-        // g.line(x1, y1, x2, y2, color [, width = 1])
+        // g.line(x1, y1, x2, y2, color [, width = 1]): positions may have fractions (see g.rect)
         static int l_gLine(lua_State *L)
         {
             drawGuard(L);
             DrawCmd d;
             d.kind = DrawCmd::Kind::Line;
-            d.x = int(luaL_checkinteger(L, 1));
-            d.y = int(luaL_checkinteger(L, 2));
-            d.x2 = int(luaL_checkinteger(L, 3));
-            d.y2 = int(luaL_checkinteger(L, 4));
+            d.fx = float(drawCoord(L, 1));
+            d.fy = float(drawCoord(L, 2));
+            d.fx2 = float(drawCoord(L, 3));
+            d.fy2 = float(drawCoord(L, 4));
+            d.precise = true;
+            d.x = roundCoord(d.fx);
+            d.y = roundCoord(d.fy);
+            d.x2 = roundCoord(d.fx2);
+            d.y2 = roundCoord(d.fy2);
             int c[4];
             colourArg(L, 5, c);
             d.r = c[0]; d.g = c[1]; d.b = c[2]; d.a = c[3];
@@ -2642,16 +2666,20 @@ namespace gp
             self(L).sceneCmds_.push_back(std::move(d));
             return 0;
         }
-        // g.circle(x, y, radius, color [, fill = true [, mode]])
+        // g.circle(x, y, radius, color [, fill = true [, mode]]): x, y and radius may have fractions (see g.rect)
         static int l_gCircle(lua_State *L)
         {
             drawGuard(L);
             DrawCmd d;
             d.kind = DrawCmd::Kind::Circle;
-            d.x = int(luaL_checkinteger(L, 1));
-            d.y = int(luaL_checkinteger(L, 2));
-            d.w = int(luaL_checkinteger(L, 3));
-            luaL_argcheck(L, d.w >= 0 && d.w <= 4096, 3, "a radius of 0 to 4096");
+            d.fx = float(drawCoord(L, 1));
+            d.fy = float(drawCoord(L, 2));
+            d.fw = float(drawCoord(L, 3));
+            d.precise = true;
+            d.x = roundCoord(d.fx);
+            d.y = roundCoord(d.fy);
+            d.w = roundCoord(d.fw);
+            luaL_argcheck(L, d.fw >= 0 && d.fw <= 4096, 3, "a radius of 0 to 4096");
             int c[4];
             colourArg(L, 4, c);
             d.r = c[0]; d.g = c[1]; d.b = c[2]; d.a = c[3];
@@ -3154,7 +3182,8 @@ namespace gp
         {
             drawGuard(L);
             const char *id = luaL_checkstring(L, 1);
-            const int x = int(luaL_checkinteger(L, 2)), y = int(luaL_checkinteger(L, 3));
+            const double fx = drawCoord(L, 2), fy = drawCoord(L, 3);
+            const int x = roundCoord(fx), y = roundCoord(fy);
             int frame = 0;
             bool flip = false;
             DrawCmd d;
@@ -3175,6 +3204,9 @@ namespace gp
             d.str = id;
             d.x = x;
             d.y = y;
+            d.fx = float(fx);
+            d.fy = float(fy);
+            d.precise = true;
             d.frame = frame;
             d.flip = flip;
             self(L).sceneCmds_.push_back(std::move(d));

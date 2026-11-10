@@ -11,9 +11,9 @@ local MOD = "bullet_boss_world"
 local ARENA = MOD .. ":area/arena"
 local TOWN, TOWN_X, TOWN_Y = "base:area/0", 1950, 975 -- where to go back to if we do not know where we came from
 
-local ZOOM = 0.6                 -- below 1 shows more of the arena around the pet
-local STRESS, GODMODE = 1, false -- a test raises STRESS (more bullets) and GODMODE makes the pet unhittable
-local BOSS_HP, BOSS_R = 400, 26
+local ZOOM = 0.3                -- below 1 shows more of the arena around the pet
+local STRESS, GODMODE = 0.5, false -- a test raises STRESS (more bullets) and GODMODE makes the pet unhittable
+local BOSS_HP, BOSS_R = 350, 26
 local PET_R = 5                  -- the part of the pet that can be hit (around the middle of its body)
 local MAX_BULLETS = 2000
 -- the arena is 24 x 18 tiles of 32 pixels; its walls are the outer tile all round
@@ -130,12 +130,12 @@ function A:onTick(ctx)
     -- shooting: toward the cursor, in world coordinates (the picture's middle is the camera's middle; the zoom scales the rest)
     f.cool = f.cool - 1
     if (m.left or held.z) and f.cool <= 0 then
-      f.cool = 5
+      f.cool = 4
       local wx = cam.mx + (m.x - 160) / ZOOM -- (m.x is in the 320 picture, whose middle is the screen's middle)
       local wy = cam.my + (m.y - 120) / ZOOM
       local a = math.atan(wy - cy, wx - cx)
-      f.shots[#f.shots + 1] = { x = cx, y = cy, px = cx, py = cy, vx = math.cos(a) * 9, vy = math.sin(a) * 9 }
-      sound.play("base:sound/chime1", 60)
+      f.shots[#f.shots + 1] = { x = cx, y = cy, px = cx, py = cy, vx = math.cos(a) * 13, vy = math.sin(a) * 13 }
+      sound.play("base:sound/boom", 60)
     end
 
     -- the boss swings about the arena
@@ -157,7 +157,7 @@ function A:onTick(ctx)
         f.boss.hp = 0
         f.over = "win"
         f.overT = 0
-        sound.play("base:sound/chime4")
+        sound.play("base:sound/boom")
         player.react("happy")
         local best = save.get("best") or 0
         if f.lives > best then save.set("best", f.lives) end
@@ -187,7 +187,7 @@ function A:onTick(ctx)
   if hit then
     f.lives = f.lives - 1
     f.inv = 90
-    sound.play("base:sound/click")
+    sound.play("base:sound/boing")
     camera.shake()
     player.react("sad")
     local nb = 0 -- a hit clears the bullets close to the pet
@@ -209,22 +209,23 @@ function G:onPostWorld(g)
   local ox = (g.w - 320) // 2                  -- (426 wide in 16:9: the picture sits in the middle)
   local z, a = ZOOM, g.alpha
   local cx, cy = cam.mx, cam.my                -- the middle of the view, which the zoom scales around
-  local function sx(wx) return math.floor(ox + 160 + (wx - cx) * z) end
-  local function sy(wy) return math.floor(120 + (wy - cy) * z) end
+  -- (the drawing calls take positions with fractions and draw them where they are, so the bullets glide with the smooth camera instead of snapping to whole pixels)
+  local function sx(wx) return ox + 160 + (wx - cx) * z end
+  local function sy(wy) return 120 + (wy - cy) * z end
   local function lerp(p, c) return p + (c - p) * a end
 
   local b = f.boss
   local ph = phase()
   local bc = ph == 1 and { 90, 200, 110 } or ph == 2 and { 220, 170, 60 } or { 230, 70, 70 }
   local bx, by = sx(lerp(b.px, b.x)), sy(lerp(b.py, b.y))
-  g.circle(bx, by, math.floor(BOSS_R * z), bc)
-  g.circle(bx, by, math.floor((BOSS_R - 8) * z), { 30, 30, 40 })
+  g.circle(bx, by, BOSS_R * z, bc)
+  g.circle(bx, by, (BOSS_R - 8) * z, { 30, 30, 40 })
   g.circle(bx - 4, by - 2, 2, { 255, 255, 255 })
   g.circle(bx + 4, by - 2, 2, { 255, 255, 255 })
 
   for i = 1, #f.bullets do
     local bl = f.bullets[i]
-    g.circle(sx(lerp(bl.px, bl.x)), sy(lerp(bl.py, bl.y)), math.max(2, math.floor(bl.r * z) + 1), COLORS[bl.kind])
+    g.circle(sx(lerp(bl.px, bl.x)), sy(lerp(bl.py, bl.y)), math.max(2, bl.r * z + 1), COLORS[bl.kind])
   end
   for i = 1, #f.shots do
     local s = f.shots[i]
@@ -240,7 +241,7 @@ function G:onPostWorld(g)
   end
   -- the cursor
   local m = input.mouse()
-  g.circle(math.floor(ox + m.x), math.floor(m.y), 5, { 255, 255, 255 }, false)
+  g.circle(ox + m.x, m.y, 5, { 255, 255, 255 }, false)
 end
 
 function A:onHud(g)

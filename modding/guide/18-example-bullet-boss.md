@@ -12,7 +12,7 @@
 - **Aiming with the mouse.** The scene's `ctx.mouse` has the cursor in the picture's pixels, so the shot's direction is the angle from the ship to `ctx.mouse.x, ctx.mouse.y`.
 - **Hits are distance checks.** Two circles touch when the squared distance between them is less than the squared sum of their radii; no square roots. A hit takes a life, makes the ship blink for 90 ticks, and removes the bullets within 60 pixels.
 - **Cleaning up.** Bullets that leave the screen are dropped by compacting the list in place (`keep`), which is cheaper than removing from the middle of a list.
-- **Drawing takes whole numbers.** `g.circle(x, y, r, color)` and `g.rect(...)` want integers, so every position is `math.floor`ed before it is drawn (a fractional number is a script error).
+- **Drawing takes fractions.** `g.circle(x, y, r, color)`, `g.rect(...)`, `g.line(...)` and `g.sprite(...)` take positions and sizes with fractions and draw them where they are (at the window's resolution, not snapped to the 320 x 240 picture's pixels), so a bullet at 100.4 sits a little to the right of one at 100. (`g.text` and `g.num` still take whole numbers.)
 - **Sound and saves.** `sound.play` for shots, hits and the win; `save.get` / `save.set` keep the best result.
 
 ## How many bullets it handles

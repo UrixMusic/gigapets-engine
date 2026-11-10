@@ -60,6 +60,12 @@ public:
             }
             case gp::DrawCmd::Kind::Rect:
             {
+                if (c.precise) // positions with fractions (g.rect): drawn where they are, so a thing between two pixels sits between them
+                {
+                    const SDL_FRect fr{c.fx, c.fy, c.fw, c.fh};
+                    c.fill ? SDL_RenderFillRectF(ren, &fr) : SDL_RenderDrawRectF(ren, &fr);
+                    break;
+                }
                 const SDL_Rect r{c.x, c.y, c.w, c.h};
                 c.fill ? SDL_RenderFillRect(ren, &r) : SDL_RenderDrawRect(ren, &r);
                 break;
@@ -70,20 +76,22 @@ public:
             case gp::DrawCmd::Kind::Line:
             {
                 const SDL_Color col{Uint8(c.r), Uint8(c.g), Uint8(c.b), Uint8(c.a)};
+                const float lx = c.precise ? c.fx : float(c.x), ly = c.precise ? c.fy : float(c.y), lx2 = c.precise ? c.fx2 : float(c.x2), ly2 = c.precise ? c.fy2 : float(c.y2);
                 if (c.thick <= 1)
-                    SDL_RenderDrawLine(ren, c.x, c.y, c.x2, c.y2);
+                    SDL_RenderDrawLineF(ren, lx, ly, lx2, ly2);
                 else
-                    thickLine(float(c.x), float(c.y), float(c.x2), float(c.y2), float(c.thick), col);
+                    thickLine(lx, ly, lx2, ly2, float(c.thick), col);
                 break;
             }
             case gp::DrawCmd::Kind::Circle:
             {
-                const int n = std::clamp(c.w / 2 + 12, 16, 96);
+                const float cx = c.precise ? c.fx : float(c.x), cy = c.precise ? c.fy : float(c.y), cr = c.precise ? c.fw : float(c.w);
+                const int n = std::clamp(int(cr / 2.f) + 12, 16, 96);
                 std::vector<SDL_FPoint> ring;
                 for (int i = 0; i < n; ++i)
                 {
                     const float a = 6.2831853f * float(i) / float(n);
-                    ring.push_back({float(c.x) + std::cos(a) * float(c.w), float(c.y) + std::sin(a) * float(c.w)});
+                    ring.push_back({cx + std::cos(a) * cr, cy + std::sin(a) * cr});
                 }
                 shape(ring, c);
                 break;
@@ -207,13 +215,14 @@ private:
         const bool plain = c.sx == 1.f && c.sy == 1.f && c.angle == 0.f && !c.hasPivot && c.tr == 255 && c.tg == 255 && c.tb == 255 && c.ta == 255 && c.blend == 0;
         if (plain)
         {
-            const SDL_FRect r{float(c.x - f.anchorX + f.dx), float(c.y - f.anchorY + f.dy), float(f.w), float(f.h)};
+            const float px = c.precise ? c.fx : float(c.x), py = c.precise ? c.fy : float(c.y);
+            const SDL_FRect r{px - float(f.anchorX) + float(f.dx), py - float(f.anchorY) + float(f.dy), float(f.w), float(f.h)};
             SDL_RenderCopyExF(ren_, st, nullptr, &r, 0.0, nullptr, c.flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
             return;
         }
         // scaled / turned / tinted: the picture's anchor stays at x, y, and it turns around the anchor (or `pivot`); the texture's own colour state is put back afterwards
         const float ax = float(f.anchorX - f.dx), ay = float(f.anchorY - f.dy); // the anchor, from the picture's top left
-        const SDL_FRect r{float(c.x) - ax * c.sx, float(c.y) - ay * c.sy, float(f.w) * c.sx, float(f.h) * c.sy};
+        const SDL_FRect r{(c.precise ? c.fx : float(c.x)) - ax * c.sx, (c.precise ? c.fy : float(c.y)) - ay * c.sy, float(f.w) * c.sx, float(f.h) * c.sy};
         const SDL_FPoint ctr = c.hasPivot ? SDL_FPoint{c.pivotX * c.sx, c.pivotY * c.sy} : SDL_FPoint{ax * c.sx, ay * c.sy};
         Uint8 or_ = 255, og = 255, ob = 255, oa = 255;
         SDL_BlendMode ob_ = SDL_BLENDMODE_BLEND;
