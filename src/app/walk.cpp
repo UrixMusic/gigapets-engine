@@ -529,6 +529,7 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
         if (haveSave)
             gp::loadPlayer(sd, player);
         const gp::Settings settings = gp::loadSettings(); // the options screen's choices; tutorials decide the first-time messages
+        scripts.setFineCap(settings.modTickRate); // the mod tick rate cap (world.setRate)
         {
             // A pet that was created but never played has no stats yet: run CreateNewPet's stat part once.
             // "statsInit" is written by every later save; the all-zero check keeps older test saves untouched.

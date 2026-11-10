@@ -302,6 +302,8 @@ namespace gp
             bind("System", "hooks", l_systemHooks);
             bind("System", "list", l_systemList);
             bind("world", "drop", l_drop);
+            bind("world", "setRate", l_worldSetRate);
+            bind("player", "posF", l_petPosF);
             bind("options", "add", l_optionsAdd);
             bind("world", "shade", l_worldShade);
             bind("input", "mouse", l_inputMouse);
@@ -676,9 +678,9 @@ namespace gp
                 return {"before", "replace", "after"};
             case 'G':
                 return {"onQuestComplete", "onEnterArea", "onLoad", "onSave", "onBeforeDig", "onAfterDig", "onBeforePickup", "onAfterPickup",
-                        "onBeforeBuy", "onAfterBuy", "onBeforeExit", "onStatChange", "onBefriend", "onQuestAccept", "onQuestDecline", "onQuestFail", "onBeforeItemUse", "onSceneClose", "onMigrate", "onHud", "onTickStart", "onTickEnd", "onPostWorld", "onPostDraw"};
+                        "onBeforeBuy", "onAfterBuy", "onBeforeExit", "onStatChange", "onBefriend", "onQuestAccept", "onQuestDecline", "onQuestFail", "onBeforeItemUse", "onSceneClose", "onMigrate", "onHud", "onTickStart", "onTickEnd", "onFineTick", "onPostWorld", "onPostDraw"};
             default:
-                return {"onInteract", "onEnter", "onLeave", "onTick", "onHud"};
+                return {"onInteract", "onEnter", "onLeave", "onTick", "onFineTick", "onHud"};
             }
         }
 
@@ -1309,6 +1311,73 @@ namespace gp
                         pushKeys(t.keys); },
                     nullptr, true);
         }
+        // The mod tick rate: the player's cap (Settings, 30..240) and what the mods asked for with world.setRate. Each step runs Game.hooks onFineTick and Area.hooks(id).onFineTick
+        // n = rate / 30 times, ctx.dt = 1 / rate, ctx.sub = 1..n, ctx.n; what went down this step (input, mouse.pressed) is seen by sub 1 only. player.posF() inside them is the pet
+        // moved smoothly from where it was to where it is. Called at the end of a step that ran the world.
+        void setFineCap(int hz) { fineCap_ = std::clamp(int(std::lround(hz / 30.0)), 1, 8) * 30; }
+        int fineRate() const
+        {
+            int want = 30;
+            for (const auto &[m, r] : fineAsk_)
+                want = std::max(want, r);
+            return std::min(want, fineCap_);
+        }
+        void fireFineTicks(const TickInfo &t, double prevX, double prevY)
+        {
+            if (!L_)
+                return;
+            const int rate = fineRate(), n = rate / 30;
+            const MouseState mouseNow = mouse_;
+            for (int k = 1; k <= n; ++k)
+            {
+                petF_[0] = prevX + (double(t.petX) - prevX) * k / n;
+                petF_[1] = prevY + (double(t.petY) - prevY) * k / n;
+                havePetF_ = true;
+                SceneInput s = t.keys;
+                if (k > 1)
+                {
+                    s.z = s.x = s.left = s.right = s.up = s.down = false;
+                    mouse_.pressedLeft = mouse_.pressedRight = mouse_.pressedMiddle = false;
+                    mouse_.wheel = 0;
+                }
+                auto fill = [&]
+                {
+                    lua_pushnumber(L_, 1.0 / rate);
+                    lua_setfield(L_, -2, "dt");
+                    lua_pushinteger(L_, t.tick * n + k);
+                    lua_setfield(L_, -2, "tick");
+                    lua_pushinteger(L_, k);
+                    lua_setfield(L_, -2, "sub");
+                    lua_pushinteger(L_, n);
+                    lua_setfield(L_, -2, "n");
+                    lua_pushinteger(L_, rate);
+                    lua_setfield(L_, -2, "rate");
+                    pushIdRef("area", t.area);
+                    lua_newtable(L_);
+                    lua_pushnumber(L_, petF_[0]);
+                    lua_setfield(L_, -2, "x");
+                    lua_pushnumber(L_, petF_[1]);
+                    lua_setfield(L_, -2, "y");
+                    lua_setfield(L_, -2, "pet");
+                    lua_newtable(L_);
+                    const std::pair<const char *, bool> st[] = {{"dialogue", t.dialogue}, {"menu", t.menu}, {"room", t.room}, {"encounter", t.encounter}, {"scene", t.scene}};
+                    for (const auto &[kk, v] : st)
+                    {
+                        lua_pushboolean(L_, v);
+                        lua_setfield(L_, -2, kk);
+                    }
+                    lua_setfield(L_, -2, "state");
+                    pushKeys(s);
+                    pushMouseTable(L_);
+                    lua_setfield(L_, -2, "mouse");
+                };
+                runHook(gameHooks_, 'G', "", "onFineTick", fill, nullptr, true);
+                if (areaHooks_.find(t.area) != areaHooks_.end())
+                    runHook(areaHooks_, 'A', t.area, "onFineTick", fill, nullptr, true);
+            }
+            havePetF_ = false;
+            mouse_ = mouseNow;
+        }
         // ctx.input (pressed this tick) and ctx.held (down now), the same keys a scene gets
         void pushKeys(const SceneInput &in)
         {
@@ -1609,6 +1678,10 @@ namespace gp
         bool sceneOpen_ = false, closeRequested_ = false, drawing_ = false, hud_ = false, canvasOpen_ = false;
         std::string sceneId_, pendingOpen_;
         long sceneTicks_ = 0;
+        int fineCap_ = 60;
+        std::map<std::string, int> fineAsk_; // per mod: the rate it asked for
+        double petF_[2] = {0, 0};
+        bool havePetF_ = false;
         int sceneRate_ = 30; // steps a second of the open scene's onTick (scene.setRate)
         float frameAlpha_ = 1.f; // g.alpha: how far between the last step and the next the frame is (the game sets it each frame)
         int screenW_ = 320;      // g.screenW: the whole screen's width (320, or 426 in 16:9)
@@ -3727,6 +3800,29 @@ namespace gp
             lua_pushinteger(L, x);
             lua_pushinteger(L, y);
             return 2;
+        }
+        // player.posF() -> x, y as numbers with fractions: inside an onFineTick the pet moved smoothly through the step; elsewhere the same as player.pos().
+        static int l_petPosF(lua_State *L)
+        {
+            ScriptHost &h = self(L);
+            if (h.havePetF_)
+            {
+                lua_pushnumber(L, h.petF_[0]);
+                lua_pushnumber(L, h.petF_[1]);
+                return 2;
+            }
+            return l_petPos(L);
+        }
+        // world.setRate(hz) -> the rate you will get: how many times a second the onFineTick hooks run, 30 (the default) to 240 in steps of 30. It is what this mod asks for; the
+        // player's Mod Tick Rate setting (Options, Game page) caps it, so 60 is the usual ceiling. Read ctx.dt and ctx.rate rather than assuming.
+        static int l_worldSetRate(lua_State *L)
+        {
+            ScriptHost &h = self(L);
+            const lua_Number hz = luaL_checknumber(L, 1);
+            luaL_argcheck(L, hz >= 1 && hz <= 100000, 1, "a rate in steps a second (30 to 240)");
+            h.fineAsk_[h.curMod_] = std::clamp(int(std::lround(hz / 30.0)), 1, 8) * 30;
+            lua_pushinteger(L, h.fineRate());
+            return 1;
         }
         // player.setPos(x, y) -> true if it was done. The pet is put there at once (no walk, no fade); the game keeps it inside the area.
         static int l_petSetPos(lua_State *L)

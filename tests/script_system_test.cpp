@@ -433,6 +433,23 @@ int main()
         const auto problems = gp::validateHooks(h, t);
         CHECK(problems.size() == 1 && problems[0].find("befor") != std::string::npos && problems[0].find("before") != std::string::npos);
     }
+    { // the mod tick rate: onFineTick runs rate/30 times a step, capped by the player's setting; player.posF() walks the pet through the step
+        gp::ScriptHost h;
+        CHECK(h.runString("a", "n_=0; px_={}; local G = Game.hooks(); function G:onFineTick(c) n_=n_+1; local x=player.posF(); px_[#px_+1]=x; last_=c end; r_=world.setRate(240)"));
+        h.setFineCap(60);
+        CHECK(h.fineRate() == 60);
+        gp::ScriptHost::TickInfo t;
+        t.petX = 10;
+        t.keys.left = true;
+        h.fireFineTicks(t, 0, 0);
+        CHECK(h.runString("m", "assert(n_ == 2 and px_[1] == 5 and px_[2] == 10 and last_.sub == 2 and last_.n == 2 and last_.rate == 60 and not last_.input.left, n_)"));
+        h.setFineCap(240);
+        h.fireFineTicks(t, 0, 0);
+        CHECK(h.runString("m", "assert(n_ == 10 and last_.n == 8 and math.abs(last_.dt - 1/240) < 1e-9)"));
+        CHECK(h.errors().empty());
+        gp::HookTargets targets;
+        CHECK(gp::validateHooks(h, targets).empty());
+    }
     std::printf(fails ? "script_system_test: %d failure(s)\n" : "script_system_test: all passed\n", fails);
     return fails ? 1 : 0;
 }

@@ -236,7 +236,8 @@ public:
             std::function<void()> f;
             ~TickEnd() { f(); }
         } tickEnd{[&]
-                  { scripts.fireGameTick(true, tickInfo()); }};
+                  { scripts.fireFineTicks(tickInfo(), prevPos.x, prevPos.y);
+                    scripts.fireGameTick(true, tickInfo()); }};
         if (const int every = gp::tuning().shopRestockRomTicks; every > 0 && (shopRestockAccum += 2 * gp::refStep()) >= every) // +2 ROM ticks per 30 Hz step, like gameTicks
         {
             shopRestockAccum = 0; // RollShopItemStock (TickCareStatWatchdog condition 12): one more weighted pick for every shop

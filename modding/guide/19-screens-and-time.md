@@ -39,6 +39,16 @@ A scene freezes the world, so it can run its own `onTick` faster without changin
 
 A finer step means smaller moves and more checks per second: bullets cannot skip over a small target, and input is sampled more often. It costs script time: a scene at 240 Hz runs its `onTick` eight times as often.
 
+## Faster ticks in the walking world: `onFineTick` and `world.setRate`
+
+The world itself steps 30 times a second, but a mod can ask for a finer clock of its own. `world.setRate(hz)` (30 to 240, in steps of 30) says how often your `onFineTick` hooks should run; the function returns the rate you will actually get. The player's **Mod Tick Rate** setting (Options, Game page; 30 / 60 / 120 / 240, shown only when a mod is enabled) is a ceiling, so a mod that asks for 240 on a player's 60 gets 60. Read `ctx.dt` and `ctx.rate` instead of assuming.
+
+`Game.hooks():onFineTick(ctx)` and `Area.hooks(id):onFineTick(ctx)` run `rate / 30` times at the end of each step that ran the world. `ctx` has `dt` (1 / rate), `sub` (1 to `n`), `n`, `rate`, `tick`, `area`, `pet` (`x`, `y`, with fractions), `state`, `input` / `held` and `mouse`. What went down this step (`ctx.input`, `ctx.mouse.pressed`, the wheel) is seen by `sub` 1 only; what is held, and the cursor, by all of them.
+
+`player.posF()` returns the pet's position with fractions: inside `onFineTick` the pet is moved smoothly from where it was at the start of the step to where it is now, so a projectile checked against it does not see the pet jump. Anywhere else it is the same as `player.pos()`.
+
+Use it for things that need a fine step (bullets, hit checks); keep everything else in `onTick`. Draw with the sub-pixel `g.*` calls and `g.alpha`.
+
 ## What is not offered: slowing the whole game when `tickHz` is raised
 
 `tuning.tickHz` is a game-speed dial: raising it makes everything counted in steps (walking, NPC idle time, animations) run faster, and nothing slows it back evenly (`pet.speedMul` is a whole number and cannot go below 1; animation timing is worked out against a fixed 30). For smoother motion, use the smooth camera, `g.alpha` and `scene.setRate`. A **native mod** can go further, since it can replace the functions that do the per-step arithmetic and scale them, but that is work: there is no one place to do it.
