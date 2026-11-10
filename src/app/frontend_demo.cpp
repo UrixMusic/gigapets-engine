@@ -133,6 +133,7 @@ struct MenuView
 };
 
 inline gp::fe::ModsUi gModsUi; // the Mods screen's state (fe_mods.hpp)
+inline int gModsEnabled = 0; // how many mods are enabled (the options show Mod Tick Rate only when there is one)
 inline bool gFrontReload = false; // the player changed the mods: the front end ends and is started again (kFrontReload)
 // (kFrontReload, the value runFrontEnd returns for that, is in app_context.hpp)
 
@@ -212,8 +213,10 @@ inline void drawLoad(Gfx &g, int cur, bool picked, const std::string (&names)[3]
 // tutorials, interpolation, scale, scale mode, window mode, Done (settings.hpp). The logo stays put and kOptVisible rows show
 // under it; the list scrolls as the selection goes past the ends. Music, master volume, tutorials and Done keep the ROM's
 // 3-state button art (normal, highlighted, pressed); the others are drawn as text, since there is no art for them.
+// page: -2 = every row in one list (rowCount rows), -1 = the list of pages (sel is the page / Done / Test Mode, `debug` adds Test Mode), 0.. = that page: rowList holds its screen rows,
+// in order, and sel is the screen row
 inline void drawOptions(Gfx &g, int sel, bool pressed, const gp::Settings &o, int scroll, int capture, int rowCount = gp::kOptRows,
-                        const std::vector<std::pair<std::string, std::string>> &modRows = {})
+                        const std::vector<std::pair<std::string, std::string>> &modRows = {}, int page = -2, const std::vector<int> *rowList = nullptr, bool debug = false)
 {
     const int nMod = int(modRows.size()); // rows a mod added (options.add): (name, value) each, above Done
     constexpr int L = 0x3000, BP = 0x4b8, kTop = 0x6f, kPitch = 24, kLabelX = 0x1e, kLabelW = 0x8c, kValueX = 0xaa, kValueW = 0x7c; // the value ends at x 0x126
@@ -243,6 +246,7 @@ inline void drawOptions(Gfx &g, int sel, bool pressed, const gp::Settings &o, in
         {{-1, -1, -1}, 0x1e, "opt_mouse_middle"},
         {{-1, -1, -1}, 0x1e, "opt_mouse_wheel"},
         {{-1, -1, -1}, 0x1e, "opt_mouse_pointing"},
+        {{-1, -1, -1}, 0x1e, "opt_mod_tick"},
         {{-1, -1, -1}, 0x1e, ""}, {{-1, -1, -1}, 0x1e, ""}, {{-1, -1, -1}, 0x1e, ""}, {{-1, -1, -1}, 0x1e, ""}, // the key rows: named below
         {{-1, -1, -1}, 0x1e, ""}, {{-1, -1, -1}, 0x1e, ""}, {{-1, -1, -1}, 0x1e, ""},
         {{0x9d7, 0x9dd, 0x9ed}, 0x82, nullptr},
@@ -262,10 +266,41 @@ inline void drawOptions(Gfx &g, int sel, bool pressed, const gp::Settings &o, in
         const bool hot = sel == row;
         g.drawTile(on ? (hot ? 0x9e0 : 0x9da) : (hot ? 0x9df : 0x9d9), BP, 0xff, y, L, 999);
     };
-    const int last = std::min(rowCount, scroll + gp::kOptVisible);
-    for (int i = scroll; i < last; ++i)
+    if (page == -1) // the list of pages, then Done (and Test Mode)
     {
-        const int y = kTop + (i - scroll) * kPitch;
+        static const char *const pageKeys[gp::kPageCount] = {"page_sound", "page_display", "page_input", "page_keys", "page_game"};
+        const int total = gp::optCategoryCount(debug);
+        const int lastC = std::min(total, scroll + gp::kCatVisible);
+        for (int k = scroll; k < lastC; ++k)
+        {
+            const int y = gp::kCatTop + (k - scroll) * gp::kCatPitch;
+            if (k == gp::kCatDone) // Done keeps the ROM's button art
+            {
+                g.drawTile(rows[gp::kOptDone].s[k == sel ? (pressed ? 2 : 1) : 0], BP, rows[gp::kOptDone].x, y, L, 999);
+                continue;
+            }
+            const std::string name = gp::fe::feText(k < gp::kPageCount ? pageKeys[k] : "opt_test");
+            g.drawTextBox(2, 0x28c, kLabelX, y + 4, name, kLabelW, 0, L);
+            if (sel == k) // the small font has no highlight colour, so the selected row gets a marker
+                g.drawTextBox(2, 0x28c, kLabelX - 12, y + 4, ">", 0x10, 0, L);
+        }
+        if (scroll > 0)
+            g.drawTextBox(4, 0x105, 0x12c, gp::kCatTop - 6, "^", 0x10, 0, L);
+        if (lastC < total)
+            g.drawTextBox(4, 0x105, 0x12c, gp::kCatTop + (gp::kCatVisible - 1) * gp::kCatPitch + 10, "v", 0x10, 0, L);
+        return;
+    }
+    const int count = rowList ? int(rowList->size()) : rowCount;
+    if (page >= 0) // which page this is
+    {
+        static const char *const pageKeys[gp::kPageCount] = {"page_sound", "page_display", "page_input", "page_keys", "page_game"};
+        g.drawTextBox(2, 0x28c, kLabelX, kTop - 22, gp::fe::feText(pageKeys[std::clamp(page, 0, gp::kPageCount - 1)]), 0xb0, 0, L);
+    }
+    const int last = std::min(count, scroll + gp::kOptVisible);
+    for (int k = scroll; k < last; ++k)
+    {
+        const int i = rowList ? (*rowList)[size_t(k)] : k; // the screen row
+        const int y = kTop + (k - scroll) * kPitch;
         const int r = gp::baseRow(i, nMod); // the game's own row this one is (Done and the debug row move down by the mods' rows), -1 for a mod's
         if (r < 0)
         {
@@ -345,6 +380,10 @@ inline void drawOptions(Gfx &g, int sel, bool pressed, const gp::Settings &o, in
         case gp::kOptMousePointing:
             value(i, y, gp::fe::feText(o.mousePointing ? "on" : "off"), true);
             break;
+        case gp::kOptModTick:
+            std::snprintf(buf, sizeof buf, "%d Hz", o.modTickRate);
+            value(i, y, buf, true);
+            break;
         case gp::kOptWindowMode:
             value(i, y, kWindowNames[std::clamp(o.windowMode, 0, gp::kWindowModeCount - 1)], true);
             break;
@@ -356,7 +395,7 @@ inline void drawOptions(Gfx &g, int sel, bool pressed, const gp::Settings &o, in
     }
     if (scroll > 0) // more above / below
         g.drawTextBox(4, 0x105, 0x12c, kTop - 6, "^", 0x10, 0, L);
-    if (last < rowCount)
+    if (last < count)
         g.drawTextBox(4, 0x105, 0x12c, kTop + (gp::kOptVisible - 1) * kPitch + 10, "v", 0x10, 0, L);
 }
 
@@ -1617,6 +1656,7 @@ int runFrontEnd(gp::AppContext &ctx, bool launchGame, bool skipBoot, int maxFram
                 std::fprintf(stderr, "front end: mod error: %s\n", w.c_str());
             for (const std::string &p : gp::checkModScripts(*uiDb, feRep, feScripts, "mods")) // (a script that does not load is reported by the game itself, once it starts)
                 std::printf("front end: script: %s\n", p.c_str());
+            gModsEnabled = int(feRep.loaded.size());
             gModsUi.problems = feRep.errors;
             gModsUi.problems.insert(gModsUi.problems.end(), feRep.warnings.begin(), feRep.warnings.end());
             gp::resolveModPalettes(rom, *uiDb);
@@ -1737,7 +1777,7 @@ int runFrontEnd(gp::AppContext &ctx, bool launchGame, bool skipBoot, int maxFram
         bool loadPicked = false;
         Uint32 loadPickedAt = 0;
         gp::Settings opts; // the options screen works on a copy and saves it when you leave
-        int optSel = 0, optScroll = 0;
+        int optSel = 0, optScroll = 0, optPage = -1;
         int optCapture = -1; // the key binding waiting for a key, -1 = none
         bool optPressed = false;
 
@@ -2014,13 +2054,13 @@ int runFrontEnd(gp::AppContext &ctx, bool launchGame, bool skipBoot, int maxFram
         std::unique_ptr<FrontEvents> frontEventsCtl; // built below, once everything it takes is declared (front_events.hpp)
         auto handleEvents = [&]() -> decltype(auto) { return (*frontEventsCtl).handleEvents(); };
         {
-            FrontEventsEnv env{app, bootPhase, bootT0, browseA, browsePal, create, debugCode, dlg, fadeTick, feHeld, fePressed, feSceneActive, feScripts, firstEmptySlot, goMenu, hasPending, houseCur, kFade, kLogoMs, leaving, loadCur, loadPicked, loadPickedAt, loadStart, menu, name, optCapture, optPressed, optScroll, optSel, opts, pressedUntil, randBelow, ren, rom, run, screen, setScreen, setScreenNoFade, showOutlines, slotFull, slotName, species, starter, testEntry, tmButton, tmChecksum, tmEvent, tmLeaveSound, tmMenu, tmPlay, tmPress, tmScreen, tmSound, tmStart, uiDb, win};
+            FrontEventsEnv env{app, bootPhase, bootT0, browseA, browsePal, create, debugCode, dlg, fadeTick, feHeld, fePressed, feSceneActive, feScripts, firstEmptySlot, goMenu, hasPending, houseCur, kFade, kLogoMs, leaving, loadCur, loadPicked, loadPickedAt, loadStart, menu, name, optCapture, optPressed, optPage, optScroll, optSel, opts, pressedUntil, randBelow, ren, rom, run, screen, setScreen, setScreenNoFade, showOutlines, slotFull, slotName, species, starter, testEntry, tmButton, tmChecksum, tmEvent, tmLeaveSound, tmMenu, tmPlay, tmPress, tmScreen, tmSound, tmStart, uiDb, win};
             frontEventsCtl = std::make_unique<FrontEvents>(std::move(env));
         }
         std::unique_ptr<FrontFrame> frontFrameCtl; // built below, once everything it takes is declared (front_frame.hpp)
         auto stepAndDraw = [&]() -> decltype(auto) { return (*frontFrameCtl).stepAndDraw(); };
         {
-            FrontFrameEnv env{anyShot, app, bootPhase, bootT0, browseA, browsePal, chosen, dlg, drawConfirm, fadeOutTick, fadeSkip, fadeTick, feDrawer, feHeld, fePressed, feSceneActive, feScripts, feTick, fontFor, frame, gfx, goMenu, hasPending, houseCur, kFade, kLogoMs, lastMs, lastTitle, launchGame, leaving, loadCur, loadPicked, loadPickedAt, menu, name, optCapture, optPressed, optScroll, optSel, opts, outTick, pendingScreen, pendingSlide, pressedUntil, randBelow, ren, resetSlide, run, screen, setScreen, shotFrame, showOutlines, slotColour, slotFull, slotName, slotSpecies, smoothMenu, startFade, startGame, starter, stepSlide, testEntry, tickAcc, tmButton, tmChecksum, tmMenu, tmPlay, tmPress, tmScreen, tmSongTicks, tmSound, uiDb, win};
+            FrontFrameEnv env{anyShot, app, bootPhase, bootT0, browseA, browsePal, chosen, dlg, drawConfirm, fadeOutTick, fadeSkip, fadeTick, feDrawer, feHeld, fePressed, feSceneActive, feScripts, feTick, fontFor, frame, gfx, goMenu, hasPending, houseCur, kFade, kLogoMs, lastMs, lastTitle, launchGame, leaving, loadCur, loadPicked, loadPickedAt, menu, name, optCapture, optPressed, optPage, optScroll, optSel, opts, outTick, pendingScreen, pendingSlide, pressedUntil, randBelow, ren, resetSlide, run, screen, setScreen, shotFrame, showOutlines, slotColour, slotFull, slotName, slotSpecies, smoothMenu, startFade, startGame, starter, stepSlide, testEntry, tickAcc, tmButton, tmChecksum, tmMenu, tmPlay, tmPress, tmScreen, tmSongTicks, tmSound, uiDb, win};
             frontFrameCtl = std::make_unique<FrontFrame>(std::move(env));
         }
         for (; run && (maxFrames < 0 || frame < maxFrames); ++frame)

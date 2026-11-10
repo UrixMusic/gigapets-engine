@@ -17,6 +17,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 #include "save.hpp"
 
 namespace gp
@@ -39,11 +40,24 @@ namespace gp
         // what each mouse button does while the mouse plays (MouseRole in engine/input/input_bridge.hpp: 0 nothing, 1 Select, 2 Cancel, 3 Menu, 4 Walk, 5 Cancel / Walk)
         int mouseLeft = 1, mouseMiddle = 3, mouseRight = 5;
         bool mouseWheel = true;    // the wheel is Up / Down in menus
+        int modTickRate = 60;      // how often a mod's fine tick hooks run at most, a second: 30, 60, 120 or 240 (mods ask for a rate; this is the player's ceiling)
         bool mousePointing = true; // hover highlights and a click presses the menu entry under the cursor (the bar, the items, boxes, the title screens)
         bool mouse = false;        // the mouse plays the game: left button Select, middle Menu, right tap Cancel, right hold walks toward the cursor, wheel Up / Down
         std::array<int, 7> keys{}; // the SDL scancodes of Up, Down, Left, Right, Select, Cancel and Menu; 0 = the default key
     };
 
+    // The rates a mod's fine tick hooks can run at (Options: Mod Tick Rate)
+    constexpr int kTickRates[4] = {30, 60, 120, 240};
+    constexpr int sanitizeTickRate(int v) { return v == 30 || v == 60 || v == 120 || v == 240 ? v : 60; }
+    constexpr int stepTickRate(int v, bool up)
+    {
+        int i = 1;
+        for (int k = 0; k < 4; ++k)
+            if (kTickRates[k] == v)
+                i = k;
+        i = up ? (i + 1) % 4 : (i + 3) % 4;
+        return kTickRates[i];
+    }
     constexpr int kScaleChoices[4] = {1, 2, 4, 8};
     constexpr int kWindowModeCount = 3;
     // Left and right on the scale row: the next choice, stopping at the ends. A value that isn't a choice becomes 2.
@@ -111,6 +125,8 @@ namespace gp
             s.mouseWheel = d.getInt("mouseWheel") != 0;
         if (d.has("mousePointing"))
             s.mousePointing = d.getInt("mousePointing") != 0;
+        if (d.has("modTickRate"))
+            s.modTickRate = sanitizeTickRate(d.getInt("modTickRate", 60));
         if (d.has("windowMode"))
             s.windowMode = std::clamp(d.getInt("windowMode", 0), 0, kWindowModeCount - 1);
         static const char *const kKeyNames[7] = {"key_up", "key_down", "key_left", "key_right", "key_select", "key_cancel", "key_menu"};
@@ -141,6 +157,7 @@ namespace gp
         d.setInt("mouseRight", s.mouseRight);
         d.setInt("mouseWheel", s.mouseWheel ? 1 : 0);
         d.setInt("mousePointing", s.mousePointing ? 1 : 0);
+        d.setInt("modTickRate", s.modTickRate);
         static const char *const kKeyNames[7] = {"key_up", "key_down", "key_left", "key_right", "key_select", "key_cancel", "key_menu"};
         for (int a = 0; a < 7; ++a)
             d.setInt(kKeyNames[a], s.keys[size_t(a)]);
@@ -151,10 +168,10 @@ namespace gp
     // The list: music volume, sound effects volume, master volume, tutorials, interpolation, scale, scale mode, window mode,
     // aspect ratio, retro audio, music playback, controller, mouse, the three mouse buttons, the wheel and menu pointing, the seven key bindings, Done. Only kOptVisible rows fit under the logo; the list scrolls to keep the selected row in view.
     constexpr int kOptMusic = 0, kOptSfx = 1, kOptVolume = 2, kOptTutorials = 3, kOptInterpolate = 4, kOptScale = 5, kOptScaleMode = 6,
-                  kOptWindowMode = 7, kOptAspect = 8, kOptRetro = 9, kOptLive = 10, kOptController = 11, kOptMouse = 12, kOptMouseLeft = 13, kOptMouseRight = 14, kOptMouseMiddle = 15, kOptMouseWheel = 16, kOptMousePointing = 17,
-                  kOptKeyFirst = 18, kOptKeyLast = 24, kOptDone = 25, kOptRows = 26;
+                  kOptWindowMode = 7, kOptAspect = 8, kOptRetro = 9, kOptLive = 10, kOptController = 11, kOptMouse = 12, kOptMouseLeft = 13, kOptMouseRight = 14, kOptMouseMiddle = 15, kOptMouseWheel = 16, kOptMousePointing = 17, kOptModTick = 18,
+                  kOptKeyFirst = 19, kOptKeyLast = 25, kOptDone = 26, kOptRows = 27;
     // One more row after Done, only with debug mode on (game/debug_mode.hpp): the ROM's test mode (game/test_mode.hpp).
-    constexpr int kOptTestMode = 26, kOptRowsDebug = 27;
+    constexpr int kOptTestMode = 27, kOptRowsDebug = 28;
     constexpr int kOptVisible = 5;
     // Rows a mod added (options.add) sit between the last key row and Done, so Done and the debug row move down by their number `n`.
     constexpr int optDone(int n) { return kOptDone + n; }
@@ -168,16 +185,65 @@ namespace gp
     constexpr int keyRowAction(int row) { return row - kOptKeyFirst; }
     constexpr bool isSliderRow(int row) { return row == kOptMusic || row == kOptVolume || row == kOptSfx; }
     constexpr bool isToggleRow(int row) { return row == kOptTutorials || row == kOptInterpolate || row == kOptScaleMode || row == kOptRetro || row == kOptLive || row == kOptController || row == kOptMouse || row == kOptMouseWheel || row == kOptMousePointing; }
-    constexpr bool isChoiceRow(int row) { return row == kOptScale || row == kOptWindowMode || row == kOptAspect || (row >= kOptMouseLeft && row <= kOptMouseMiddle); }
+    constexpr bool isChoiceRow(int row) { return row == kOptScale || row == kOptWindowMode || row == kOptAspect || row == kOptModTick || (row >= kOptMouseLeft && row <= kOptMouseMiddle); }
     // The first visible row that keeps `sel` on screen, moving the list as little as it can.
-    constexpr int optionsScroll(int sel, int scroll, int rows = kOptRows)
+    constexpr int optionsScrollN(int sel, int scroll, int rows, int visible)
     {
-        const int top = sel < scroll ? sel : sel >= scroll + kOptVisible ? sel - kOptVisible + 1 : scroll;
-        return top < 0 ? 0 : top > rows - kOptVisible ? rows - kOptVisible : top;
+        const int top = sel < scroll ? sel : sel >= scroll + visible ? sel - visible + 1 : scroll;
+        return top < 0 ? 0 : top > rows - visible ? (rows - visible < 0 ? 0 : rows - visible) : top;
     }
+    constexpr int optionsScroll(int sel, int scroll, int rows = kOptRows) { return optionsScrollN(sel, scroll, rows, kOptVisible); }
 
     // Up (event 2) and down (event 3) wrap round the rows.
     constexpr int optionsMove(int sel, bool down, int rows = kOptRows) { return down ? (sel + 1) % rows : (sel + rows - 1) % rows; }
+
+    // ---- the options screen in pages ----
+    // The screen opens on a list of pages (Sound, Display, Input, Keys, Game), then Done (and Test Mode with debug mode on). A page lists some of the rows above;
+    // the cursor is the number of the page (on the list) or the row (on a page).
+    constexpr int kPageSound = 0, kPageDisplay = 1, kPageInput = 2, kPageKeys = 3, kPageGame = 4, kPageCount = 5;
+    constexpr int kCatDone = kPageCount, kCatTestMode = kPageCount + 1;
+    // The list of pages is tighter than the rows of a page, so that all five pages and Done fit at once
+    constexpr int kCatVisible = 6, kCatTop = 0x66, kCatPitch = 20;
+    constexpr int optCategoryCount(bool debug) { return kPageCount + 1 + (debug ? 1 : 0); }
+    // The screen rows of a page in order. Game holds Tutorials, then Mod Tick Rate when at least one mod is enabled (modsOn), then the rows the mods added (nMod).
+    inline std::vector<int> optPageRows(int page, int nMod, bool modsOn)
+    {
+        std::vector<int> v;
+        switch (page)
+        {
+        case kPageSound:
+            v = {kOptMusic, kOptSfx, kOptVolume, kOptRetro, kOptLive};
+            break;
+        case kPageDisplay:
+            v = {kOptInterpolate, kOptScale, kOptScaleMode, kOptWindowMode, kOptAspect};
+            break;
+        case kPageInput:
+            v = {kOptController, kOptMouse, kOptMouseLeft, kOptMouseRight, kOptMouseMiddle, kOptMouseWheel, kOptMousePointing};
+            break;
+        case kPageKeys:
+            for (int r = kOptKeyFirst; r <= kOptKeyLast; ++r)
+                v.push_back(r);
+            break;
+        case kPageGame:
+            v.push_back(kOptTutorials);
+            if (modsOn)
+                v.push_back(kOptModTick);
+            for (int i = 0; i < nMod; ++i)
+                v.push_back(kOptDone + i);
+            break;
+        default:
+            break;
+        }
+        return v;
+    }
+    // The position of `row` in a page's list (0 if it is not there)
+    inline int optPageIndex(const std::vector<int> &rows, int row)
+    {
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (rows[i] == row)
+                return int(i);
+        return 0;
+    }
 
     // Left and right on a volume row: to the next multiple of 10 below or above, 0..100.
     constexpr int volumeStep(int volume, bool up)

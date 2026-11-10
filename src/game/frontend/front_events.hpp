@@ -38,6 +38,7 @@ struct FrontEventsEnv
     gp::NameEntry &name;
     int &optCapture;
     bool &optPressed;
+    int &optPage; // the options screen: -1 = the list of pages, 0.. = a page (settings.hpp: kPage...)
     int &optScroll;
     int &optSel;
     gp::Settings &opts;
@@ -118,11 +119,17 @@ public:
         else if (screen == Screen::Options && optCapture < 0 && !optPressed)
         {
             s.kind = "options";
-            const int total = gp::optRowCount(int(feScripts.optionRowCount()), gp::debugMode());
-            const int last = std::min(total, optScroll + gp::kOptVisible);
+            const int nMod = int(feScripts.optionRowCount());
+            pointRows_ = optPage >= 0 ? gp::optPageRows(optPage, nMod, gModsEnabled > 0) : std::vector<int>(); // the screen rows shown (on a page)
+            const int total = optPage < 0 ? gp::optCategoryCount(gp::debugMode()) : int(pointRows_.size());
+            const int visible = optPage < 0 ? gp::kCatVisible : gp::kOptVisible;
+            const int last = std::min(total, optScroll + visible);
             for (int i = optScroll; i < last; ++i)
-                row(0x14, 0x6f + (i - optScroll) * 24, 0x118, 22);
-            s.selected = optSel - optScroll;
+                if (optPage < 0)
+                    row(0x14, gp::kCatTop + (i - optScroll) * gp::kCatPitch, 0x118, gp::kCatPitch - 2);
+                else
+                    row(0x14, 0x6f + (i - optScroll) * 24, 0x118, 22);
+            s.selected = (optPage < 0 ? optSel : gp::optPageIndex(pointRows_, optSel)) - optScroll;
         }
         else if (screen == Screen::Mods && !gModsUi.held)
         {
@@ -153,7 +160,12 @@ public:
         else if (screen == Screen::House)
             houseCur = i;
         else if (screen == Screen::Options)
-            optSel = optScroll + i;
+        {
+            if (optPage < 0)
+                optSel = optScroll + i;
+            else if (optScroll + i < int(pointRows_.size()))
+                optSel = pointRows_[size_t(optScroll + i)];
+        }
         else if (screen == Screen::Mods)
         {
             if (gModsUi.confirm >= 0)
@@ -206,7 +218,8 @@ public:
         };
     }
     bool uiHooksSet_ = false;
-    std::vector<int> pointMap_; // the rows of the load screen that can be picked (slot numbers, 3 = Back)
+    std::vector<int> pointMap_;
+    std::vector<int> pointRows_; // the options page's screen rows, as pointScreen last saw them // the rows of the load screen that can be picked (slot numbers, 3 = Back)
 
     // The events of one frame: keys and the window
     auto handleEvents()
@@ -408,6 +421,7 @@ public:
                         opts = gp::loadSettings();
                         optSel = 0;
                         optScroll = 0;
+                        optPage = -1; // the list of pages
                         optCapture = -1;
                         opts.keys = gp::keys().key;
                         optPressed = false;
@@ -503,7 +517,9 @@ public:
             {
                 // rows a mod added (options.add) sit above Done, so Done and the debug row move down by their number
                 const int nMod = int(feScripts.optionRowCount());
-                const int rowsTotal = gp::optRowCount(nMod, gp::debugMode());
+                const bool debug = gp::debugMode();
+                const std::vector<int> pageList = optPage >= 0 ? gp::optPageRows(optPage, nMod, gModsEnabled > 0) : std::vector<int>();
+                const int rowsTotal = optPage < 0 ? gp::optCategoryCount(debug) : int(pageList.size()); // the list the cursor moves in
                 // Up and down move (wrapping, and the list scrolls to follow); left and right step a volume, a choice or a
                 // switch; Z flips a switch, cycles a choice and presses Done; X leaves. The settings are saved on the way out
                 // (SaveSettingsToSlot). The sound and the window follow the choices at once.
@@ -597,6 +613,9 @@ public:
                         opts.mousePointing = !opts.mousePointing;
                         gp::applyInputSettings(opts);
                         break;
+                    case gp::kOptModTick:
+                        opts.modTickRate = gp::stepTickRate(opts.modTickRate, forward);
+                        break;
                     default:
                         break;
                     }
@@ -605,9 +624,9 @@ public:
                 // "window_mode", "aspect", "retro", "live", a mod row's id, or "" (a key row); cancel or replace and the game's own change is not made
                 auto change = [&](bool forward, bool byZ)
                 {
-                    static const char *const names[] = {"music", "sfx", "volume", "tutorials", "interpolate", "scale", "scale_mode", "window_mode", "aspect", "retro", "live", "controller", "mouse", "mouse_left", "mouse_right", "mouse_middle", "mouse_wheel", "mouse_pointing"};
+                    static const char *const names[] = {"music", "sfx", "volume", "tutorials", "interpolate", "scale", "scale_mode", "window_mode", "aspect", "retro", "live", "controller", "mouse", "mouse_left", "mouse_right", "mouse_middle", "mouse_wheel", "mouse_pointing", "mod_tick"};
                     std::string rowName;
-                    if (optSel >= 0 && optSel <= gp::kOptMousePointing)
+                    if (optSel >= 0 && optSel <= gp::kOptModTick)
                         rowName = names[optSel];
                     else if (gp::isModRow(optSel, nMod))
                         if (const auto *mr = feScripts.optionRow(size_t(gp::modRowIndex(optSel))))
@@ -617,15 +636,34 @@ public:
                     feScripts.system("frontend.options", oc, [&]
                                      { changeRow(forward, byZ); });
                 };
-                int *slider = optSel == gp::kOptMusic ? &opts.musicVolume : optSel == gp::kOptVolume ? &opts.volume
+                int *slider = optPage < 0 ? nullptr : optSel == gp::kOptMusic ? &opts.musicVolume : optSel == gp::kOptVolume ? &opts.volume
                                                                         : optSel == gp::kOptSfx      ? &opts.sfxVolume
                                                                                                      : nullptr;
+                // the cursor: a page / Done on the list of pages, a screen row (found in the page's list) on a page
+                auto moveCursor = [&](bool down)
+                {
+                    if (optPage < 0)
+                        optSel = gp::optionsMove(optSel, down, rowsTotal);
+                    else if (!pageList.empty())
+                        optSel = pageList[size_t(gp::optionsMove(gp::optPageIndex(pageList, optSel), down, rowsTotal))];
+                    feSound(gp::fe::kSfxMove, 0x7f);
+                };
                 if (k == SDLK_UP && !rep)
-                    optSel = gp::optionsMove(optSel, false, rowsTotal), feSound(gp::fe::kSfxMove, 0x7f);
+                    moveCursor(false);
                 else if (k == SDLK_DOWN && !rep)
-                    optSel = gp::optionsMove(optSel, true, rowsTotal), feSound(gp::fe::kSfxMove, 0x7f);
+                    moveCursor(true);
                 else if (k == SDLK_x && !rep)
-                    leave(false);
+                {
+                    if (optPage >= 0) // back from a page to the list of pages, on that page
+                    {
+                        optSel = optPage;
+                        optPage = -1;
+                        optScroll = 0;
+                        feSound(gp::fe::kSfxMove, 0x7f);
+                    }
+                    else
+                        leave(false);
+                }
                 else if ((k == SDLK_LEFT || k == SDLK_RIGHT) && slider)
                 {
                     const int before = *slider;
@@ -633,6 +671,9 @@ public:
                     applyAudio();
                     if (optSel != gp::kOptMusic && *slider != before) // hear the level (the music is playing already)
                         feSound(gp::fe::kSfxConfirm, 0x7f);
+                }
+                else if (optPage < 0 && (k == SDLK_LEFT || k == SDLK_RIGHT)) // (nothing to step on the list of pages)
+                {
                 }
                 else if (k == SDLK_LEFT && gp::isKeyRow(optSel) && !rep) // Left on a binding: back to its default key
                 {
@@ -644,21 +685,32 @@ public:
                 else if (k == SDLK_z && !rep)
                 {
                     feSound(gp::fe::kSfxConfirm, 0x7f); // ShowOptionsMenuScreen
-                    if (optSel == gp::optDone(nMod))
+                    if (optPage < 0 && optSel < gp::kPageCount) // a page: its first row
+                    {
+                        optPage = optSel;
+                        const std::vector<int> rows = gp::optPageRows(optPage, nMod, gModsEnabled > 0);
+                        optSel = rows.empty() ? 0 : rows.front();
+                        optScroll = 0;
+                    }
+                    else if (optPage < 0 && optSel == gp::kCatDone)
                         leave(true);
-                    else if (optSel == gp::optTestMode(nMod) && gp::debugMode()) // the ROM's test mode, from the debug unlock
+                    else if (optPage < 0 && optSel == gp::kCatTestMode && debug) // the ROM's test mode, from the debug unlock
                     {
                         opts.keys = gp::keys().key;
                         gp::saveSettings(opts);
                         tmStart();
                         setScreen(Screen::TestMode);
                     }
-                    else if (gp::isKeyRow(optSel))
+                    else if (optPage >= 0 && gp::isKeyRow(optSel))
                         optCapture = gp::keyRowAction(optSel); // the next key pressed is the new binding
-                    else
+                    else if (optPage >= 0)
                         change(true, true);
                 }
-                optScroll = gp::optionsScroll(optSel, optScroll, rowsTotal);
+                {   // the list scrolls to keep the cursor on screen (its position in the list, not the row's number)
+                    const int now = optPage < 0 ? optSel : gp::optPageIndex(optPage >= 0 ? gp::optPageRows(optPage, nMod, gModsEnabled > 0) : std::vector<int>(), optSel);
+                    const int totalNow = optPage < 0 ? gp::optCategoryCount(debug) : int(gp::optPageRows(optPage, nMod, gModsEnabled > 0).size());
+                    optScroll = gp::optionsScrollN(now, optScroll, totalNow, optPage < 0 ? gp::kCatVisible : gp::kOptVisible);
+                }
                 applyAudio();
             }
             else if (screen == Screen::TestMode && down && !rep)

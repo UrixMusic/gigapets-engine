@@ -45,6 +45,7 @@ struct FrontFrameEnv
     gp::NameEntry &name;
     int &optCapture;
     bool &optPressed;
+    int &optPage;
     int &optScroll;
     int &optSel;
     gp::Settings &opts;
@@ -310,7 +311,8 @@ public:
                     }
                     modRows.emplace_back(uiDb->textOr(mr->label, mr->id), value);
                 }
-                drawOptions(gfx, optSel, optPressed, opts, optScroll, optCapture, gp::optRowCount(int(modRows.size()), gp::debugMode()), modRows);
+                const std::vector<int> pageRows = optPage >= 0 ? gp::optPageRows(optPage, int(modRows.size()), gModsEnabled > 0) : std::vector<int>();
+                drawOptions(gfx, optSel, optPressed, opts, optScroll, optCapture, gp::optRowCount(int(modRows.size()), gp::debugMode()), modRows, optPage, optPage >= 0 ? &pageRows : nullptr, gp::debugMode());
             }
             break;
         case Screen::TestMode:
