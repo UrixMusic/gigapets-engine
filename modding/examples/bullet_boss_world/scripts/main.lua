@@ -5,7 +5,8 @@
 -- area.go to get there and back, Area.hooks (onEnter / onTick / onHud / onLeave), player.lock("actions") so Z, X and the menu do nothing during the fight
 -- (digging, talking, barking, the pet menu), System.hooks("camera.view") to zoom out and to learn where the camera is, Game.hooks().onPostWorld to draw the boss
 -- and the bullets at world positions over the zoomed world, and g.alpha to draw them between the 30 Hz steps.
--- The world steps 30 times a second (a scene can run faster, this cannot), so the bullets are stepped at 30 Hz and drawn smoothly with g.alpha.
+-- The world steps 30 times a second, but the fight runs in Area.hooks():onFineTick at the rate asked for with world.setRate (120 here, or what the player's Mod Tick Rate
+-- setting allows): every speed and timer is scaled by ctx.dt, player.posF() gives the pet between the steps, and the drawing is smoothed with g.alpha.
 
 local MOD = "bullet_boss_world"
 local ARENA = MOD .. ":area/arena"
@@ -22,13 +23,17 @@ local AX0, AY0, AX1, AY1 = 32, 32, 736, 544
 local G = Game.hooks()
 local A = Area.hooks(ARENA)
 
+world.setRate(120)
+local N = 1                      -- fine ticks per world step this tick (ctx.n): timers written in 30 Hz steps are multiplied by it
 local f                          -- the fight, or nil
 local cam = { x = 0, y = 0, mx = 0, my = 0 } -- the camera: its top left corner in the arena, and the middle of its view (camera.view tells us both)
 local origin                     -- where the pet was before it came here: { area, x, y }
 
+local function every(n) return f.tick % (n * N) == 0 end -- once in n world steps
+
 local function fire(x, y, angle, speed, r, kind)
   if #f.bullets >= MAX_BULLETS then return end
-  local vx, vy = math.cos(angle) * speed, math.sin(angle) * speed
+  local vx, vy = math.cos(angle) * speed / N, math.sin(angle) * speed / N -- (per fine tick)
   f.bullets[#f.bullets + 1] = { x = x, y = y, px = x, py = y, vx = vx, vy = vy, r = r or 4, kind = kind or 1 }
 end
 
@@ -47,25 +52,25 @@ local function bossAttack(tx, ty)
   local ph = phase()
   for _ = 1, STRESS do
     if ph == 1 then
-      if t % 4 == 0 then f.spin = f.spin + 0.33; fire(b.x, b.y, f.spin, 1.9, 4, 1) end
-      if t % 90 == 0 then ring(b.x, b.y, 18, 1.3, rand.int(0, 628) / 100, 5, 2) end
+      if every(4) then f.spin = f.spin + 0.33; fire(b.x, b.y, f.spin, 1.9, 4, 1) end
+      if every(90) then ring(b.x, b.y, 18, 1.3, rand.int(0, 628) / 100, 5, 2) end
     elseif ph == 2 then
-      if t % 3 == 0 then
+      if every(3) then
         f.spin = f.spin + 0.27
         fire(b.x, b.y, f.spin, 2.1, 4, 1)
         fire(b.x, b.y, -f.spin + math.pi, 2.1, 4, 1)
       end
-      if t % 60 == 0 then
+      if every(60) then
         local a = math.atan(ty - b.y, tx - b.x)
         for k = -2, 2 do fire(b.x, b.y, a + k * 0.16, 3.2, 4, 3) end
       end
     else
-      if t % 2 == 0 then
+      if every(2) then
         f.spin = f.spin + 0.21
         for arm = 0, 2 do fire(b.x, b.y, f.spin + arm * 2.094, 2.4, 4, 1) end
       end
-      if t % 70 == 0 then ring(b.x, b.y, 30, 1.7, rand.int(0, 628) / 100, 5, 2) end
-      if t % 45 == 0 then
+      if every(70) then ring(b.x, b.y, 30, 1.7, rand.int(0, 628) / 100, 5, 2) end
+      if every(45) then
         local a = math.atan(ty - b.y, tx - b.x)
         for k = -3, 3 do fire(b.x, b.y, a + k * 0.12, 3.6, 4, 3) end
       end
@@ -109,39 +114,42 @@ end
 function A:onEnter(ctx) startFight() end
 function A:onLeave(ctx) f = nil end
 
-function A:onTick(ctx)
+function A:onFineTick(ctx)
   if not f then return end
-  local px, py = player.pos()
+  N = ctx.n
+  local px, py = player.posF()
   if not px then return end
   local cx, cy = px, py - 12 -- the middle of the pet
   f.tick = f.tick + 1
   local m, held = ctx.mouse, ctx.held
 
-  for i = 1, #f.bullets do local b = f.bullets[i]; b.px, b.py = b.x, b.y end
-  for i = 1, #f.shots do local s = f.shots[i]; s.px, s.py = s.x, s.y end
-  f.boss.px, f.boss.py = f.boss.x, f.boss.y
+  if ctx.sub == 1 then -- (what is drawn glides from here to the end of the step)
+    for i = 1, #f.bullets do local b = f.bullets[i]; b.px, b.py = b.x, b.y end
+    for i = 1, #f.shots do local s = f.shots[i]; s.px, s.py = s.x, s.y end
+    f.boss.px, f.boss.py = f.boss.x, f.boss.y
+  end
 
   if f.over then
     f.overT = f.overT + 1
-    if f.overT > 150 then f.over = "done"; leave() end
+    if f.overT > 150 * N then f.over = "done"; leave() end
   else
     if f.inv > 0 then f.inv = f.inv - 1 end
 
     -- shooting: toward the cursor, in world coordinates (the picture's middle is the camera's middle; the zoom scales the rest)
     f.cool = f.cool - 1
     if (m.left or held.z) and f.cool <= 0 then
-      f.cool = 4
+      f.cool = 4 * N
       local wx = cam.mx + (m.x - 160) / ZOOM -- (m.x is in the 320 picture, whose middle is the screen's middle)
       local wy = cam.my + (m.y - 120) / ZOOM
       local a = math.atan(wy - cy, wx - cx)
-      f.shots[#f.shots + 1] = { x = cx, y = cy, px = cx, py = cy, vx = math.cos(a) * 13, vy = math.sin(a) * 13 }
+      f.shots[#f.shots + 1] = { x = cx, y = cy, px = cx, py = cy, vx = math.cos(a) * 13 / N, vy = math.sin(a) * 13 / N }
       sound.play("base:sound/boom", 60)
     end
 
     -- the boss swings about the arena
     local b = f.boss
-    b.x = 384 + 230 * math.sin(f.tick / 100)
-    b.y = 150 + 45 * math.sin(f.tick / 60)
+    b.x = 384 + 230 * math.sin(f.tick / (100 * N))
+    b.y = 150 + 45 * math.sin(f.tick / (60 * N))
     bossAttack(cx, cy)
   end
 
@@ -186,7 +194,7 @@ function A:onTick(ctx)
 
   if hit then
     f.lives = f.lives - 1
-    f.inv = 90
+    f.inv = 90 * N
     sound.play("base:sound/boing")
     camera.shake()
     player.react("sad")
@@ -234,9 +242,9 @@ function G:onPostWorld(g)
   end
 
   -- a ring around the pet while it cannot be hurt, and a dot where it can be
-  local px, py = player.pos()
+  local px, py = player.posF()
   if px then
-    if f.inv > 0 and f.tick % 6 < 3 then g.circle(sx(px), sy(py - 12), 12, { 255, 255, 255 }, false) end
+    if f.inv > 0 and f.tick % (6 * N) < 3 * N then g.circle(sx(px), sy(py - 12), 12, { 255, 255, 255 }, false) end
     g.circle(sx(px), sy(py - 12), 2, { 255, 255, 255 })
   end
   -- the cursor
@@ -256,5 +264,5 @@ function A:onHud(g)
   g.text(MOD .. ":str/bullets", 312, 224, { align = "right", vars = { n = #f.bullets } })
   if f.over == "win" then g.text(MOD .. ":str/win", 160, 100, { align = "center" })
   elseif f.over == "lose" then g.text(MOD .. ":str/lose", 160, 100, { align = "center" }) end
-  if f.tick < 150 then g.text(MOD .. ":str/help", 160, 60, { align = "center" }) end
+  if f.tick < 150 * N then g.text(MOD .. ":str/help", 160, 60, { align = "center" }) end
 end
