@@ -207,6 +207,14 @@ R"GPE(<div class="row"><button id="nnGo" class="primary">Place on map</button></
         <div class="row"><button id="auAdd" class="primary">Add…</button><button id="auRep">Replace one of the game's…</button></div>
       </div>
     </details>
+    <details id="sqPanel">
+      <summary>Quests <span id="sqCount" class="hint"></span></summary>
+      <div class="body">
+        <div class="row"><button id="sqNew">New quest…</button></div>
+        <div id="sqList"></div>
+        <div id="sqForm"></div>
+      </div>
+    </details>
     <details id="itPanel">
       <summary>Items <span id="itCount" class="hint"></span></summary>
       <div class="body">
@@ -312,6 +320,7 @@ R"GPE(<div class="row"><button id="nnGo" class="primary">Place on map</button></
       W.items = (B.items || []).map(i => ({ ...i, ...((B.itemInfo || {})[i.id] || {}), src: 'base', base: true, mods: [] })); // (itemInfo: items.json: category, price, picture)
       W.pools = clone(B.pools || { advice: [], defaultLines: [] }); // the shared things pets say: lists of text ids
       W.basePools = clone(W.pools);
+      W.sideQuests = []; // the quests mods add beside the story: { id, giver, receiver, objectives, ... src }
       W.audio = { sound: {}, music: {}, instrument: {}, drum: {} }; W.audioInfo = B.audio || { sounds: 96, songs: [], instruments: [], drums: [] };
       AUDIO_NAMES = { sound: {}, music: {} };
       for (const [n, name] of Object.entries(W.audioInfo.sound_names || {})) AUDIO_NAMES.sound[name] = Number(n);
@@ -331,14 +340,14 @@ R"GPE(<div class="row"><button id="nnGo" class="primary">Place on map</button></
       const objKey = (aid, id) => 'o:' + aid + '|' + id;
       const fields = ['x', 'y', 'objtype', 'reach', 'sign', 'message', 'scene', 'quest_min', 'quest_max'];
 
-      for (const m of mods) for (let pass = 0; pass < 5; pass++) for (const f of m.files) for (const r of f.records) {
+      for (const m of mods) for (let pass =)GPE",
+R"GPE( 0; pass < 5; pass++) for (const f of m.files) for (const r of f.records) {
         if (!r || passOf(r.type) !== pass) continue;
         const mode = r.mode;
         switch (r.type) {
           case 'text': W.texts[r.id] = r.text; note('x:' + r.id, m.id, f.name, mode, r); break;
           case 'palette': W.palettes[r.id] = { src: m.id, rec: r }; note('x:' + r.id, m.id, f.name, mode, r); break;
-)GPE",
-R"GPE(          case 'tileset': W.tilesets[r.id] = { src: m.id, png: r.png, tile: r.tile || 32 }; note('x:' + r.id, m.id, f.name, mode, r); break;
+          case 'tileset': W.tilesets[r.id] = { src: m.id, png: r.png, tile: r.tile || 32 }; note('x:' + r.id, m.id, f.name, mode, r); break;
           case 'collision': W.collisions[r.id] = { src: m.id, png: r.png, tile: r.tile || 32, count: r.count, blocked_tiles: r.blocked_tiles || [] }; note('x:' + r.id, m.id, f.name, mode, r); break;
           case 'objtype': {
             const shadowOf = (r2, prev) => { // the shadow fields of an objtype record
@@ -428,6 +437,10 @@ R"GPE(          case 'tileset': W.tilesets[r.id] = { src: m.id, png: r.png, tile
             }
             break;
           }
+          case 'side_quest': {
+            if (mode !== 'add' || W.sideQuests.some(q => q.id === r.id)) { note('x:' + r.id, m.id, f.name, 'skipped', r); break; }
+            W.sideQuests.push({ ...clone(r), src: m.id }); note('x:' + r.id, m.id, f.name, 'add', r); break;
+          }
           case 'item': {
             let it = W.items.find(i => i.id === r.id); const diffs = [];
             if (mode === 'add') {
@@ -472,15 +485,15 @@ R"GPE(          case 'tileset': W.tilesets[r.id] = { src: m.id, png: r.png, tile
               if (!row) { note(key, m.id, f.name, 'skipped', r); break; }
               const diffs = []; for (const k in body) diffs.push([k, row.rec ? row.rec[k] : undefined, body[k]]);
               // the ROM's are replaced as a whole (a song record with no file only changes instruments and merges with earlier ones); a mod's own keep the fields not listed
-              if (!row.rec || (row.base && !(r.type === 'music' && !body.file && row.rec && !row.rec.file))) row.rec = body; else Object.assign(row.rec, body);
+            )GPE",
+R"GPE(  if (!row.rec || (row.base && !(r.type === 'music' && !body.file && row.rec && !row.rec.file))) row.rec = body; else Object.assign(row.rec, body);
               row.replaced = true; row.mods.push({ mod: m.id, kind: 'replace' }); note(key, m.id, f.name, 'replace', r, diffs);
             } else note(key, m.id, f.name, 'skipped', r);
             break;
           }
           case 'find': case 'spot': case 'quest_spawn': case 'gate': case 'shop_stock': {
             const T = W.tables[r.type], i = T.findIndex(x => x.id === r.id), key = 'r:' + r.type + ':' + r.id;
-            const body = {}; for (const k of TABLES[r.type].fields) if (r[k] !== undefined) body[k] = clone(r[k]);)GPE",
-R"GPE(
+            const body = {}; for (const k of TABLES[r.type].fields) if (r[k] !== undefined) body[k] = clone(r[k]);
             if (mode === 'add') {
               if (i >= 0) { note(key, m.id, f.name, 'skipped', r); break; }
               T.push({ id: r.id, ...body, src: m.id, added: true, mods: [{ mod: m.id, kind: 'add' }] }); note(key, m.id, f.name, 'add', r);
@@ -637,7 +650,8 @@ R"GPE(
       return set;
     }
     // a record's colours: the ROM palette it is based on with `set` laid over it (null if it is a full `colors` list or the base is unknown)
-    function paletteWords(rec, basePalettes) {
+    function paletteWords(r)GPE",
+R"GPE(ec, basePalettes) {
       if (!rec || rec.colors || !basePalettes || !basePalettes[rec.based_on]) return null;
       const w = basePalettes[rec.based_on].slice();
       for (const [i, c] of Object.entries(rec.set || {})) { const k = +i; if (k >= 0) { while (w.length <= k) w.push(0x8000); w[k] = rgbToWord(c); } }
@@ -646,8 +660,7 @@ R"GPE(
     const FP_ID = 'base:minigame/friend_pools';
     const machineRec = recs => recs.find(r => r.type === 'minigame' && r.mode === 'patch' && r.id === CM_ID && r.list_add && Array.isArray(r.list_add.presets));
     const offeredIds = recs => { const r = machineRec(recs); return r ? r.list_add.presets.filter(x => typeof x === 'string') : []; };
-)GPE",
-R"GPE(    // o = { id (to replace one), slug, basedOn, baseWords, words, species (-1 any, 0..2), offer }. Returns the palette's id.
+    // o = { id (to replace one), slug, basedOn, baseWords, words, species (-1 any, 0..2), offer }. Returns the palette's id.
     function edSavePalette(recs, W, modId, o) {
       let id = o.id;
       if (!id) {
@@ -804,14 +817,72 @@ R"GPE(    // o = { id (to replace one), slug, basedOn, baseWords, words, species
     // take an item out of the game (it leaves finds, shops and stock rules; saves that hold it keep working), or delete one the mod made
     function edRemoveItem(recs, W, it) {
       const add = find(recs, 'item', 'add', it.id);
-      for (let i = recs.length - 1; i >= 0; i--) if (recs[i].type === 'item' && recs[i].id === it.id) recs.splice(i, 1);
+      for (let)GPE",
+R"GPE( i = recs.length - 1; i >= 0; i--) if (recs[i].type === 'item' && recs[i].id === it.id) recs.splice(i, 1);
       if (!add) { recs.push({ type: 'item', mode: 'remove', id: it.id }); return; }
       const own = new Set([add.name, add.plural, add.icon]);
       for (let i = recs.length - 1; i >= 0; i--) if ((recs[i].type === 'text' || recs[i].type === 'anim') && own.has(recs[i].id)) recs.splice(i, 1);
     }
     function edRestoreItem(recs, it) { for (let i = recs.length - 1; i >= 0; i--) if (recs[i].type === 'item' && recs[i].mode === 'remove' && recs[i].id === it.id) recs.splice(i, 1); }
-    // A shared pool of lines (key 'advice' or 'defaultLines'): `items` is the whole new)GPE",
-R"GPE( list, [{ id?, text }] in order. An id whose text is unchanged is kept; a text this mod
+    // ---- side quests ----
+    // q = { giver, receiver?, offer, accept?, remind?, complete?, fail?, objectives: [{ kind: 'item', item, count } | { kind: 'flag', flag, text } | { kind: 'counter', counter, need, text }],
+    //       turnIn: 'npc' | 'auto' | 'script', rewardMoney?, rewardItems: [{ item, count }], questMin?, questMax?, requires?, repeatable?, timeLimit? }  (texts are strings)
+    // `id` = the mod's quest being changed, or null for a new one. Returns the id. Throws what is wrong, in words.
+    function edSetSideQuest(recs, W, modId, id, q) {
+      const old = id ? find(recs, 'side_quest', 'add', id) : null;
+      if (id && !old) throw new Error('that quest is not this mod\'s');
+      if (!q.giver) throw new Error('pick who gives the quest');
+      if (!(q.offer || '').trim()) throw new Error('write what the giver says when they offer it');
+      const turnIn = q.turnIn || 'npc';
+      if (turnIn === 'npc' && !(q.complete || '').trim()) throw new Error('write what the receiver says when it is handed in');
+      const objs = q.objectives || [];
+      if (objs.length > 4) throw new Error('a quest has at most 4 objectives');
+      const seen = new Set();
+      for (const o of objs) {
+        const k = o.kind + ':' + (o.item || o.flag || o.counter || ''); if (seen.has(k)) throw new Error('an objective is listed twice');
+        seen.add(k);
+        if (o.kind === 'item' && !o.item) throw new Error('an item objective needs an item');
+        if ((o.kind === 'flag' && !/^[^\s,=|]{1,100}$/.test(o.flag || '')) || (o.kind === 'counter' && !/^[^\s,=|]{1,100}$/.test(o.counter || ''))) throw new Error('a flag or counter name has no spaces or , = |');
+        if (o.kind !== 'item' && !(o.text || '').trim()) throw new Error('a flag or counter objective needs its line for the HUD');
+      }
+      if (q.questMin !== undefined && q.questMin !== '' && q.questMax !== undefined && q.questMax !== '' && +q.questMax <= +q.questMin) throw new Error('"until" must be after "from"');
+      if (q.timeLimit !== undefined && q.timeLimit !== '' && (+q.timeLimit < 5 || +q.timeLimit > 86400)) throw new Error('the time limit is 5 to 86400 seconds');
+      const qid = id || nextId(recs, W, modId, 'sidequest');
+      const r = { type: 'side_quest', mode: 'add', id: qid, giver: q.giver };
+      const txt = (slot, key, val) => { // a text field: in place when the old record's text is this mod's own, a new text otherwise; '' leaves it out
+        if (!(val || '').trim()) return;
+        r[key] = edText(recs, W, modId, old && old[key], val);
+      };
+      if (q.receiver && q.receiver !== q.giver) r.receiver = q.receiver;
+      txt(0, 'offer_text', q.offer); txt(0, 'accept_text', q.accept); txt(0, 'remind_text', q.remind); txt(0, 'complete_text', q.complete);
+      if (q.timeLimit !== undefined && q.timeLimit !== '') { r.time_limit = +q.timeLimit | 0; txt(0, 'fail_text', q.fail); }
+      if (turnIn !== 'npc') r.turn_in = turnIn;
+      if (objs.length) r.objectives = objs.map((o, i) => {
+        if (o.kind === 'item') return { item: o.item, count: Math.max(1, Math.min(99, +o.count || 1)) };
+        const e = o.kind === 'flag' ? { flag: o.flag } : { counter: o.counter, need: Math.max(1, Math.min(9999, +o.need || 1)) };
+        e.text = edText(recs, W, modId, old && old.objectives && old.objectives[i] && old.objectives[i].text, o.text); return e;
+      });
+      if (+q.rewardMoney) r.reward_money = Math.max(0, Math.min(99999, +q.rewardMoney | 0));
+      if ((q.rewardItems || []).length) r.reward_items = q.rewardItems.slice(0, 4).map(e => ({ item: e.item, count: Math.max(1, Math.min(99, +e.count || 1)) }));
+      if (q.questMin !== undefined && q.questMin !== '') r.quest_min = Math.max(0, +q.questMin | 0);
+      if (q.questMax !== undefined && q.questMax !== '') r.quest_max = Math.max(1, +q.questMax | 0);
+      if ((q.requires || '').trim()) { if (/\s/.test(q.requires.trim())) throw new Error('a flag name has no spaces'); r.requires = q.requires.trim(); }
+      if (q.repeatable) r.repeatable = true;
+      if (old) { // the texts the quest no longer uses go (only ones this mod wrote)
+        const textsOf = x => [x.offer_text, x.accept_text, x.remind_text, x.complete_text, x.fail_text, ...(x.objectives || []).map(o => o.text)].filter(Boolean);
+        const keep = new Set(textsOf(r));
+        for (const t of textsOf(old)) if (!keep.has(t)) { const i = recs.findIndex(x => x.type === 'text' && x.mode === 'add' && x.id === t); if (i >= 0) recs.splice(i, 1); }
+        recs.splice(recs.indexOf(old), 1, r);
+      } else recs.push(r);
+      return qid;
+    }
+    function edDeleteSideQuest(recs, id) {
+      const i = recs.findIndex(x => x.type === 'side_quest' && x.id === id); if (i < 0) return;
+      const q = recs[i], own = new Set([q.offer_text, q.accept_text, q.remind_text, q.complete_text, q.fail_text, ...(q.objectives || []).map(o => o.text)].filter(Boolean));
+      recs.splice(i, 1);
+      for (let k = recs.length - 1; k >= 0; k--) if (recs[k].type === 'text' && recs[k].mode === 'add' && own.has(recs[k].id)) recs.splice(k, 1);
+    }
+    // A shared pool of lines (key 'advice' or 'defaultLines'): `items` is the whole new list, [{ id?, text }] in order. An id whose text is unchanged is kept; a text this mod
     // wrote is changed in place; anything else gets a new text of the mod's own. One `minigame` patch holds the lists (`lists` replaces a list); a list that comes back to
     // the base game's own leaves no record. Texts of the mod that are no longer in the list are dropped.
     function edSetPool(recs, W, modId, key, items) {
@@ -892,7 +963,8 @@ R"GPE( list, [{ id?, text }] in order. An id whose text is unchanged is kept; a 
     // The collision of a tileset as one mask the size of the tile sheet (cols x rows cells of `cell` px): what blocks walking, cell n = tile n.
     // col = { png: {rgba, w, h}, tile } or { count, blocked_tiles }. Like the game: tiles past the collision's count are blocked; a
     // collision cell of another size is scaled (a bigger one blocks a pixel if any of the pixels it covers is blocked).
-    function collisionLayer(col, cols, rows, cell) {
+    function collisionLayer(col, cols, row)GPE",
+R"GPE(s, cell) {
       const W = cols * cell, H = rows * cell, m = new Uint8Array(W * H);
       const ct = col && col.png ? col.tile || 32 : 32, ccols = col && col.png ? Math.floor(col.png.w / ct) : 0, ccount = col && col.png ? ccols * Math.floor(col.png.h / ct) : (col && col.count) || 0;
       const blockedSet = new Set(col && !col.png ? col.blocked_tiles || [] : []);
@@ -944,7 +1016,7 @@ R"GPE( list, [{ id?, text }] in order. An id whose text is unchanged is kept; a 
       if (r.mode === 'patch' && !r.shadow && !r.shadow_png) recs.splice(recs.indexOf(r), 1); // (a patch must change something)
     }
     function nextSlot(recs, W, modId, kind) { return nextId(recs, W, modId, kind).split('/e').pop(); }
-    if (typeof module !== 'undefined') module.exports = { canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edText, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
+    if (typeof module !== 'undefined') module.exports = { canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -956,8 +1028,7 @@ R"GPE( list, [{ id?, text }] in order. An id whose text is unchanged is kept; a 
       const $ = id => document.getElementById(id);
       const st = document.createElement('style');
       st.textContent = '#se{position:fixed;inset:0;background:#000b;display:none;z-index:50;align-items:center;justify-content:center;padding:12px}'
-        + '#se .pn{background:var()GPE",
-R"GPE(--pn);border:3px solid var(--ac);border-radius:8px;max-width:100%;max-height:100%;display:flex;flex-direction:column;box-shadow:0 8px 40px #000}'
+        + '#se .pn{background:var(--pn);border:3px solid var(--ac);border-radius:8px;max-width:100%;max-height:100%;display:flex;flex-direction:column;box-shadow:0 8px 40px #000}'
         + '#se .hd{display:flex;gap:10px;align-items:center;padding:8px 12px;background:var(--pn2);border-bottom:2px solid var(--bd);font:700 12px ui-monospace,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ac)}'
         + '#se .bd{display:flex;gap:12px;padding:10px;overflow:hidden;min-height:0}'
         + '#se #sew{position:relative;border:2px solid var(--bd);width:min(62vw,820px);height:min(72vh,680px);background:#0b0f22;flex:none;overflow:hidden}'
@@ -1004,7 +1075,8 @@ R"GPE(--pn);border:3px solid var(--ac);border-radius:8px;max-width:100%;max-heig
         }
         if (all) palPic(); need();
       }
-      const need = () => { if (!E.raf) E.raf = requestAnimationFrame(() => { E.raf = 0; draw(); }); };
+     )GPE",
+R"GPE( const need = () => { if (!E.raf) E.raf = requestAnimationFrame(() => { E.raf = 0; draw(); }); };
       function palPic() {
         const box = $('sepic'); box.innerHTML = '';
         for (const [v] of colorsOf(E.a32, 64)) addSwatch(box, unpackRGBA(v));
@@ -1075,8 +1147,7 @@ R"GPE(--pn);border:3px solid var(--ac);border-radius:8px;max-width:100%;max-heig
       });
       const up = e => {
         if (E.pan) { E.pan = null; return; }
-     )GPE",
-R"GPE(   if (!E.down) return; const d = E.down; E.down = null; const t = E.tool;
+        if (!E.down) return; const d = E.down; E.down = null; const t = E.tool;
         if (t === 'line' || t === 'rect') {
           const pts = t === 'line' ? lineCells(d.start[0], d.start[1], d.last[0], d.last[1]) : rectCells(d.start[0], d.start[1], d.last[0], d.last[1], $('sefill').checked);
           for (const [x, y] of pts) stamp(x, y, false); if (E.layer === 'art') useColor();
@@ -1130,7 +1201,8 @@ R"GPE(   if (!E.down) return; const d = E.down; E.down = null; const t = E.tool;
           E.artDirty = E.colDirty = false; E.orig = { w: E.w, h: E.h }; msg(msgOut || 'Saved.'); if (msgOut === true || !msgOut) close();
         } catch (e) { msg('Not saved: ' + e.message); }
       }
-      async function download() { const b = await blobOf(E.layer === 'col' && E.col ? colCanvas() : E.off), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = (E.layer === 'col' ? 'walk_blocking' : 'picture') + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+      async function download() { const b = await blobOf(E.layer === 'col' && E.col ? colCanvas() : E.off), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = (E.layer === 'col' ? 'walk_blocking' : 'picture') + '.png'; a.click(); setTimeout)GPE",
+R"GPE((() => URL.revokeObjectURL(a.href), 2000); }
       function close() { E.open = false; $('se').style.display = 'none'; }
       function fit() { const w = cv.clientWidth || 600, h = cv.clientHeight || 500; E.cam.z = Math.max(1, Math.min(32, Math.floor(Math.min(w / E.w, h / E.h) * 0.92) || 1)); E.cam.x = -(w / E.cam.z - E.w) / 2; E.cam.y = -(h / E.cam.z - E.h) / 2; const zs = [...$('sez').options].map(o => +o.value); $('sez').value = zs.reduce((p, c) => Math.abs(c - E.cam.z) < Math.abs(p - E.cam.z) ? c : p); }
       function resize(nw, nh) {
@@ -1180,8 +1252,7 @@ R"GPE(   if (!E.down) return; const d = E.down; E.down = null; const t = E.tool;
       };
       document.addEventListener('keydown', e => {
         if (!E.open) return; e.stopPropagation();
-        if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)) { E.space = true; e.preventDefault(); retu)GPE",
-R"GPE(rn; }
+        if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)) { E.space = true; e.preventDefault(); return; }
         if (e.key === 'Escape') { $('sex').click(); return; }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
         if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y')) { e.preventDefault(); redo(); return; }
@@ -1238,7 +1309,8 @@ R"GPE(rn; }
       const P = { open: false, pets: null, sp: 0, anim: 0, base: 0, baseWords: [], words: [], sel: 1, t0: 0, raf: 0, onSave: null, id: null, snap: null, off: document.createElement('canvas'), counts: [], decoded: new Map() };
       const g = $('cec').getContext('2d'), msg = t => $('cem').textContent = t;
       const SP = ['dog', 'monkey', 'panda'];
-      const hex = w => { const c = wordToRgbRound(w); return c ? '#' + c.map(v => v.toString(16).padStart(2, '0')).join('') : '#000000'; };
+      const hex = w => { const c = wordToRgbRou)GPE",
+R"GPE(nd(w); return c ? '#' + c.map(v => v.toString(16).padStart(2, '0')).join('') : '#000000'; };
       const unhex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
       function rgb2hsl([r, g2, b]) { r /= 255; g2 /= 255; b /= 255; const mx = Math.max(r, g2, b), mn = Math.min(r, g2, b), l = (mx + mn) / 2; let h = 0, s2 = 0; const d = mx - mn; if (d) { s2 = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g2 - b) / d) % 6 : mx === g2 ? (b - r) / d + 2 : (r - g2) / d + 4; h *= 60; if (h < 0) h += 360; } return [h, s2, l]; }
       function hsl2rgb([h, s2, l]) { const c = (1 - Math.abs(2 * l - 1)) * s2, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2; const [r, g2, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]; return [r + m, g2 + m, b + m].map(v => Math.max(0, Math.min(255, Math.round(v * 255)))); }
@@ -1302,8 +1374,7 @@ R"GPE(rn; }
       }
       function frame(now) {
         if (!P.open) return; P.raf = requestAnimationFrame(frame);
-        const cvs = $('cec'), W = cvs.width, H = cvs.height, z = +$('cez').value, fps = +$('cefps').value, fl = $('ceflip').checked, cmp = $('cecmp'))GPE",
-R"GPE(.checked;
+        const cvs = $('cec'), W = cvs.width, H = cvs.height, z = +$('cez').value, fps = +$('cefps').value, fl = $('ceflip').checked, cmp = $('cecmp').checked;
         drawBg(W, H);
         const fs = frames(anim()), idx = $('ceplay').checked ? Math.floor((now - P.t0) / 1000 * fps) % fs.length : (P.frozen || 0) % fs.length;
         if ($('ceplay').checked) P.frozen = idx;
@@ -1377,7 +1448,8 @@ R"GPE(.checked;
   <script id="ui">
     // ===== UI =====
     if (typeof document !== 'undefined') (() => {
-      const $ = id => document.getElementById(id);
+      con)GPE",
+R"GPE(st $ = id => document.getElementById(id);
       const S = {
         base: null, baseStr: '', baseDir: null, modsDir: null, single: false, mods: [], cur: '', recs: [], W: null, area: null, sel: null,
         tool: 'select', cam: { x: 0, y: 0, z: 0.5 }, undo: [], dirty: false, imgs: new Map(), pending: {}, pendList: [], tint: new Map(),
@@ -1464,8 +1536,7 @@ R"GPE(.checked;
           const d = new SDir(this.root, [this.path, n].filter(Boolean).join('/'));
           try { await d.list(); } catch (e) {
             if (!(o && o.create)) throw e;
-            const r = await fetch(this.url('api/mkdir', n), )GPE",
-R"GPE({ method: 'POST' }); if (!r.ok) throw new Error('could not create ' + n);
+            const r = await fetch(this.url('api/mkdir', n), { method: 'POST' }); if (!r.ok) throw new Error('could not create ' + n);
           }
           return d;
         }
@@ -1552,12 +1623,13 @@ R"GPE({ method: 'POST' }); if (!r.ok) throw new Error('could not create ' + n);
         if (!S.base) return;
         S.W = buildWorld(S.base, modList());
         if (S.area && !S.W.areas[S.area]) S.area = null;
-        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); S.needDraw = true;
+        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); renderQuests(); S.needDraw = true;
       }
       function refreshAreaList() {
         const sel = $('area'), keep = S.area || sel.value;
         const base = Object.entries(S.W.areas).filter(([, a]) => a.src === 'base').sort((a, b) => a[1].legacyId - b[1].legacyId);
-        const mod = Object.entries(S.W.areas).filter(([, a]) => a.src !== 'base');
+        const mod = Object.entries(S.W.areas).filter(([, a]) => a.src !== )GPE",
+R"GPE('base');
         sel.innerHTML = base.map(([id, a]) => `<option value="${id}">${a.legacyId}: ${esc(S.W.texts[a.name] || id)}</option>`).join('')
           + mod.map(([id, a]) => `<option value="${id}">[${a.src}] ${esc(S.W.texts[a.name] || id)}</option>`).join('');
         if (S.W.areas[keep]) sel.value = keep;
@@ -1631,8 +1703,7 @@ R"GPE({ method: 'POST' }); if (!r.ok) throw new Error('could not create ' + n);
             if (solid) { if (!best || o.y >= best.y) best = { kind: 'obj', id: o.id, y: o.y, ref: o }; }
             else { const area = r.w * r.h; if (!loose || area < loose.area || (area === loose.area && o.y >= loose.y)) loose = { kind: 'obj', id: o.id, y: o.y, ref: o, area }; }
           }
-          // 2nd choice: inside an object's picture but on a transparent part (a doodle with gaps): the smallest such picture wins)GPE",
-R"GPE(
+          // 2nd choice: inside an object's picture but on a transparent part (a doodle with gaps): the smallest such picture wins
           if (!best && loose) best = loose;
         }
         return best;
@@ -1709,7 +1780,8 @@ R"GPE(
         const outline = (o, rect) => {
           if (!$('lMod').checked) return;
           let col = null; if (o.added) col = 'var(--add)'; else if (o.mods && o.mods.length) col = 'var(--patch)'; if (o.contested) col = 'var(--conf)';
-          if (col) { ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue(col.slice(4, -1)).trim() || '#ff0'; ctx.lineWidth = 2; ctx.strokeRect(X(rect.l) - 1, Y(rect.t) - 1, rect.w * z + 2, rect.h * z + 2); }
+          if (col) { ctx.strokeStyle = getComputedStyle(document.)GPE",
+R"GPE(documentElement).getPropertyValue(col.slice(4, -1)).trim() || '#ff0'; ctx.lineWidth = 2; ctx.strokeRect(X(rect.l) - 1, Y(rect.t) - 1, rect.w * z + 2, rect.h * z + 2); }
         };
         for (const it of items) {
           if (it.k === 'o') {
@@ -1775,8 +1847,7 @@ R"GPE(
             <div class="hint">NPC${n.stationary ? ' (stationary)' : ''}. Moving a base NPC moves where it starts; a wandering one keeps its route relative to that.</div>
             <div class="row"><label>x <input id="nx" type="number" value="${n.x}" style="width:5.5em" ${ed}></label><label>y <input id="ny" type="number" value="${n.y}" style="width:5.5em" ${ed}></label></div>
             <div class="row"><label>Name <input id="nname" value="${esc(S.W.texts[n.name] || '')}" size="28" ${ed}></label></div>
-            ${(n.lines || []).length ? `<div class="hint" style="margin-top:6px">)GPE",
-R"GPE(What they say, one line each time the pet talks to them:</div>` + n.lines.map((id, i) => `<div class="row"><textarea class="nline" data-i="${i}" rows="2" style="width:340px" ${ed}>${esc(S.W.texts[id] !== undefined ? S.W.texts[id] : '')}</textarea></div>`).join('')
+            ${(n.lines || []).length ? `<div class="hint" style="margin-top:6px">What they say, one line each time the pet talks to them:</div>` + n.lines.map((id, i) => `<div class="row"><textarea class="nline" data-i="${i}" rows="2" style="width:340px" ${ed}>${esc(S.W.texts[id] !== undefined ? S.W.texts[id] : '')}</textarea></div>`).join('')
               : `<div class="hint" style="margin-top:6px">${n.stationary ? 'This NPC has no lines of its own.' : 'A wandering pet has no lines of its own: when you talk to it, it greets, gives advice and gifts from the game&#39;s shared pools (a mod&#39;s <code>text</code> records change those).'}</div>`}
             <div class="row"><label>In the world from quest <input id="nqmin" type="number" min="0" value="${n.quest_min > 0 ? n.quest_min : ''}" placeholder="always" style="width:6.5em" ${ed}></label><label>until <input id="nqmax" type="number" min="1" value="${n.quest_max !== undefined && n.quest_max < 2e9 ? n.quest_max : ''}" placeholder="never leaves" style="width:6em" ${ed}></label></div>
             <div class="hint">Quests done: a new game has done 1. "from 17" is how the base game keeps the Vacation Island pets away until then.</div>
@@ -1813,7 +1884,8 @@ R"GPE(What they say, one line each time the pet talks to them:</div>` + n.lines.
           <div class="hint">This is a property of the object type, so every object of type ${esc(o.objtype)} changes. Shadows are drawn about 70% opaque. The game's own shadow is the base game's; mod types have none until you choose.</div>
           <div class="row"><b>Door</b>${S.W.exits.filter(e => e.object === o.id).map(e => `<span class="hint">→ ${esc(e.to)} at ${e.spawn} (${e.on_touch === false ? 'press Z' : 'on touch'}, ${esc(e.src)}) ${e.src === S.cur ? `<button data-rx="${esc(e.id)}">remove</button>` : ''}</span>`).join('') || '<span class="hint">no exit from this object</span>'}</div>
           <div class="row"><label>Leads to <select id="dto">${Object.keys(S.W.areas).map(id => `<option value="${esc(id)}">${esc(S.W.areas[id].src === 'base' ? S.W.areas[id].legacyId + ': ' : '[' + S.W.areas[id].src + '] ')}${esc(S.W.texts[S.W.areas[id].name] || id)}</option>`).join('')}</select></label></div>
-          <div class="row"><label>land at x <input id="dsx" type="number" style="width:5.5em"></label><label>y <input id="dsy" type="number" style="width:5.5em"></label><label><input type="checkbox" id="dtouch" checked> on touch</label><label><input type="checkbox" id="dback"> add a way back</label></div>
+          <div class="row"><label>land at x <input id="dsx" type="number" style="width:5.5em"></lab)GPE",
+R"GPE(el><label>y <input id="dsy" type="number" style="width:5.5em"></label><label><input type="checkbox" id="dtouch" checked> on touch</label><label><input type="checkbox" id="dback"> add a way back</label></div>
           <div class="row"><button id="dgo" ${ed}>Make door</button><span class="hint">Without "on touch" the pet presses Z at the door. Click the map with the Select tool to read x, y for the landing spot.</span></div>`;
         $('fSel').textContent = `${o.id} @ ${o.x},${o.y}`;
         const fillSpawn = () => { const d = S.W.areas[$('dto').value]; if (d) { $('dsx').value = Math.round(d.width * 16); $('dsy').value = Math.round(d.height * 16); } };
@@ -1879,8 +1951,7 @@ R"GPE(What they say, one line each time the pet talks to them:</div>` + n.lines.
         if (!S.W) return; const q = $('tyq').value.trim().toLowerCase(), box = $('types'); box.innerHTML = '';
         const ids = Object.keys(S.W.objtypes).filter(id => !q || id.toLowerCase().includes(q)).sort((a, b) => (S.W.objtypes[a].src === 'base') - (S.W.objtypes[b].src === 'base') || a.localeCompare(b, undefined, { numeric: true }));
         for (const id of ids) {
-          const c = document.createElement('canvas'); c.width )GPE",
-R"GPE(= 62; c.height = 56; c.dataset.id = id; c.title = id; if (id === S.type) c.className = 'on';
+          const c = document.createElement('canvas'); c.width = 62; c.height = 56; c.dataset.id = id; c.title = id; if (id === S.type) c.className = 'on';
           c.onclick = () => { S.type = id; S.npcArm = null; $('tyInfo').textContent = 'Selected: ' + id + '. Choose the Place tool and click the map.'; for (const x of box.children) x.classList.toggle('on', x.dataset.id === id); document.querySelector('input[name=tool][value=place]').click(); };
           box.appendChild(c);
         }
@@ -1949,7 +2020,8 @@ R"GPE(= 62; c.height = 56; c.dataset.id = id; c.title = id; if (id === S.type) c
         }
         S.needDraw = true;
       });
-      window.addEventListener('mousemove', ev => {
+      window.addEventListener()GPE",
+R"GPE('mousemove', ev => {
         if (!S.W) return; const { px, py } = pos(ev), w = toWorld(px, py); S.hover = w;
         if (S.pan) { S.cam.x = S.pan.cx - (px - S.pan.px) / S.cam.z; S.cam.y = S.pan.cy - (py - S.pan.py) / S.cam.z; }
         else if (S.drag && S.drag.o) { S.drag.o2.x = Math.round(w.x - S.drag.ox); S.drag.o2.y = Math.round(w.y - S.drag.oy); S.drag.moved = true; }
@@ -2014,8 +2086,7 @@ R"GPE(= 62; c.height = 56; c.dataset.id = id; c.title = id; if (id === S.type) c
         snap(); const path = 'assets/' + slug + '.png', key = S.cur + '|' + path;
         S.pending[key] = f; S.pendList = S.pendList.filter(p => p.path !== path); S.pendList.push({ path, file: f }); S.imgs.delete(key);
         const id = edAddObjType(S.recs, S.W, S.cur, slug, path, null); S.type = id; changed(); renderTypes();
-        toast(`Added object )GPE",
-R"GPE(type ${id}. It has no collision box; give it one in the mod's data if it should block walking.`);
+        toast(`Added object type ${id}. It has no collision box; give it one in the mod's data if it should block walking.`);
       };
       // ---- sprite editor entry points ----
       function bmpData(bmp) { const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; const gg = c.getContext('2d'); gg.drawImage(bmp, 0, 0); return gg.getImageData(0, 0, bmp.width, bmp.height); }
@@ -2083,7 +2154,8 @@ R"GPE(type ${id}. It has no collision box; give it one in the mod's data if it s
         SpriteEd.open({
           title: 'Shadow of ' + o.objtype, kind: 'shadow', w, h, art,
           hint: 'The middle of this picture sits on the object\'s feet. Use solid colours: the game draws shadows about 70% opaque. Changes every object of this type.',
-          onSave: async res => {
+          onSave: async)GPE",
+R"GPE( res => {
             if (!S.cur) throw new Error('no mod selected'); snap();
             if (ot.shadow === 'picture' && ot.shadowPng && ot.shadowSrc === S.cur) writeAsset(ot.shadowPng, res.artBlob); // our own picture: overwrite
             else { const n = nextSlot(S.recs, S.W, S.cur, 'shadow'), path = `assets/shadow_e${n}.png`; writeAsset(path, res.artBlob); edSetShadow(S.recs, o.objtype, { png: path }); }
@@ -2149,8 +2221,7 @@ R"GPE(type ${id}. It has no collision box; give it one in the mod's data if it s
         find: { label: 'Random finds', hint: 'What a random dig turns up (after the 15% chance of nothing). The chance of a row is its weight out of all the weights. Only areas with spawn points have random finds.' },
         spot: { label: 'Dig spots', hint: 'Something placed in an area every time the pet enters it: buried (dig it up) or lying there. A spot cannot be edited, only removed; make a new one instead.' },
         quest_spawn: { label: 'Quest rewards', hint: 'Placed when a quest number is handed in, and kept until picked up. Fixed place, or a number of random free spots of the area. The game counts quests from 1.' },
-        gate: { label: 'Barriers', hint: 'An object that goes for good)GPE",
-R"GPE( once the pet meets a condition. The guard\'s words are an ordinary object message.' },
+        gate: { label: 'Barriers', hint: 'An object that goes for good once the pet meets a condition. The guard\'s words are an ordinary object message.' },
         shop: { label: 'Shops', hint: 'What a shop can stock. When the game starts every shop rolls 10 picks from its list (the chance of an item is its weight out of all the weights), and about every 50 seconds it rolls one more. Cap: the most of an item the shop offers at once. A shop is an area: the stock stands on the area\'s spawn points. Changing a base game shop saves its whole list in your mod.' },
         shop_stock: { label: 'Stock rules', hint: 'Something that puts an item into a shop when it happens: the pet walks into an area, a quest is handed in, or the pet falls ill. A full shop (nine different items) gives up its oldest item for the new one.' },
       };
@@ -2191,7 +2262,8 @@ R"GPE( once the pet meets a condition. The guard\'s words are an ordinary object
           <div class="row">${num('x', 'x', r.x)}${num('y', 'y', r.y)}${state}</div>
           <div class="row"><label>Only while holding <select id="tf_requires_item">${itemOpts(r.requires_item, 'nothing needed')}</select></label></div>
           <div class="row"><label><input type="checkbox" id="tf_not_while_held"${r.not_while_held ? ' checked' : ''}> not once the pet holds the item (a find that happens once)</label></div>
-          <div class="row"><label><input type="checkbox" id="tf_not_offered"${r.not_offered ? ' checked' : ''}> not once the item was given to the King</label></div>`;
+          <div class="row"><l)GPE",
+R"GPE(abel><input type="checkbox" id="tf_not_offered"${r.not_offered ? ' checked' : ''}> not once the item was given to the King</label></div>`;
         if (kind === 'quest_spawn') return `<div class="row">${num('quest', 'When quest', r.quest, 5)} <span class="hint">is handed in</span><label>Area <select id="tf_area">${areaOpts(r.area || S.area)}</select></label></div>
           <div class="row"><label>Item <select id="tf_item">${itemOpts(r.item)}</select></label>${state}</div>
           <div class="row"><label><input type="checkbox" id="tf_random"${r.random ? ' checked' : ''}> on random free spots of the area</label></div>
@@ -2237,8 +2309,7 @@ R"GPE( once the pet meets a condition. The guard\'s words are an ordinary object
           const on = v('on'), from = v('from'), o = { shop: v('shop'), on, from };
           if (!o.shop) throw new Error('Choose the shop.');
           o.area = on === 'area' ? v('area') : undefined;
-          o.quest = on === 'quest' ? n('quest', 1, 1000, 'The quest number') : undefi)GPE",
-R"GPE(ned;
+          o.quest = on === 'quest' ? n('quest', 1, 1000, 'The quest number') : undefined;
           const modes = v('modes').split(',').map(x => x.trim()).filter(Boolean).map(Number);
           if (on === 'type' && (!modes.length || modes.some(x => !Number.isInteger(x) || x < 0 || x > 100))) throw new Error('Give the quest type modes as numbers, like 4,6.');
           o.modes = on === 'type' ? modes : (on === 'quest' ? [5] : undefined);
@@ -2305,7 +2376,8 @@ R"GPE(ned;
         const W = S.W; if (!W) { $('tbRows').innerHTML = $('tbForm').innerHTML = $('tbRemoved').innerHTML = $('tbTabs').innerHTML = ''; $('tbCount').textContent = ''; return; }
         const kind = S.tbl, rows = W.tables[kind], ed = S.cur ? '' : 'disabled';
         $('tbCount').textContent = '(' + Object.keys(TBL).map(k => W.tables[k].length).join(' · ') + ')';
-        $('tbTabs').innerHTML = Object.keys(TBL).map(k => `<label class="chip"><input type="radio" name="tbk" value="${k}"${k === kind ? ' checked' : ''}><span>${TBL[k].label}</span></label>`).join('');
+        $('tbTabs').innerHTML = Object.keys(TBL).map(k => `<label class="chip"><input type="radio" name="tbk" value="${k}"${k === kind ? ' checked' : ''}><span)GPE",
+R"GPE(>${TBL[k].label}</span></label>`).join('');
         $('tbHint').textContent = TBL[kind].hint;
         $('tbRows').innerHTML = rows.map((r, i) => {
           const mine = r.src === S.cur, tags = (r.mods || []).map(m => `<span class="tag ${m.kind}">${m.kind} · ${esc(m.mod)}</span>`).join('');
@@ -2359,8 +2431,7 @@ R"GPE(ned;
       function auStop() { if (asrc) { try { asrc.stop(); } catch (e) { /* already over */ } asrc = null; } }
       function auPlay(buf, o) { // o: loop, ls, le (seconds), rate, gain, seconds
         auStop(); const c = audioCtx(); if (c.state === 'suspended') c.resume();
-        const s = c.createBufferSource(), g = c.c)GPE",
-R"GPE(reateGain(); s.buffer = buf; s.playbackRate.value = o.rate || 1; g.gain.value = o.gain === undefined ? 1 : o.gain;
+        const s = c.createBufferSource(), g = c.createGain(); s.buffer = buf; s.playbackRate.value = o.rate || 1; g.gain.value = o.gain === undefined ? 1 : o.gain;
         if (o.loop && o.le > o.ls) { s.loop = true; s.loopStart = o.ls; s.loopEnd = o.le; }
         s.connect(g); g.connect(c.destination); s.start(0, 0); if (o.seconds) s.stop(c.currentTime + o.seconds); asrc = s; s.onended = () => { if (asrc === s) asrc = null; };
       }
@@ -2385,6 +2456,75 @@ R"GPE(reateGain(); s.buffer = buf; s.playbackRate.value = o.rate || 1; g.gain.va
         if (r.channels) bits.push(Object.keys(r.channels).length + ' channel(s) set');
         return bits.join(' · ');
       }
+      // ---- quests: errands a mod adds beside the story (side_quest records) ----
+      const npcName = id => { const n = S.W.npcs.find(x => x.id === id); return n ? (S.W.texts[n.name] || id) : id; };
+      const npcOpts = (sel, none) => (none ? `<option value="">${none}</option>` : '') + S.W.npcs.map(n => `<option value="${esc(n.id)}"${n.id === sel ? ' selected' : ''}>${esc(S.W.texts[n.name] || n.id)} (${esc(n.id.replace('base:npc/', '#'))})</option>`).join('');
+      function renderQuests(captured) {
+        const W = S.W; if (!W) { $('sqList').innerHTML = $('sqForm').innerHTML = ''; return; }
+        if (!captured && $('sqGiver') && S.sqDraft) { sqRead(); S.sqDraft = sqForm(); } // (typed text survives a rebuild caused by something else)
+        $('sqCount').textContent = '(' + W.sideQuests.length + ')';
+        const first = q => (W.texts[q.offer_text] || q.id).slice(0, 44);
+        $('sqList').innerHTML = W.sideQuests.map(q => `<div class="row sqrow" data-id="${esc(q.id)}" style="margin:2px 0;cursor:pointer;${S.sqSel === q.id ? 'background:#ffffff18;' : ''}"><span class="tag ${q.src === S.cur ? 'add' : 'patch'}">${esc(q.src)}</span><span style="flex:1">${esc(first(q))}</span><span class="hint">${esc(npcName(q.giver))}</span></div>`).join('')
+          || '<div class="hint">No quests from mods yet. The game\'s own story quests are in the ROM and are not editable here; a mod\'s quest is an extra errand an NPC offers.</div>';
+        const rec = S.sqSel && W.sideQuests.find(q => q.id === S.sqSel);
+        if (!S.sqNew && !rec) { $('sqForm').innerHTML = ''; return; }
+        const mine = rec && rec.src === S.cur, dis = (S.sqNew || mine) && S.cur ? '' : 'disabled', q = S.sqDraft || {};
+        const objs = (S.sqObjs || []).map((o, i) => `<div class="row sqobj" data-i="${i}"><select class="sqok" ${dis}><option value="item"${o.kind === 'item' ? ' selected' : ''}>Bring items</option><option value="flag"${o.kind === 'flag' ? ' selected' : ''}>A flag is set</option><option value="counter"${o.kind === 'counter' ? ' selected' : ''}>A counter reaches</option></select>`
+          + (o.kind === 'item' ? `<select class="sqoi" ${dis}>${itemOpts(o.item)}</select> × <input class="sqon" type="number" min="1" max="99" value="${o.count || 1}" style="width:4em" ${dis}>`
+            : `<input class="sqof" placeholder="${o.kind === 'flag' ? 'flag name' : 'counter name'}" value="${esc(o.flag || o.counter || '')}" size="14" ${dis}>` + (o.kind === 'counter' ? ` ≥ <input class="sqon" type="number" min="1" value="${o.need || 1}" style="width:4.5em" ${dis}>` : '') + `<input class="sqot" placeholder="line for the HUD" value="${esc(o.text || '')}" size="18" ${dis}>`)
+          + `<button class="sqox" ${dis} title="Remove">×</button></div>`).join('');
+        const rw = (S.sqRew || []).map((o, i) => `<div class="row sqrw" data-i="${i}"><select class="sqri" ${dis}>${itemOpts(o.item)}</select> × <input class="sqrn" type="number" min="1" max="99" value="${o.count || 1}" style="width:4em" ${dis}><button class="sqrx" ${dis} title="Remove">×</button></div>`).join('');
+        $('sqForm').innerHTML = `<div style="margin-top:8px"><b>${S.sqNew ? 'New quest' : esc(rec.id)}</b>${rec && !mine ? ' <span class="hint">(another mod\'s: view only)</span>' : ''}</div>
+          <div class="row"><label>Given by <select id="sqGiver" ${dis}>${npcOpts(q.giver)}</select></label></div>
+          <div class="row"><label>Handed in to <select id="sqRecv" ${dis}>${npcOpts(q.receiver || '', 'the same NPC')}</select></label></div>
+          <div class="row"><label>They say when they offer it<br><textarea id="sqOffer" rows="2" style="width:330px" ${dis}>${esc(q.offer || '')}</textarea></label></div>
+          <div class="row"><label>…when you accept (optional)<br><textarea id="sqAccept" rows="1" style="width:330px" ${dis}>${esc(q.accept || '')}</textarea></label></div>
+          <div clas)GPE",
+R"GPE(s="row"><label>…when you ask again before it is done (optional)<br><textarea id="sqRemind" rows="1" style="width:330px" ${dis}>${esc(q.remind || '')}</textarea></label></div>
+          <div class="row"><label>…when it is handed in<br><textarea id="sqComplete" rows="2" style="width:330px" ${dis}>${esc(q.complete || '')}</textarea></label></div>
+          <div class="hint" style="margin-top:6px">What the pet has to do (up to 4):</div>${objs}<div class="row"><button id="sqAddObj" ${dis}>Add an objective</button></div>
+          <div class="row"><label>Handing in <select id="sqTurn" ${dis}><option value="npc">the pet tells the receiver</option><option value="auto"${q.turnIn === 'auto' ? ' selected' : ''}>ends by itself</option><option value="script"${q.turnIn === 'script' ? ' selected' : ''}>a script ends it</option></select></label></div>
+          <div class="row"><label>Pays <input id="sqMoney" type="number" min="0" max="99999" value="${q.rewardMoney || ''}" placeholder="0" style="width:5.5em" ${dis}></label></div>
+          <div class="hint">and gives (up to 4 items):</div>${rw}<div class="row"><button id="sqAddRw" ${dis}>Add a reward item</button></div>
+          <div class="row"><label>Offered from quest <input id="sqMin" type="number" min="0" value="${q.questMin !== undefined ? q.questMin : ''}" placeholder="always" style="width:6em" ${dis}></label><label>until <input id="sqMax" type="number" min="1" value="${q.questMax !== undefined ? q.questMax : ''}" placeholder="never" style="width:5.5em" ${dis}></label></div>
+          <div class="row"><label>Needs flag <input id="sqReq" value="${esc(q.requires || '')}" placeholder="none" size="16" ${dis}></label><label class="chip"><input id="sqRep" type="checkbox"${q.repeatable ? ' checked' : ''} ${dis}><span>Offered again afterwards</span></label></div>
+          <div class="row"><label>Time limit (seconds) <input id="sqTime" type="number" min="5" max="86400" value="${q.timeLimit || ''}" placeholder="none" style="width:6em" ${dis}></label></div>
+          <div class="row"><label>If time runs out they say<br><textarea id="sqFail" rows="1" style="width:330px" ${dis}>${esc(q.fail || '')}</textarea></label></div>
+          <div class="row"><button id="sqApply" class="primary" ${dis}>${S.sqNew ? 'Add quest' : 'Apply'}</button>${S.sqNew ? '<button id="sqCancel">Cancel</button>' : `<button id="sqDel" ${dis}>Delete quest</button>`}</div>`;
+      }
+      // the objective / reward rows are edited in the form; S.sqObjs / S.sqRew hold them while the form is up
+      const sqRead = () => {
+        S.sqObjs = [...document.querySelectorAll('.sqobj')].map(r => { const k = r.querySelector('.sqok').value; return k === 'item' ? { kind: k, item: r.querySelector('.sqoi').value, count: r.querySelector('.sqon').value } : { kind: k, [k]: r.querySelector('.sqof').value, need: (r.querySelector('.sqon') || {}).value, text: r.querySelector('.sqot').value }; });
+        S.sqRew = [...document.querySelectorAll('.sqrw')].map(r => ({ item: r.querySelector('.sqri').value, count: r.querySelector('.sqrn').value }));
+      };
+      const sqOpen = (id, isNew) => {
+        S.sqNew = isNew; S.sqSel = id; const q = id && S.W.sideQuests.find(x => x.id === id);
+        S.sqObjs = q ? (q.objectives || []).map(o => o.item ? { kind: 'item', item: o.item, count: o.count || 1 } : o.flag ? { kind: 'flag', flag: o.flag, text: S.W.texts[o.text] || '' } : { kind: 'counter', counter: o.counter, need: o.need || 1, text: S.W.texts[o.text] || '' }) : [];
+        S.sqRew = q ? (q.reward_items || []).map(e => ({ ...e })) : [];
+        const T = x => x && S.W.texts[x] !== undefined ? S.W.texts[x] : '';
+        S.sqDraft = q ? { giver: q.giver, receiver: q.receiver !== q.giver ? q.receiver : '', offer: T(q.offer_text), accept: T(q.accept_text), remind: T(q.remind_text), complete: T(q.complete_text), fail: T(q.fail_text), turnIn: q.turn_in || 'npc', rewardMoney: q.reward_money || '', questMin: q.quest_min, questMax: q.quest_max, requires: q.requires || '', repeatable: !!q.repeatable, timeLimit: q.time_limit || '' } : { giver: (S.W.npcs[0] || {}).id };
+        renderQuests(true);
+      };
+      $('sqNew').onclick = () => { if (!S.cur) return toast('Choose a mod to edit first.'); sqOpen(null, true); };
+      $('sqList').onclick = ev => { const r = ev.target.closest('.sqrow'); if (r) sqOpen(r.dataset.id, false); };
+      $('sqForm').onclick = ev => {
+        const b = ev.target.closest('button'); if (!b) return;
+        if (b.id === 'sqAddObj') { sqRead(); if (S.sqObjs.length < 4) S.sqObjs.push({ kind: 'item', item: (S.W.items[0] || {}).id, count: 1 }); sqDraftKeep(); renderQuests(true); }
+        else if (b.id === 'sqAddRw') { sqRead(); if (S.sqRew.length < 4) S.sqRew.push({ item: (S.W.items[0] || {}).id, count: 1 }); sqDraftKeep(); renderQuests(true); }
+        else if (b.classList.contains('sqox')) { sqRead(); S.sqObjs.splice(+b.closest('.sqobj').dataset.i, 1); sqDraftKeep(); renderQuests(true); }
+        else if (b.classList.contains('sqrx')) { sqRead(); S.sqRew.splice(+b.closest('.sqrw').dataset.i, 1); sqDraftKeep(); renderQuests(true); }
+        else if (b.id === 'sqCancel') { S.sqNew = false; S.sqSel = null; renderQuests(); }
+        else if (b.id === 'sqDel') { if (!canEdit()) return; snap(); edDeleteSideQuest(S.recs, S.sqSel); S.sqSel = null; changed(); }
+        else if (b.id === 'sqApply') {
+          if (!canEdit()) return; sqRead(); const q = sqForm();
+          try { snap(); const id = edSetSideQuest(S.recs, S.W, S.cur, S.sqNew ? null : S.sqSel, q); S.sqNew = false; S.sqSel = id; changed(); sqOpen(id, false); toast('Quest saved in the mod (Save to write it).'); } catch (e) { S.undo.pop(); toast(e.message); }
+        }
+      };
+      $('sqForm').onchange = ev => { if (ev.target.classList.contains('sqok')) { sqRead(); sqDraftKeep(); renderQuests(true); } };
+      const sqForm = () => ({ giver: $('sqGiver').value, receiver: $('sqRecv').value, offer: $('sqOffer').value, accept: $('sqAccept').value, remind: $('sqRemind').value, complete: $('sqComplete').value, fail: $('sqFail').value,
+        objectives: S.sqObjs, turnIn: $('sqTurn').value, rewardMoney: $('sqMoney').value, rewardItems: S.sqRew, questMin: $('sqMin').value, questMax: $('sqMax').value, requires: $('sqReq').value, repeatable: $('sqRep').checked, timeLimit: $('sqTime').value });
+      // keep what is typed while rows are added or removed (for a new quest the form is rebuilt from the draft; for an existing one from the record plus the rows)
+      function sqDraftKeep() { if ($('sqGiver')) S.sqDraft = sqForm(); }
       // ---- items: what the game's things are called, cost and look like; new ones; taking one out of the game ----
       const IT_CATS = { food: 'Food', dish: 'Dishes', medicine: 'Medicine', quest: 'Quest items', decor: 'Decor', hanging: 'Hanging', window: 'Windows', wall: 'Walls', floor: 'Floors', other: 'Other' };
       const itIconUrls = new Map();
@@ -2426,7 +2566,8 @@ R"GPE(reateGain(); s.buffer = buf; s.playbackRate.value = o.rate || 1; g.gain.va
         $('itDel').onclick = () => { if (!canEdit()) return; snap(); if (it.removed) edRestoreItem(S.recs, it); else { edRemoveItem(S.recs, S.W, it); if (own) S.itSel = null; } changed(); };
         $('itPic').onclick = () => itPick(f => {
           if (!canEdit()) return; snap(); const slug = it.id.replace(/[^a-z0-9]+/gi, '_'), path = 'assets/items/' + slug + '.png', key = S.cur + '|' + path;
-          S.pending[key] = f; S.pendList = S.pendList.filter(p => p.path !== path); S.pendList.push({ path, file: f }); S.imgs.delete(key); itIconUrls.delete(key);
+          S.pending[key] = f; S.pendList = S.pendList.filter(p => p.path !== path); S.pe)GPE",
+R"GPE(ndList.push({ path, file: f }); S.imgs.delete(key); itIconUrls.delete(key);
           edSetItemIcon(S.recs, S.W, S.cur, it, path); changed();
         });
       }
@@ -2461,8 +2602,7 @@ R"GPE(reateGain(); s.buffer = buf; s.playbackRate.value = o.rate || 1; g.gain.va
       function renderPools() {
         const W = S.W; if (!W || !W.pools) { $('plRows').innerHTML = $('plTabs').innerHTML = ''; return; }
         const key = S.pl || 'advice', ed = S.cur ? '' : 'disabled';
-        if (!S.plDraft || S.plDraft.key !== key || S.plDraft.mod !== S.cur) S.plDraft = { key, mod: S.cur, items: (W.pools[key] || []).map(id )GPE",
-R"GPE(=> ({ id, text: W.texts[id] !== undefined ? W.texts[id] : '' })) };
+        if (!S.plDraft || S.plDraft.key !== key || S.plDraft.mod !== S.cur) S.plDraft = { key, mod: S.cur, items: (W.pools[key] || []).map(id => ({ id, text: W.texts[id] !== undefined ? W.texts[id] : '' })) };
         $('plCount').textContent = '(' + Object.keys(POOLS).map(k => (W.pools[k] || []).length).join(' · ') + ')';
         $('plTabs').innerHTML = Object.keys(POOLS).map(k => `<label class="chip"><input type="radio" name="plk" value="${k}"${k === key ? ' checked' : ''}><span>${esc(POOLS[k][0])}</span></label>`).join('');
         $('plHint').textContent = POOLS[key][1];
@@ -2517,7 +2657,8 @@ R"GPE(=> ({ id, text: W.texts[id] !== undefined ? W.texts[id] : '' })) };
             <div class="row" id="au_slides"><span class="hint">Slides (FL Studio):</span> ${[...Array(16).keys()].map(c => `<label><input type="checkbox" data-s="${c + 1}"${(r.slide_channels || []).includes(c + 1) ? ' checked' : ''}>${c + 1}</label>`).join(' ')}</div>
             <div class="row" id="au_numrow"><label>Numbers in the file are <select id="au_numbers"><option value="gm"${r.numbers !== 'rom' ? ' selected' : ''}>General MIDI</option><option value="rom"${r.numbers === 'rom' ? ' selected' : ''}>the game&#39;s own</option></select></label></div>
             <div class="row"><label>Programs {"40":"base:instrument/6"} <input id="au_programs" value="${esc(r.programs ? JSON.stringify(r.programs) : '')}" style="width:14em"></label></div>
-            <div class="row"><label>Drums {"36":"base:drum/1"} <input id="au_drums" value="${esc(r.drums ? JSON.stringify(r.drums) : '')}" style="width:14em"></label></div></div>`;
+            <div class="row"><label>Drums {"36":"base:drum/1"} <input id="au_drums" value="$)GPE",
+R"GPE({esc(r.drums ? JSON.stringify(r.drums) : '')}" style="width:14em"></label></div></div>`;
         }
         if (kind === 'instrument') {
           h += `<div class="row"><label>Sample <select id="au_zsel">${S.auZones.map((z, i) => `<option value="${i}"${i === S.auZ ? ' selected' : ''}>${i + 1}: ${esc(z.name || 'no file')}${z.top < 127 ? ' up to ' + z.top : ''}</option>`).join('')}</select></label><button id="au_zadd">Add a sample</button><button id="au_zdel">Remove this one</button></div>
@@ -2555,8 +2696,7 @@ R"GPE(=> ({ id, text: W.texts[id] !== undefined ? W.texts[id] : '' })) };
         const c = S.auFile = { file, name: file.name, midi: isMidi(file.name), buf: null, fresh: true };
         if (!c.midi) { try { c.buf = await auDecode(file); } catch (e) { toast('That file could not be read as audio: ' + e.message); } }
         if ($('au_fname')) $('au_fname').textContent = file.name + (c.buf ? ` (${c.buf.duration.toFixed(2)} s)` : '');
-        auShow(); auDrawW)GPE",
-R"GPE(ave();
+        auShow(); auDrawWave();
       }
       function auShow() { // the music form shows what suits the file
         if ($('au_audio')) { const mid = (S.auFile && S.auFile.midi) || ($('au_keep') && $('au_keep').checked); $('au_audio').style.display = mid ? 'none' : ''; $('au_midi').style.display = mid ? '' : 'none'; }
@@ -2630,7 +2770,8 @@ R"GPE(ave();
               const o = { file: path, root: auNum(z.root, 0, 127, 'The root note', true), top: auNum(z.top, 0, 127, 'The top note', true), volume: auNum(z.volume, 0, 400, 'The volume', true) };
               if (z.loop) {
                 const s0 = z.ls === '' ? undefined : auNum(z.ls, 0, 3600, 'Loop start'), e0 = z.le === '' ? undefined : auNum(z.le, 0, 3600, 'Loop end');
-                if (s0 === undefined && e0 === undefined) o.loop_start = 0;
+     )GPE",
+R"GPE(           if (s0 === undefined && e0 === undefined) o.loop_start = 0;
                 if (s0 !== undefined) o.loop_start = s0;
                 if (e0 !== undefined) { o.loop_end = e0; if ((o.loop_start || 0) >= e0) throw new Error('The loop must start before it ends.'); }
               }
@@ -2675,8 +2816,7 @@ R"GPE(ave();
         auStop(); S.auEdit = null; changed(); save(); toast('Saved.');
       }
       $('auTabs').onchange = ev => { S.au = ev.target.value; S.auEdit = null; auStop(); renderAudio(); };
- )GPE",
-R"GPE(     $('auAdd').onclick = () => { if (!canEdit()) return; auOpen(S.au, null, null); };
+      $('auAdd').onclick = () => { if (!canEdit()) return; auOpen(S.au, null, null); };
       $('auRep').onclick = () => {
         if (!canEdit()) return; const kind = S.au, info = S.W.audioInfo, max = kind === 'sound' ? info.sounds : (info[kind === 'music' ? 'songs' : kind + 's'] || []).length;
         const t = prompt(`Which of the game's ${kind === 'music' ? 'songs' : kind + 's'} (a number, 0 to ${max - 1}${kind === 'sound' || kind === 'music' ? ', or a name like ' + (kind === 'sound' ? 'kaboing' : 'ufo') : ''})?`, '0'); if (t === null) return;

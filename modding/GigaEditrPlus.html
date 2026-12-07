@@ -205,6 +205,14 @@
         <div class="row"><button id="auAdd" class="primary">Add…</button><button id="auRep">Replace one of the game's…</button></div>
       </div>
     </details>
+    <details id="sqPanel">
+      <summary>Quests <span id="sqCount" class="hint"></span></summary>
+      <div class="body">
+        <div class="row"><button id="sqNew">New quest…</button></div>
+        <div id="sqList"></div>
+        <div id="sqForm"></div>
+      </div>
+    </details>
     <details id="itPanel">
       <summary>Items <span id="itCount" class="hint"></span></summary>
       <div class="body">
@@ -310,6 +318,7 @@
       W.items = (B.items || []).map(i => ({ ...i, ...((B.itemInfo || {})[i.id] || {}), src: 'base', base: true, mods: [] })); // (itemInfo: items.json: category, price, picture)
       W.pools = clone(B.pools || { advice: [], defaultLines: [] }); // the shared things pets say: lists of text ids
       W.basePools = clone(W.pools);
+      W.sideQuests = []; // the quests mods add beside the story: { id, giver, receiver, objectives, ... src }
       W.audio = { sound: {}, music: {}, instrument: {}, drum: {} }; W.audioInfo = B.audio || { sounds: 96, songs: [], instruments: [], drums: [] };
       AUDIO_NAMES = { sound: {}, music: {} };
       for (const [n, name] of Object.entries(W.audioInfo.sound_names || {})) AUDIO_NAMES.sound[name] = Number(n);
@@ -424,6 +433,10 @@
               }
             }
             break;
+          }
+          case 'side_quest': {
+            if (mode !== 'add' || W.sideQuests.some(q => q.id === r.id)) { note('x:' + r.id, m.id, f.name, 'skipped', r); break; }
+            W.sideQuests.push({ ...clone(r), src: m.id }); note('x:' + r.id, m.id, f.name, 'add', r); break;
           }
           case 'item': {
             let it = W.items.find(i => i.id === r.id); const diffs = [];
@@ -805,6 +818,64 @@
       for (let i = recs.length - 1; i >= 0; i--) if ((recs[i].type === 'text' || recs[i].type === 'anim') && own.has(recs[i].id)) recs.splice(i, 1);
     }
     function edRestoreItem(recs, it) { for (let i = recs.length - 1; i >= 0; i--) if (recs[i].type === 'item' && recs[i].mode === 'remove' && recs[i].id === it.id) recs.splice(i, 1); }
+    // ---- side quests ----
+    // q = { giver, receiver?, offer, accept?, remind?, complete?, fail?, objectives: [{ kind: 'item', item, count } | { kind: 'flag', flag, text } | { kind: 'counter', counter, need, text }],
+    //       turnIn: 'npc' | 'auto' | 'script', rewardMoney?, rewardItems: [{ item, count }], questMin?, questMax?, requires?, repeatable?, timeLimit? }  (texts are strings)
+    // `id` = the mod's quest being changed, or null for a new one. Returns the id. Throws what is wrong, in words.
+    function edSetSideQuest(recs, W, modId, id, q) {
+      const old = id ? find(recs, 'side_quest', 'add', id) : null;
+      if (id && !old) throw new Error('that quest is not this mod\'s');
+      if (!q.giver) throw new Error('pick who gives the quest');
+      if (!(q.offer || '').trim()) throw new Error('write what the giver says when they offer it');
+      const turnIn = q.turnIn || 'npc';
+      if (turnIn === 'npc' && !(q.complete || '').trim()) throw new Error('write what the receiver says when it is handed in');
+      const objs = q.objectives || [];
+      if (objs.length > 4) throw new Error('a quest has at most 4 objectives');
+      const seen = new Set();
+      for (const o of objs) {
+        const k = o.kind + ':' + (o.item || o.flag || o.counter || ''); if (seen.has(k)) throw new Error('an objective is listed twice');
+        seen.add(k);
+        if (o.kind === 'item' && !o.item) throw new Error('an item objective needs an item');
+        if ((o.kind === 'flag' && !/^[^\s,=|]{1,100}$/.test(o.flag || '')) || (o.kind === 'counter' && !/^[^\s,=|]{1,100}$/.test(o.counter || ''))) throw new Error('a flag or counter name has no spaces or , = |');
+        if (o.kind !== 'item' && !(o.text || '').trim()) throw new Error('a flag or counter objective needs its line for the HUD');
+      }
+      if (q.questMin !== undefined && q.questMin !== '' && q.questMax !== undefined && q.questMax !== '' && +q.questMax <= +q.questMin) throw new Error('"until" must be after "from"');
+      if (q.timeLimit !== undefined && q.timeLimit !== '' && (+q.timeLimit < 5 || +q.timeLimit > 86400)) throw new Error('the time limit is 5 to 86400 seconds');
+      const qid = id || nextId(recs, W, modId, 'sidequest');
+      const r = { type: 'side_quest', mode: 'add', id: qid, giver: q.giver };
+      const txt = (slot, key, val) => { // a text field: in place when the old record's text is this mod's own, a new text otherwise; '' leaves it out
+        if (!(val || '').trim()) return;
+        r[key] = edText(recs, W, modId, old && old[key], val);
+      };
+      if (q.receiver && q.receiver !== q.giver) r.receiver = q.receiver;
+      txt(0, 'offer_text', q.offer); txt(0, 'accept_text', q.accept); txt(0, 'remind_text', q.remind); txt(0, 'complete_text', q.complete);
+      if (q.timeLimit !== undefined && q.timeLimit !== '') { r.time_limit = +q.timeLimit | 0; txt(0, 'fail_text', q.fail); }
+      if (turnIn !== 'npc') r.turn_in = turnIn;
+      if (objs.length) r.objectives = objs.map((o, i) => {
+        if (o.kind === 'item') return { item: o.item, count: Math.max(1, Math.min(99, +o.count || 1)) };
+        const e = o.kind === 'flag' ? { flag: o.flag } : { counter: o.counter, need: Math.max(1, Math.min(9999, +o.need || 1)) };
+        e.text = edText(recs, W, modId, old && old.objectives && old.objectives[i] && old.objectives[i].text, o.text); return e;
+      });
+      if (+q.rewardMoney) r.reward_money = Math.max(0, Math.min(99999, +q.rewardMoney | 0));
+      if ((q.rewardItems || []).length) r.reward_items = q.rewardItems.slice(0, 4).map(e => ({ item: e.item, count: Math.max(1, Math.min(99, +e.count || 1)) }));
+      if (q.questMin !== undefined && q.questMin !== '') r.quest_min = Math.max(0, +q.questMin | 0);
+      if (q.questMax !== undefined && q.questMax !== '') r.quest_max = Math.max(1, +q.questMax | 0);
+      if ((q.requires || '').trim()) { if (/\s/.test(q.requires.trim())) throw new Error('a flag name has no spaces'); r.requires = q.requires.trim(); }
+      if (q.repeatable) r.repeatable = true;
+      if (old) { // the texts the quest no longer uses go (only ones this mod wrote)
+        const textsOf = x => [x.offer_text, x.accept_text, x.remind_text, x.complete_text, x.fail_text, ...(x.objectives || []).map(o => o.text)].filter(Boolean);
+        const keep = new Set(textsOf(r));
+        for (const t of textsOf(old)) if (!keep.has(t)) { const i = recs.findIndex(x => x.type === 'text' && x.mode === 'add' && x.id === t); if (i >= 0) recs.splice(i, 1); }
+        recs.splice(recs.indexOf(old), 1, r);
+      } else recs.push(r);
+      return qid;
+    }
+    function edDeleteSideQuest(recs, id) {
+      const i = recs.findIndex(x => x.type === 'side_quest' && x.id === id); if (i < 0) return;
+      const q = recs[i], own = new Set([q.offer_text, q.accept_text, q.remind_text, q.complete_text, q.fail_text, ...(q.objectives || []).map(o => o.text)].filter(Boolean));
+      recs.splice(i, 1);
+      for (let k = recs.length - 1; k >= 0; k--) if (recs[k].type === 'text' && recs[k].mode === 'add' && own.has(recs[k].id)) recs.splice(k, 1);
+    }
     // A shared pool of lines (key 'advice' or 'defaultLines'): `items` is the whole new list, [{ id?, text }] in order. An id whose text is unchanged is kept; a text this mod
     // wrote is changed in place; anything else gets a new text of the mod's own. One `minigame` patch holds the lists (`lists` replaces a list); a list that comes back to
     // the base game's own leaves no record. Texts of the mod that are no longer in the list are dropped.
@@ -938,7 +1009,7 @@
       if (r.mode === 'patch' && !r.shadow && !r.shadow_png) recs.splice(recs.indexOf(r), 1); // (a patch must change something)
     }
     function nextSlot(recs, W, modId, kind) { return nextId(recs, W, modId, kind).split('/e').pop(); }
-    if (typeof module !== 'undefined') module.exports = { canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edText, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
+    if (typeof module !== 'undefined') module.exports = { canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -1541,7 +1612,7 @@
         if (!S.base) return;
         S.W = buildWorld(S.base, modList());
         if (S.area && !S.W.areas[S.area]) S.area = null;
-        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); S.needDraw = true;
+        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); renderQuests(); S.needDraw = true;
       }
       function refreshAreaList() {
         const sel = $('area'), keep = S.area || sel.value;
@@ -2367,6 +2438,74 @@
         if (r.channels) bits.push(Object.keys(r.channels).length + ' channel(s) set');
         return bits.join(' · ');
       }
+      // ---- quests: errands a mod adds beside the story (side_quest records) ----
+      const npcName = id => { const n = S.W.npcs.find(x => x.id === id); return n ? (S.W.texts[n.name] || id) : id; };
+      const npcOpts = (sel, none) => (none ? `<option value="">${none}</option>` : '') + S.W.npcs.map(n => `<option value="${esc(n.id)}"${n.id === sel ? ' selected' : ''}>${esc(S.W.texts[n.name] || n.id)} (${esc(n.id.replace('base:npc/', '#'))})</option>`).join('');
+      function renderQuests(captured) {
+        const W = S.W; if (!W) { $('sqList').innerHTML = $('sqForm').innerHTML = ''; return; }
+        if (!captured && $('sqGiver') && S.sqDraft) { sqRead(); S.sqDraft = sqForm(); } // (typed text survives a rebuild caused by something else)
+        $('sqCount').textContent = '(' + W.sideQuests.length + ')';
+        const first = q => (W.texts[q.offer_text] || q.id).slice(0, 44);
+        $('sqList').innerHTML = W.sideQuests.map(q => `<div class="row sqrow" data-id="${esc(q.id)}" style="margin:2px 0;cursor:pointer;${S.sqSel === q.id ? 'background:#ffffff18;' : ''}"><span class="tag ${q.src === S.cur ? 'add' : 'patch'}">${esc(q.src)}</span><span style="flex:1">${esc(first(q))}</span><span class="hint">${esc(npcName(q.giver))}</span></div>`).join('')
+          || '<div class="hint">No quests from mods yet. The game\'s own story quests are in the ROM and are not editable here; a mod\'s quest is an extra errand an NPC offers.</div>';
+        const rec = S.sqSel && W.sideQuests.find(q => q.id === S.sqSel);
+        if (!S.sqNew && !rec) { $('sqForm').innerHTML = ''; return; }
+        const mine = rec && rec.src === S.cur, dis = (S.sqNew || mine) && S.cur ? '' : 'disabled', q = S.sqDraft || {};
+        const objs = (S.sqObjs || []).map((o, i) => `<div class="row sqobj" data-i="${i}"><select class="sqok" ${dis}><option value="item"${o.kind === 'item' ? ' selected' : ''}>Bring items</option><option value="flag"${o.kind === 'flag' ? ' selected' : ''}>A flag is set</option><option value="counter"${o.kind === 'counter' ? ' selected' : ''}>A counter reaches</option></select>`
+          + (o.kind === 'item' ? `<select class="sqoi" ${dis}>${itemOpts(o.item)}</select> × <input class="sqon" type="number" min="1" max="99" value="${o.count || 1}" style="width:4em" ${dis}>`
+            : `<input class="sqof" placeholder="${o.kind === 'flag' ? 'flag name' : 'counter name'}" value="${esc(o.flag || o.counter || '')}" size="14" ${dis}>` + (o.kind === 'counter' ? ` ≥ <input class="sqon" type="number" min="1" value="${o.need || 1}" style="width:4.5em" ${dis}>` : '') + `<input class="sqot" placeholder="line for the HUD" value="${esc(o.text || '')}" size="18" ${dis}>`)
+          + `<button class="sqox" ${dis} title="Remove">×</button></div>`).join('');
+        const rw = (S.sqRew || []).map((o, i) => `<div class="row sqrw" data-i="${i}"><select class="sqri" ${dis}>${itemOpts(o.item)}</select> × <input class="sqrn" type="number" min="1" max="99" value="${o.count || 1}" style="width:4em" ${dis}><button class="sqrx" ${dis} title="Remove">×</button></div>`).join('');
+        $('sqForm').innerHTML = `<div style="margin-top:8px"><b>${S.sqNew ? 'New quest' : esc(rec.id)}</b>${rec && !mine ? ' <span class="hint">(another mod\'s: view only)</span>' : ''}</div>
+          <div class="row"><label>Given by <select id="sqGiver" ${dis}>${npcOpts(q.giver)}</select></label></div>
+          <div class="row"><label>Handed in to <select id="sqRecv" ${dis}>${npcOpts(q.receiver || '', 'the same NPC')}</select></label></div>
+          <div class="row"><label>They say when they offer it<br><textarea id="sqOffer" rows="2" style="width:330px" ${dis}>${esc(q.offer || '')}</textarea></label></div>
+          <div class="row"><label>…when you accept (optional)<br><textarea id="sqAccept" rows="1" style="width:330px" ${dis}>${esc(q.accept || '')}</textarea></label></div>
+          <div class="row"><label>…when you ask again before it is done (optional)<br><textarea id="sqRemind" rows="1" style="width:330px" ${dis}>${esc(q.remind || '')}</textarea></label></div>
+          <div class="row"><label>…when it is handed in<br><textarea id="sqComplete" rows="2" style="width:330px" ${dis}>${esc(q.complete || '')}</textarea></label></div>
+          <div class="hint" style="margin-top:6px">What the pet has to do (up to 4):</div>${objs}<div class="row"><button id="sqAddObj" ${dis}>Add an objective</button></div>
+          <div class="row"><label>Handing in <select id="sqTurn" ${dis}><option value="npc">the pet tells the receiver</option><option value="auto"${q.turnIn === 'auto' ? ' selected' : ''}>ends by itself</option><option value="script"${q.turnIn === 'script' ? ' selected' : ''}>a script ends it</option></select></label></div>
+          <div class="row"><label>Pays <input id="sqMoney" type="number" min="0" max="99999" value="${q.rewardMoney || ''}" placeholder="0" style="width:5.5em" ${dis}></label></div>
+          <div class="hint">and gives (up to 4 items):</div>${rw}<div class="row"><button id="sqAddRw" ${dis}>Add a reward item</button></div>
+          <div class="row"><label>Offered from quest <input id="sqMin" type="number" min="0" value="${q.questMin !== undefined ? q.questMin : ''}" placeholder="always" style="width:6em" ${dis}></label><label>until <input id="sqMax" type="number" min="1" value="${q.questMax !== undefined ? q.questMax : ''}" placeholder="never" style="width:5.5em" ${dis}></label></div>
+          <div class="row"><label>Needs flag <input id="sqReq" value="${esc(q.requires || '')}" placeholder="none" size="16" ${dis}></label><label class="chip"><input id="sqRep" type="checkbox"${q.repeatable ? ' checked' : ''} ${dis}><span>Offered again afterwards</span></label></div>
+          <div class="row"><label>Time limit (seconds) <input id="sqTime" type="number" min="5" max="86400" value="${q.timeLimit || ''}" placeholder="none" style="width:6em" ${dis}></label></div>
+          <div class="row"><label>If time runs out they say<br><textarea id="sqFail" rows="1" style="width:330px" ${dis}>${esc(q.fail || '')}</textarea></label></div>
+          <div class="row"><button id="sqApply" class="primary" ${dis}>${S.sqNew ? 'Add quest' : 'Apply'}</button>${S.sqNew ? '<button id="sqCancel">Cancel</button>' : `<button id="sqDel" ${dis}>Delete quest</button>`}</div>`;
+      }
+      // the objective / reward rows are edited in the form; S.sqObjs / S.sqRew hold them while the form is up
+      const sqRead = () => {
+        S.sqObjs = [...document.querySelectorAll('.sqobj')].map(r => { const k = r.querySelector('.sqok').value; return k === 'item' ? { kind: k, item: r.querySelector('.sqoi').value, count: r.querySelector('.sqon').value } : { kind: k, [k]: r.querySelector('.sqof').value, need: (r.querySelector('.sqon') || {}).value, text: r.querySelector('.sqot').value }; });
+        S.sqRew = [...document.querySelectorAll('.sqrw')].map(r => ({ item: r.querySelector('.sqri').value, count: r.querySelector('.sqrn').value }));
+      };
+      const sqOpen = (id, isNew) => {
+        S.sqNew = isNew; S.sqSel = id; const q = id && S.W.sideQuests.find(x => x.id === id);
+        S.sqObjs = q ? (q.objectives || []).map(o => o.item ? { kind: 'item', item: o.item, count: o.count || 1 } : o.flag ? { kind: 'flag', flag: o.flag, text: S.W.texts[o.text] || '' } : { kind: 'counter', counter: o.counter, need: o.need || 1, text: S.W.texts[o.text] || '' }) : [];
+        S.sqRew = q ? (q.reward_items || []).map(e => ({ ...e })) : [];
+        const T = x => x && S.W.texts[x] !== undefined ? S.W.texts[x] : '';
+        S.sqDraft = q ? { giver: q.giver, receiver: q.receiver !== q.giver ? q.receiver : '', offer: T(q.offer_text), accept: T(q.accept_text), remind: T(q.remind_text), complete: T(q.complete_text), fail: T(q.fail_text), turnIn: q.turn_in || 'npc', rewardMoney: q.reward_money || '', questMin: q.quest_min, questMax: q.quest_max, requires: q.requires || '', repeatable: !!q.repeatable, timeLimit: q.time_limit || '' } : { giver: (S.W.npcs[0] || {}).id };
+        renderQuests(true);
+      };
+      $('sqNew').onclick = () => { if (!S.cur) return toast('Choose a mod to edit first.'); sqOpen(null, true); };
+      $('sqList').onclick = ev => { const r = ev.target.closest('.sqrow'); if (r) sqOpen(r.dataset.id, false); };
+      $('sqForm').onclick = ev => {
+        const b = ev.target.closest('button'); if (!b) return;
+        if (b.id === 'sqAddObj') { sqRead(); if (S.sqObjs.length < 4) S.sqObjs.push({ kind: 'item', item: (S.W.items[0] || {}).id, count: 1 }); sqDraftKeep(); renderQuests(true); }
+        else if (b.id === 'sqAddRw') { sqRead(); if (S.sqRew.length < 4) S.sqRew.push({ item: (S.W.items[0] || {}).id, count: 1 }); sqDraftKeep(); renderQuests(true); }
+        else if (b.classList.contains('sqox')) { sqRead(); S.sqObjs.splice(+b.closest('.sqobj').dataset.i, 1); sqDraftKeep(); renderQuests(true); }
+        else if (b.classList.contains('sqrx')) { sqRead(); S.sqRew.splice(+b.closest('.sqrw').dataset.i, 1); sqDraftKeep(); renderQuests(true); }
+        else if (b.id === 'sqCancel') { S.sqNew = false; S.sqSel = null; renderQuests(); }
+        else if (b.id === 'sqDel') { if (!canEdit()) return; snap(); edDeleteSideQuest(S.recs, S.sqSel); S.sqSel = null; changed(); }
+        else if (b.id === 'sqApply') {
+          if (!canEdit()) return; sqRead(); const q = sqForm();
+          try { snap(); const id = edSetSideQuest(S.recs, S.W, S.cur, S.sqNew ? null : S.sqSel, q); S.sqNew = false; S.sqSel = id; changed(); sqOpen(id, false); toast('Quest saved in the mod (Save to write it).'); } catch (e) { S.undo.pop(); toast(e.message); }
+        }
+      };
+      $('sqForm').onchange = ev => { if (ev.target.classList.contains('sqok')) { sqRead(); sqDraftKeep(); renderQuests(true); } };
+      const sqForm = () => ({ giver: $('sqGiver').value, receiver: $('sqRecv').value, offer: $('sqOffer').value, accept: $('sqAccept').value, remind: $('sqRemind').value, complete: $('sqComplete').value, fail: $('sqFail').value,
+        objectives: S.sqObjs, turnIn: $('sqTurn').value, rewardMoney: $('sqMoney').value, rewardItems: S.sqRew, questMin: $('sqMin').value, questMax: $('sqMax').value, requires: $('sqReq').value, repeatable: $('sqRep').checked, timeLimit: $('sqTime').value });
+      // keep what is typed while rows are added or removed (for a new quest the form is rebuilt from the draft; for an existing one from the record plus the rows)
+      function sqDraftKeep() { if ($('sqGiver')) S.sqDraft = sqForm(); }
       // ---- items: what the game's things are called, cost and look like; new ones; taking one out of the game ----
       const IT_CATS = { food: 'Food', dish: 'Dishes', medicine: 'Medicine', quest: 'Quest items', decor: 'Decor', hanging: 'Hanging', window: 'Windows', wall: 'Walls', floor: 'Floors', other: 'Other' };
       const itIconUrls = new Map();

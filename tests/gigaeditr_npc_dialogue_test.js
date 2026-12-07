@@ -61,4 +61,24 @@ const nid = G.edAddItem(recs, W, 'm', { name: 'Cake', category: 'food', price: 1
 const add = recs.find(r => r.type === 'item'); assert.deepStrictEqual(add.use, { action: 'food', num: { hunger: 30, happiness: 5 } }); assert.strictEqual(add.category, 'food');
 W = world(recs); assert(W.items.find(i => i.id === nid).added); assert.strictEqual(W.texts[W.items.find(i => i.id === nid).name], 'Cake');
 G.edRemoveItem(recs, W, W.items.find(i => i.id === nid)); assert.strictEqual(recs.length, 0, 'deleting an item of the mod takes its text and picture too');
+// side quests
+recs = []; W = world(recs);
+const giver = base.npcs[0].id, thing = W.items.find(i => i.category === 'food').id;
+assert.throws(() => G.edSetSideQuest(recs, W, 'm', null, { giver, offer: '', complete: 'x' }), /offer/);
+assert.throws(() => G.edSetSideQuest(recs, W, 'm', null, { giver, offer: 'o', complete: '' }), /handed in/);
+assert.throws(() => G.edSetSideQuest(recs, W, 'm', null, { giver, offer: 'o', complete: 'c', objectives: [{ kind: 'flag', flag: 'a b', text: 't' }] }), /no spaces/);
+assert.throws(() => G.edSetSideQuest(recs, W, 'm', null, { giver, offer: 'o', complete: 'c', questMin: '5', questMax: '3' }), /until/);
+assert.strictEqual(recs.length, 0, 'a refused quest leaves nothing');
+const qid = G.edSetSideQuest(recs, W, 'm', null, { giver, offer: 'Bring me 3!', complete: 'Thanks!', accept: '', objectives: [{ kind: 'item', item: thing, count: 3 }, { kind: 'counter', counter: 'slimes', need: 10, text: 'Slimes' }],
+  turnIn: 'npc', rewardMoney: 50, rewardItems: [{ item: thing, count: 2 }], questMin: '2', timeLimit: '120', fail: 'Too slow', repeatable: true });
+let q = recs.find(r => r.type === 'side_quest');
+assert.strictEqual(q.id, qid); assert.strictEqual(q.giver, giver); assert.strictEqual(q.reward_money, 50); assert.strictEqual(q.time_limit, 120); assert.strictEqual(q.quest_min, 2); assert(q.repeatable);
+assert.deepStrictEqual(q.objectives[0], { item: thing, count: 3 }); assert.strictEqual(q.objectives[1].need, 10); assert(!('accept_text' in q) && !('turn_in' in q) && !('receiver' in q));
+W = world(recs); assert.strictEqual(W.sideQuests.length, 1); assert.strictEqual(W.texts[W.sideQuests[0].offer_text], 'Bring me 3!');
+const nTexts = recs.filter(r => r.type === 'text').length;
+G.edSetSideQuest(recs, W, 'm', qid, { giver, offer: 'Bring me 4!', complete: 'Thanks!', objectives: [{ kind: 'item', item: thing, count: 4 }], turnIn: 'auto' });
+q = recs.find(r => r.type === 'side_quest'); assert.strictEqual(recs.filter(r => r.type === 'side_quest').length, 1);
+assert(recs.filter(r => r.type === 'text').length < nTexts, 'the fail text and the counter line are gone'); assert.strictEqual(q.turn_in, 'auto'); assert(!('time_limit' in q));
+W = world(recs); assert.strictEqual(W.texts[W.sideQuests[0].offer_text], 'Bring me 4!');
+G.edDeleteSideQuest(recs, qid); assert.strictEqual(recs.length, 0, 'deleting the quest takes its texts too');
 console.log('gigaeditr_npc_dialogue_test: all passed');
