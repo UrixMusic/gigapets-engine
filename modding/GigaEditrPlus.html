@@ -105,6 +105,7 @@
       <button id="bUndo">&#8630; Undo</button>
       <button id="bSave" class="primary">Save to mod</button>
       <button id="bCheck" style="display:none" title="Load the game and every mod the way the game does, and list what is wrong">Check mods</button>
+      <button id="bRunHere" style="display:none" title="Like Run in game, but the pet starts at the selected object or NPC (or where the pointer is). Key: R">Play here</button>
       <button id="bRun" style="display:none" title="Save, then start the game in this area with your mods. It reloads by itself when you save again. Uses its own save folder (editor_test), never your real save.">&#9654; Run in game</button>
     </div>
     <div class="hrow">
@@ -283,7 +284,8 @@
     </details>
   </aside>
   <div id="chk" style="display:none"></div>
-  <footer><span id="fPos">—</span><span id="fSel"></span><span id="fDirty"></span><span id="fCheck" style="cursor:pointer" title="Click for the list"></span></footer>
+  <pre id="glog" style="display:none;position:fixed;left:0;right:340px;bottom:28px;max-height:35vh;overflow:auto;margin:0;padding:8px;background:#0b0f1a;border-top:1px solid var(--bd);font-size:12px;z-index:5"></pre>
+  <footer><span id="fPos">—</span><span id="fSel"></span><span id="fDirty"></span><span id="fLog" style="cursor:pointer;display:none" title="What the game prints while it runs">game output</span><span id="fCheck" style="cursor:pointer" title="Click for the list"></span></footer>
 
   <script id="core">
     // ===== core: pure data logic (no DOM). Mirrors how the game's mod loader applies records, so the editor shows the same world. =====
@@ -1666,11 +1668,19 @@
           if (show || n) $('chk').style.display = 'block';
         } catch (e) { $('fCheck').textContent = 'could not check: ' + e.message; }
       }
-      async function runGame() {
+      async function runGame(at) {
         if (S.dirty) await save();
-        const r = await fetch('api/run', { method: 'POST', body: S.area || '' });
-        toast(r.ok ? 'Game started in ' + (S.area || 'the usual place') + '. Save here and it reloads by itself (F6 reloads by hand).' : 'Could not start the game.');
+        const r = await fetch('api/run', { method: 'POST', body: (S.area || '') + (at ? '|' + at.x + '|' + at.y : '') });
+        toast(r.ok ? 'Game started in ' + (S.area || 'the usual place') + (at ? ' at ' + at.x + ',' + at.y : '') + '. Save here and it reloads by itself (F6 reloads by hand).' : 'Could not start the game.');
+        if (r.ok) { $('glog').style.display = 'block'; pollLog(); }
       }
+      let logTimer = 0;
+      async function pollLog() {
+        clearTimeout(logTimer); const g = $('glog'); if (g.style.display === 'none') return;
+        try { const t = await (await fetch('api/log')).text(); const stick = g.scrollTop + g.clientHeight >= g.scrollHeight - 8; if (g.textContent !== t) { g.textContent = t; if (stick) g.scrollTop = g.scrollHeight; } } catch (e) { }
+        logTimer = setTimeout(pollLog, 1000);
+      }
+      $('fLog').onclick = () => { const g = $('glog'); g.style.display = g.style.display === 'block' ? 'none' : 'block'; pollLog(); };
       async function connectServer() {
         if (!/^https?:$/.test(location.protocol)) return false;
         try {
@@ -1678,7 +1688,7 @@
           const info = await r.json(); S.server = info;
           await useBase(new SDir('base', ''));
           await useMods(new SDir('mods', ''));
-          $('bCheck').style.display = $('bRun').style.display = ''; check();
+          $('bCheck').style.display = $('bRun').style.display = $('bRunHere').style.display = $('fLog').style.display = ''; check();
           $('bBase').style.display = $('bMods').style.display = 'none'; // (nothing to pick: the game's exe supplies both)
           toast('Connected to the game: ' + info.rom + ', mods in ' + info.mods);
           return true;
@@ -2172,6 +2182,7 @@
         const tools = { s: 'select', m: 'move', p: 'paint', a: 'place' }, lay = { c: 'lCol', o: 'lObj', n: 'lNpc' }, k = ev.key.toLowerCase();
         if (!ev.ctrlKey && tools[k]) document.querySelector(`input[name=tool][value=${tools[k]}]`).click();
         else if (!ev.ctrlKey && lay[k]) { $(lay[k]).click(); }
+        else if (!ev.ctrlKey && k === 'r' && S.W && curArea() && $('bRunHere').style.display !== 'none') playHere();
         else if (ev.ctrlKey && k === 'c') { const os = selObjs(); if (os.length) { S.clip = edCopyObjects(os); toast(os.length + ' copied. Ctrl+V pastes at the pointer.'); } }
         else if (ev.ctrlKey && k === 'v') {
           if (!S.clip || !S.clip.length) return toast('Nothing copied: select objects and press Ctrl+C.'); if (!canEdit()) return;
@@ -2196,7 +2207,16 @@
 
       // ---- wiring ----
       connectServer();
-      $('bCheck').onclick = () => check(true); $('bRun').onclick = runGame;
+      $('bCheck').onclick = () => check(true); $('bRun').onclick = () => runGame();
+      // Play here: at the selected object / NPC, else where the pointer is
+      function playHere() {
+        let at = null; const a = curArea();
+        if (S.sel) { const o = S.sel.kind === 'obj' ? a.objects.find(o => o.id === S.sel.id) : S.W.npcs.find(n => n.id === S.sel.id); if (o) at = { x: Math.round(o.x), y: Math.round(o.y) }; }
+        if (!at && S.hover) at = { x: Math.round(S.hover.x), y: Math.round(S.hover.y) };
+        if (!at) return toast('Select something, or point at the map, then press Play here.');
+        runGame(at);
+      }
+      $('bRunHere').onclick = playHere;
       $('fCheck').onclick = () => { const c = $('chk'); c.style.display = c.style.display === 'block' ? 'none' : 'block'; };
       $('bBase').onclick = openBase; $('bMods').onclick = openMods; $('bNew').onclick = newMod; $('bUndo').onclick = undo; $('bSave').onclick = save;
       $('modSel').onchange = e => { if (S.dirty && !confirm('Discard unsaved changes in ' + S.cur + '?')) { e.target.value = S.cur; return; } setEditing(e.target.value); };

@@ -600,7 +600,22 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
         pos = {cur->room.width / 2, cur->room.height / 2};
         long best = -1;
         bool slotSpawned = false;
-        if (resuming)
+        if (gp::startPos().first >= 0 && gp::startPos().second >= 0)
+        {
+            const int sx = gp::startPos().first, sy = gp::startPos().second;
+            gp::startPos() = {-1, -1}; // once: a hot reload afterwards starts where a normal start would
+            if (world->tileWalkable(sx, sy) && world->inRoom(sx, sy))
+            {
+                pos = {sx, sy};
+                slotSpawned = true;
+            }
+            else
+                std::printf("warning: the chosen start (%d,%d) is not walkable, using the usual spot\n", sx, sy);
+        }
+        if (slotSpawned)
+        {
+        }
+        else if (resuming)
         {
             if (world->tileWalkable(resume.x, resume.y) && world->inRoom(resume.x, resume.y))
             {

@@ -239,7 +239,7 @@ namespace
 
     // Starts the game on its own save folder (editor_test/: a fresh pet, settings copied from the real ones, so the real save is never touched), in the area
     // given, watching mods/ so it reloads when the editor saves. A game started earlier is closed first.
-    bool runGame(const std::string &romPath, const std::string &areaId)
+    bool runGame(const std::string &romPath, const std::string &areaId, int px = -1, int py = -1)
     {
         static HANDLE child = nullptr;
         if (child)
@@ -257,12 +257,26 @@ namespace
         std::string cmd = "\"" + std::string(exe) + "\" \"" + romPath + "\" --slot 0 --data editor_test --watch --smooth";
         if (!areaId.empty())
             cmd += " --area-id \"" + areaId + "\"";
+        if (px >= 0 && py >= 0)
+            cmd += " --start-x " + std::to_string(px) + " --start-y " + std::to_string(py);
+        // the game's output goes to editor_test/game.log, which the page shows
+        SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
+        HANDLE logf = CreateFileA("editor_test/game.log", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         STARTUPINFOA si{};
         si.cb = sizeof si;
+        if (logf != INVALID_HANDLE_VALUE)
+        {
+            si.dwFlags = STARTF_USESTDHANDLES;
+            si.hStdOutput = si.hStdError = logf;
+            si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+        }
         PROCESS_INFORMATION pi{};
         std::vector<char> line(cmd.begin(), cmd.end());
         line.push_back(0);
-        if (!CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi))
+        const bool made = CreateProcessA(nullptr, line.data(), nullptr, nullptr, logf != INVALID_HANDLE_VALUE, 0, nullptr, nullptr, &si, &pi);
+        if (logf != INVALID_HANDLE_VALUE)
+            CloseHandle(logf);
+        if (!made)
             return false;
         CloseHandle(pi.hThread);
         child = pi.hProcess;
@@ -341,10 +355,28 @@ namespace
                 return reply(c, 200, "application/json", validateMods(romPath));
             if (rel == "api/run" && r.method == "POST")
             {
-                for (char ch : r.body) // an area id: letters, digits and : / _ @ -
+                // body: an area id, optionally "|x|y" for where to start
+                std::string area = r.body;
+                int px = -1, py = -1;
+                const size_t bar = area.find('|');
+                if (bar != std::string::npos)
+                {
+                    if (std::sscanf(area.c_str() + bar, "|%d|%d", &px, &py) != 2)
+                        return reply(c, 400, "text/plain", "bad position");
+                    area.resize(bar);
+                }
+                for (char ch : area) // an area id: letters, digits and : / _ @ -
                     if (!std::isalnum((unsigned char)ch) && !std::strchr(":/_@-.", ch))
                         return reply(c, 400, "text/plain", "bad area id");
-                return reply(c, runGame(romPath, r.body) ? 200 : 400, "text/plain", "started");
+                return reply(c, runGame(romPath, area, px, py) ? 200 : 400, "text/plain", "started");
+            }
+            if (rel == "api/log")
+            {
+                std::ifstream lf("editor_test/game.log", std::ios::binary);
+                std::string all((std::istreambuf_iterator<char>(lf)), std::istreambuf_iterator<char>());
+                if (all.size() > 16000)
+                    all.erase(0, all.size() - 16000);
+                return reply(c, 200, "text/plain; charset=utf-8", all);
             }
             if (rel == "api/ping")
                 return reply(c, 200, "application/json", "{\"ok\":true,\"rom\":" + jsonStr(romName) + ",\"mods\":" + jsonStr(fs::absolute(modsDir).u8string()) + "}");

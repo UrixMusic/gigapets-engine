@@ -81,8 +81,15 @@ int main(int argc, char **argv)
             area = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--area-id") && i + 1 < argc)
             gp::startAreaId() = argv[++i];
+        else if (!std::strcmp(argv[i], "--start-x") && i + 1 < argc)
+            gp::startPos().first = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--start-y") && i + 1 < argc)
+            gp::startPos().second = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--watch"))
+        {
             gp::watchMods() = true;
+            std::setvbuf(stdout, nullptr, _IONBF, 0); // the editor reads the output from a file as it goes
+        }
         else if (!std::strcmp(argv[i], "--data") && i + 1 < argc) // saves and settings in this folder instead
         {
             std::error_code ec;
