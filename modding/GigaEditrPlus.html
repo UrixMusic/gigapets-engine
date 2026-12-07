@@ -237,6 +237,14 @@
         <div id="itForm"></div>
       </div>
     </details>
+    <details id="spPanel">
+      <summary>Species <span id="spCount" class="hint"></span></summary>
+      <div class="body">
+        <div class="row"><select id="spSel" style="width:220px"></select><button id="spNew">New species…</button></div>
+        <div id="spNewBox" style="display:none" class="row"><input id="spSlug" placeholder="name (letters)" size="14"><label class="sel">like <select id="spBase"></select></label><button id="spMake" class="primary">Create</button></div>
+        <div id="spForm"></div>
+      </div>
+    </details>
     <details id="tpPanel">
       <summary>Text preview <span class="hint">how it looks in the game</span></summary>
       <div class="body">
@@ -346,6 +354,8 @@
       W.items = (B.items || []).map(i => ({ ...i, ...((B.itemInfo || {})[i.id] || {}), src: 'base', base: true, mods: [] })); // (itemInfo: items.json: category, price, picture)
       W.pools = clone(B.pools || { advice: [], defaultLines: [] }); // the shared things pets say: lists of text ids
       W.basePools = clone(W.pools);
+      W.species = {}; W.baseSpecies = {}; // the pet species: the game's three (from pets.json) and the ones mods add, with the numbers a species record can change
+      for (const sp of B.petDefs || []) { const e = { id: sp.id, name: sp.name, src: 'base', default_palette: sp.defaultPalette, ...clone(sp.def || {}), starter: null, mods: [] }; W.species[sp.id] = e; W.baseSpecies[sp.id] = clone(e); }
       W.sideQuests = []; // the quests mods add beside the story: { id, giver, receiver, objectives, ... src }
       W.audio = { sound: {}, music: {}, instrument: {}, drum: {} }; W.audioInfo = B.audio || { sounds: 96, songs: [], instruments: [], drums: [] };
       AUDIO_NAMES = { sound: {}, music: {} };
@@ -462,6 +472,20 @@
             }
             break;
           }
+          case 'species': {
+            const apply = (e) => {
+              for (const k of ['default_palette', 'own_illness', 'starter_kit', 'money', 'starter_items']) if (r[k] !== undefined) e[k] = clone(r[k]);
+              if (r.start) e.start = { ...e.start, ...r.start };
+              if (r.starter) e.starter = { ...(e.starter || { room: false, colors: [], rare_colors: [], requires: [] }), ...clone(r.starter) };
+            };
+            if (mode === 'add') {
+              const bs = W.species[r.based_on]; if (!bs || W.species[r.id]) { note('x:' + r.id, m.id, f.name, 'skipped', r); break; }
+              const e = { ...clone(bs), id: r.id, name: String(r.id).split('/').pop(), src: m.id, added: true, mods: [{ mod: m.id, kind: 'add' }], starter: { room: false, colors: [], rare_colors: [], requires: [] } };
+              apply(e); W.species[r.id] = e; note('x:' + r.id, m.id, f.name, 'add', r);
+            } else if (mode === 'patch' && W.species[r.id]) { const e = W.species[r.id]; apply(e); e.mods.push({ mod: m.id, kind: 'patch' }); note('x:' + r.id, m.id, f.name, 'patch', r, Object.keys(r).filter(k => !['type', 'mode', 'id'].includes(k)).map(k => [k, '', ''])); }
+            else note('x:' + r.id, m.id, f.name, 'skipped', r);
+            break;
+          }
           case 'side_quest': {
             if (mode !== 'add' || W.sideQuests.some(q => q.id === r.id)) { note('x:' + r.id, m.id, f.name, 'skipped', r); break; }
             W.sideQuests.push({ ...clone(r), src: m.id }); note('x:' + r.id, m.id, f.name, 'add', r); break;
@@ -574,6 +598,28 @@
       const id = nextId(recs, W, modId, 'obj');
       recs.push({ type: 'object', mode: 'add', id, area: areaId, objtype, x: Math.round(x), y: Math.round(y) });
       return id;
+    }
+    // ---- species: the numbers a pet starts with ----
+    // f = the wanted values { default_palette, own_illness, start{}, money[], starter_items[], starter_kit, starter{} }. A patch of a base species keeps only what differs from the game; a species the mod added keeps everything.
+    const SPECIES_KEYS = ['default_palette', 'own_illness', 'start', 'money', 'starter_items', 'starter_kit', 'starter'];
+    function edSetSpecies(recs, W, modId, id, f) {
+      const own = find(recs, 'species', 'add', id), ref = own ? null : (W.baseSpecies || {})[id];
+      if (!own && !ref) throw new Error('no such species');
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), next = {};
+      for (const k of ['default_palette', 'own_illness', 'starter_kit', 'money', 'starter_items']) if (f[k] !== undefined && (own || !same(f[k], ref[k]))) next[k] = clone(f[k]);
+      if (f.start) { const st = own ? clone(f.start) : Object.fromEntries(Object.entries(f.start).filter(([k, v]) => v !== ref.start[k])); if (Object.keys(st).length) next.start = st; }
+      if (own && f.starter) next.starter = clone(f.starter);
+      let r = own || find(recs, 'species', 'patch', id);
+      if (!Object.keys(next).length) { if (r && !own) recs.splice(recs.indexOf(r), 1); return !!r && !own; }
+      if (!r) { r = { type: 'species', mode: 'patch', id }; recs.push(r); }
+      for (const k of SPECIES_KEYS) delete r[k];
+      Object.assign(r, next); return true;
+    }
+    function edAddSpecies(recs, W, modId, slug, basedOn) {
+      slug = String(slug || '').toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'pet';
+      if (!W.species[basedOn]) throw new Error('no such species to start from');
+      let id = modId + ':species/' + slug, n = 2; while (W.species[id] || find(recs, 'species', 'add', id)) id = modId + ':species/' + slug + '_' + n++;
+      recs.push({ type: 'species', mode: 'add', id, based_on: basedOn }); return id;
     }
     // Copy / paste of objects: the clipboard keeps each object's type and its offset from the group's top-left corner.
     function edCopyObjects(objs) {
@@ -1117,7 +1163,7 @@
       for (const it of W.items || []) if (JSON.stringify([it.name, it.plural, it.description]).includes('"' + id + '"')) out.push('Item ' + nm(it.name));
       return out;
     }
-    if (typeof module !== 'undefined') module.exports = { edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
+    if (typeof module !== 'undefined') module.exports = { edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -1582,6 +1628,7 @@
           const txt = await (await getFile(d, 'base.json')).text();
           S.baseDir = d; S.base = JSON.parse(txt); S.baseStr = txt; S.imgs.clear(); S.tint.clear();
           try { S.pets = JSON.parse(await (await getFile(d, 'pets.json')).text()); } catch (e) { S.pets = null; } // (older exports have none)
+          S.base.petDefs = S.pets ? S.pets.species.filter(x => x.def) : [];
           try { S.base.fonts = JSON.parse(await (await getFile(d, 'fonts.json')).text()); S.tpImgs = {}; } catch (e) { S.base.fonts = null; }
           try { S.base.itemInfo = JSON.parse(await (await getFile(d, 'items.json')).text()).items; } catch (e) { S.base.itemInfo = {}; }
           const sel = $('area'); sel.disabled = false;
@@ -1729,7 +1776,7 @@
         if (!S.base) return;
         S.W = buildWorld(S.base, modList());
         if (S.area && !S.W.areas[S.area]) S.area = null;
-        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); renderQuests(); renderTextPreview(); if (S.cur !== S.scMod) { S.scMod = S.cur; scList(); miRender(); } S.needDraw = true;
+        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); renderQuests(); renderSpecies(); renderTextPreview(); if (S.cur !== S.scMod) { S.scMod = S.cur; scList(); miRender(); } S.needDraw = true;
       }
       function refreshAreaList() {
         const sel = $('area'), keep = S.area || sel.value;
@@ -2850,6 +2897,52 @@
       $('itFind').oninput = $('itCat').onchange = () => renderItems();
       $('itNew').onclick = () => { S.itNew = !S.itNew; S.itSel = null; renderItems(); };
       $('itList').onclick = ev => { const r = ev.target.closest('.itrow'); if (!r) return; S.itSel = r.dataset.id; S.itNew = false; renderItems(); };
+      // ---- species ----
+      function renderSpecies() {
+        const W = S.W; if (!W) { $('spForm').innerHTML = ''; return; }
+        const ids = Object.keys(W.species); $('spCount').textContent = '(' + ids.length + ')';
+        if (!ids.length) { $('spSel').innerHTML = ''; $('spForm').innerHTML = '<div class="hint">No species data: reopen the editor from the exe.</div>'; return; }
+        if (!S.spSel || !W.species[S.spSel]) S.spSel = ids[0];
+        $('spSel').innerHTML = ids.map(i => `<option value="${esc(i)}"${i === S.spSel ? ' selected' : ''}>${esc(W.species[i].name)}${W.species[i].added ? ' (' + esc(W.species[i].src) + ')' : ''}</option>`).join('');
+        $('spBase').innerHTML = ids.map(i => `<option value="${esc(i)}">${esc(W.species[i].name)}</option>`).join('');
+        const e = W.species[S.spSel], ed = S.cur ? '' : 'disabled', st = e.start || {}, num = (id, v, mx, w) => `<input id="${id}" type="number" min="0" max="${mx}" value="${v}" style="width:${w || 4.5}em" ${ed}>`;
+        const own = e.added && e.src === S.cur, canStarter = e.added;
+        const sp = e.starter || { room: false, colors: [], rare_colors: [], requires: [] };
+        $('spForm').innerHTML = `
+          <div class="row"><label>Colour <input id="spPal" type="number" min="0" value="${e.default_palette}" style="width:5.5em" ${ed}></label><label>Own illness <input id="spIll" type="number" min="0" max="9" value="${e.own_illness}" style="width:3.5em" ${ed}></label><label>Starter kit <input id="spKit" type="number" min="0" max="2" value="${e.starter_kit}" style="width:3.5em" ${ed}></label></div>
+          <div class="hint">Starts with (0 to 255):</div>
+          <div class="row">${['health', 'hunger', 'happiness', 'cleanliness', 'tiredness'].map(k => `<label>${k} ${num('sp_' + k, st[k] || 0, 255)}</label>`).join('')}</div>
+          <div class="row"><label>Money from ${num('spM0', (e.money || [0, 0])[0], 9999, 5.5)}</label><label>to ${num('spM1', (e.money || [0, 0])[1], 9999, 5.5)}</label></div>
+          <div class="hint">Starter items:</div>
+          <div id="spItems">${(e.starter_items || []).map((it, i) => `<div class="row"><select class="spi" data-i="${i}" style="width:200px" ${ed}>${itemOpts(it.item)}</select><input class="spc" data-i="${i}" type="number" min="1" max="99" value="${it.count}" style="width:3.5em" ${ed}><button class="spx" data-i="${i}" ${ed}>×</button></div>`).join('')}</div>
+          <div class="row"><button id="spAddItem" ${ed}>Add an item</button></div>
+          ${canStarter ? `<div class="hint">In the starter room:</div><div class="row"><label><input type="checkbox" id="spRoom" ${sp.room ? 'checked' : ''} ${ed}> offer it in the starter room</label></div>
+            <div class="row"><label>colours <input id="spCols" value="${esc(sp.colors.join(', '))}" size="18" ${ed}></label><label>rare <input id="spRare" value="${esc(sp.rare_colors.join(', '))}" size="12" ${ed}></label></div>
+            <div class="row"><label>needs profile keys <input id="spReq" value="${esc(sp.requires.join(', '))}" size="22" ${ed}></label></div>` : '<div class="hint">The starter room\'s pets and colours of the game\'s own species come from the game and are not changed here.</div>'}
+          <div class="row"><button id="spApply" class="primary" ${ed}>Apply</button><button id="spReset" ${ed}>Back to the game's</button></div>
+          <div class="hint">${e.added ? 'A species this mod added: it copies the art of the one it was made from (a species with its own art is made with a <code>species</code> record and its <code>art</code> field, see the guide).' : 'Changes are saved as a <code>species</code> patch on the game\'s species.'}</div>`;
+      }
+      function spRead() {
+        const e = S.W.species[S.spSel], n = id => Math.max(0, Math.round(+$(id).value || 0));
+        const f = { default_palette: n('spPal'), own_illness: Math.min(9, n('spIll')), starter_kit: Math.min(2, n('spKit')), start: {}, money: [n('spM0'), Math.max(n('spM0'), n('spM1'))], starter_items: [] };
+        for (const k of ['health', 'hunger', 'happiness', 'cleanliness', 'tiredness']) f.start[k] = Math.min(255, n('sp_' + k));
+        document.querySelectorAll('#spItems .row').forEach(r => { f.starter_items.push({ item: r.querySelector('.spi').value, count: Math.min(99, Math.max(1, Math.round(+r.querySelector('.spc').value || 1))) }); });
+        if (e.added) { const list = id => $(id).value.split(',').map(x => x.trim()).filter(Boolean).map(x => (/^\d+$/.test(x) ? +x : x)); f.starter = { room: $('spRoom').checked, colors: list('spCols'), rare_colors: list('spRare'), requires: $('spReq').value.split(',').map(x => x.trim()).filter(Boolean) }; }
+        return f;
+      }
+      $('spSel').onchange = e => { S.spSel = e.target.value; renderSpecies(); };
+      $('spNew').onclick = () => { const b = $('spNewBox'); b.style.display = b.style.display === 'none' ? '' : 'none'; };
+      $('spMake').onclick = () => {
+        if (!canEdit()) return; if (!$('spSlug').value.trim()) return toast('Give the species a name.');
+        try { snap(); S.spSel = edAddSpecies(S.recs, S.W, S.cur, $('spSlug').value, $('spBase').value); $('spSlug').value = ''; $('spNewBox').style.display = 'none'; changed(); toast('Species added (it copies the art of the one it is like).'); } catch (err) { toast(err.message); }
+      };
+      $('spForm').onclick = ev => {
+        if (!S.W || !S.cur) return; const id = ev.target.id;
+        if (id === 'spAddItem') { const f = spRead(); f.starter_items.push({ item: (S.W.items[0] || {}).id, count: 1 }); S.W.species[S.spSel] = { ...S.W.species[S.spSel], ...f }; renderSpecies(); }
+        else if (ev.target.classList.contains('spx')) { const f = spRead(); f.starter_items.splice(+ev.target.dataset.i, 1); S.W.species[S.spSel] = { ...S.W.species[S.spSel], ...f }; renderSpecies(); }
+        else if (id === 'spApply') { try { snap(); edSetSpecies(S.recs, S.W, S.cur, S.spSel, spRead()); changed(); toast('Species saved in the mod (Save to write it).'); } catch (err) { toast(err.message); } }
+        else if (id === 'spReset') { snap(); const e = S.W.species[S.spSel]; const r = S.recs.findIndex(x => x.type === 'species' && x.mode === 'patch' && x.id === S.spSel); if (r >= 0) S.recs.splice(r, 1); changed(); }
+      };
       // ---- dialogue pools: what a befriended pet says hello with, and what a wandering NPC says ----
       const POOLS = { advice: ['A friend\'s hello', 'What a pet says when you visit it after befriending it: one of these, picked at random.'], defaultLines: ['Wandering pets', 'What a wandering pet says when you talk to it: one of these, picked at random. %s is the pet\'s name.'], gifts: ['Gifts', 'What a befriended pet may give you: one of these, picked at random. Put an item in more than once to make it likelier.'] };
       function renderPools() {

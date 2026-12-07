@@ -105,4 +105,18 @@ const clip = G.edCopyObjects([{ objtype: 'base:objtype/1', x: 100, y: 50 }, { ob
 assert.deepStrictEqual(clip, [{ objtype: 'base:objtype/1', dx: 0, dy: 0 }, { objtype: 'base:objtype/2', dx: 40, dy: 30 }]);
 const pasted = G.edPasteObjects(recs, W, 'm', Object.keys(W.areas)[0], clip, 300, 200);
 assert.strictEqual(pasted.length, 2); assert.strictEqual(new Set(pasted).size, 2); assert.deepStrictEqual([recs[1].x, recs[1].y], [340, 230]);
+// species
+const pets = JSON.parse(fs.readFileSync(path.join(process.argv[2], 'pets.json'), 'utf8'));
+base.petDefs = pets.species.filter(x => x.def);
+recs = []; W = world(recs);
+assert.strictEqual(Object.keys(W.species).length, 3); const dog = W.species['base:species/0'];
+assert.strictEqual(G.edSetSpecies(recs, W, 'm', dog.id, { default_palette: dog.default_palette, own_illness: dog.own_illness, start: { ...dog.start }, money: dog.money.slice(), starter_items: dog.starter_items, starter_kit: dog.starter_kit }), false); assert.strictEqual(recs.length, 0, 'nothing changed: no record');
+G.edSetSpecies(recs, W, 'm', dog.id, { start: { ...dog.start, health: 99 }, money: [1, 2] });
+assert.deepStrictEqual(recs, [{ type: 'species', mode: 'patch', id: dog.id, start: { health: 99 }, money: [1, 2] }]);
+W = world(recs); assert.strictEqual(W.species[dog.id].start.health, 99); assert.strictEqual(W.species[dog.id].start.hunger, dog.start.hunger);
+G.edSetSpecies(recs, W, 'm', dog.id, { start: { ...W.baseSpecies[dog.id].start }, money: dog.money.slice() }); assert.strictEqual(recs.length, 0, 'back to the game: the patch goes');
+const sid = G.edAddSpecies(recs, W, 'm', 'Fox Kit!', dog.id); assert.strictEqual(sid, 'm:species/fox_kit');
+G.edSetSpecies(recs, W, 'm', sid, { own_illness: 5, starter: { room: true, colors: [3], rare_colors: [], requires: [] } });
+assert.strictEqual(recs[0].based_on, dog.id); assert.strictEqual(recs[0].own_illness, 5); assert.strictEqual(recs[0].starter.room, true);
+W = world(recs); assert(W.species[sid].added && W.species[sid].starter.room && W.species[sid].own_illness === 5);
 console.log('gigaeditr_npc_dialogue_test: all passed');

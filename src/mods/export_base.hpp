@@ -401,6 +401,15 @@ namespace gp
             json j;
             j["name"] = sp == 0 ? "dog" : sp == 1 ? "monkey" : "panda";
             j["defaultPalette"] = sd ? sd->defaultPalette : colorBase(sp) + 2;
+            if (sd)
+            { // the numbers a species record can change, as the game has them
+                json items = json::array();
+                for (const StarterItem &si : sd->starterItems)
+                    items.push_back({{"item", si.item}, {"count", si.count}});
+                j["id"] = sd->id;
+                j["def"] = {{"own_illness", sd->ownIllness}, {"start", {{"health", sd->startHealth}, {"hunger", sd->startHunger}, {"happiness", sd->startHappiness}, {"cleanliness", sd->startCleanliness}, {"tiredness", sd->startTiredness}}},
+                            {"money", {sd->startMoneyMin, sd->startMoneyMax}}, {"starter_items", items}, {"starter_kit", sd->kitSpecies}};
+            }
             json presets = json::array(), palettes = json::object();
             auto addPalette = [&](int number)
             {
