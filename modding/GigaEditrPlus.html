@@ -136,7 +136,7 @@
   <aside id="side">
     <details open>
       <summary>Selected</summary>
-      <div class="body" id="selBody"><div class="hint">Click an object or NPC. With the Move tool, drag it. <kbd>Del</kbd> removes it, arrows nudge it.</div></div>
+      <div class="body" id="selBody"><div class="hint">Click an object or NPC. With the Move tool, drag it. <kbd>Del</kbd> removes it, arrows nudge it. <kbd>Shift</kbd>+click or shift+drag a box picks several objects; <kbd>Ctrl+C</kbd> / <kbd>Ctrl+V</kbd> copies them to the pointer.</div></div>
     </details>
     <details>
       <summary>Paint tiles</summary>
@@ -572,6 +572,15 @@
       const id = nextId(recs, W, modId, 'obj');
       recs.push({ type: 'object', mode: 'add', id, area: areaId, objtype, x: Math.round(x), y: Math.round(y) });
       return id;
+    }
+    // Copy / paste of objects: the clipboard keeps each object's type and its offset from the group's top-left corner.
+    function edCopyObjects(objs) {
+      if (!objs.length) return [];
+      const x0 = Math.min(...objs.map(o => o.x)), y0 = Math.min(...objs.map(o => o.y));
+      return objs.map(o => ({ objtype: o.objtype, dx: o.x - x0, dy: o.y - y0 }));
+    }
+    function edPasteObjects(recs, W, modId, areaId, clip, x, y) {
+      return clip.map(c => edAddObject(recs, W, modId, areaId, c.objtype, x + c.dx, y + c.dy));
     }
     function edPaint(recs, W, areaId, c, r, t) {
       const own = find(recs, 'area', 'add', areaId);
@@ -1106,7 +1115,7 @@
       for (const it of W.items || []) if (JSON.stringify([it.name, it.plural, it.description]).includes('"' + id + '"')) out.push('Item ' + nm(it.name));
       return out;
     }
-    if (typeof module !== 'undefined') module.exports = { edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
+    if (typeof module !== 'undefined') module.exports = { edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -1721,7 +1730,7 @@
         if (S.W.areas[keep]) sel.value = keep;
       }
       function selectArea(id, fit) {
-        if (!S.W || !S.W.areas[id]) return; S.area = id; $('area').value = id; S.sel = null;
+        if (!S.W || !S.W.areas[id]) return; S.area = id; $('area').value = id; S.sel = null; S.msel = [];
         if (fit) fitView(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); S.needDraw = true; updateTitle();
       }
       function fitView() {
@@ -1888,9 +1897,15 @@
           const r = objRect(o); ctx.globalAlpha = .35; if (r.img) ctx.drawImage(r.img, X(r.l), Y(r.t), r.w * z, r.h * z); ctx.globalAlpha = 1;
           ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.strokeRect(X(r.l), Y(r.t), r.w * z, r.h * z); ctx.setLineDash([]);
         }
+        if (S.marq) { ctx.strokeStyle = '#7df'; ctx.lineWidth = 1; ctx.strokeRect(X(Math.min(S.marq.x0, S.marq.x1)), Y(Math.min(S.marq.y0, S.marq.y1)), Math.abs(S.marq.x1 - S.marq.x0) * z, Math.abs(S.marq.y1 - S.marq.y0) * z); }
         if ($('lSp').checked) { ctx.fillStyle = '#7df'; for (const p of a.spawn_points || []) ctx.fillRect(X(p[0]) - 2, Y(p[1]) - 2, 4, 4); }
         // selection
-        if (S.sel) {
+        if (S.msel && S.msel.length > 1) {
+          const dx = S.drag && S.drag.group ? S.drag.o2.x - S.drag.o.x : 0, dy = S.drag && S.drag.group ? S.drag.o2.y - S.drag.o.y : 0;
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.setLineDash([6, 3]);
+          for (const o of selObjs()) { const r = objRect({ ...o, x: o.x + dx, y: o.y + dy }); ctx.strokeRect(X(r.l) - 2, Y(r.t) - 2, r.w * z + 4, r.h * z + 4); }
+          ctx.setLineDash([]);
+        } else if (S.sel) {
           let r = null;
           if (S.sel.kind === 'obj') { const o = a.objects.find(o => o.id === S.sel.id); if (o) r = objRect(S.drag && S.drag.o === o ? S.drag.o2 : o); }
           else { const n = S.W.npcs.find(n => n.id === S.sel.id); if (n) r = npcRect(S.drag && S.drag.n && S.drag.n.id === n.id ? S.drag.n2 : n); }
@@ -1924,7 +1939,7 @@
       // ---- side panels ----
       function renderSelected() {
         const b = $('selBody'); const a = curArea();
-        if (!a || !S.sel) { b.innerHTML = '<div class="hint">Click an object or NPC. With the Move tool, drag it. <kbd>Del</kbd> removes it, arrows nudge it.</div>'; $('fSel').textContent = ''; return; }
+        if (!a || !S.sel) { b.innerHTML = '<div class="hint">Click an object or NPC. With the Move tool, drag it. <kbd>Del</kbd> removes it, arrows nudge it. <kbd>Shift</kbd>+click or shift+drag a box picks several objects; <kbd>Ctrl+C</kbd> / <kbd>Ctrl+V</kbd> copies them to the pointer.</div>'; $('fSel').textContent = ''; return; }
         if (S.sel.kind === 'npc') {
           const n = S.W.npcs.find(n => n.id === S.sel.id); if (!n) { S.sel = null; return renderSelected(); }
           const ed = S.cur ? '' : 'disabled', tags = (n.mods || []).map(m => `<span class="tag ${m.kind}">${m.kind} · ${esc(m.mod)}</span>`).join('');
@@ -2002,7 +2017,14 @@
           snap(); edSetShadow(S.recs, o.objtype, { mode: v }); changed();
         };
       }
+      // the objects that are selected: the group when there is one, else the single selected object
+      function selObjs() {
+        const a = curArea(); if (!a) return [];
+        if (S.msel && S.msel.length > 1) return a.objects.filter(o => S.msel.includes(o.id));
+        const o = S.sel && S.sel.kind === 'obj' ? a.objects.find(o => o.id === S.sel.id) : null; return o ? [o] : [];
+      }
       function deleteSelected() {
+        if (S.msel && S.msel.length > 1) { if (!canEdit()) return; const os = selObjs(); snap(); os.forEach(o => edDeleteObject(S.recs, o)); S.msel = []; S.sel = null; changed(); toast(os.length + ' objects removed.'); return; }
         if (S.sel && S.sel.kind === 'npc') {
           if (!canEdit()) return; const n = S.W.npcs.find(n => n.id === S.sel.id); if (!n) return;
           snap(); edDeleteNpc(S.recs, n); S.sel = null; changed(); return;
@@ -2095,9 +2117,18 @@
           snap(); const id = edAddObject(S.recs, S.W, S.cur, curArea().id, S.type, w.x, w.y); changed(); S.sel = { kind: 'obj', id }; renderSelected(); return;
         }
         const hit = hitTest(w.x, w.y);
-        S.sel = hit ? { kind: hit.kind, id: hit.id } : null; renderSelected();
+        if (ev.shiftKey && S.tool !== 'paint') { // shift+click adds / removes one object; shift+drag on empty ground draws a box
+          if (hit && hit.kind === 'obj') {
+            const cur = S.msel && S.msel.length > 1 ? S.msel.slice() : (S.sel && S.sel.kind === 'obj' ? [S.sel.id] : []);
+            const i = cur.indexOf(hit.id); if (i >= 0) cur.splice(i, 1); else cur.push(hit.id);
+            S.msel = cur; S.sel = cur.length ? { kind: 'obj', id: cur[cur.length - 1] } : null; renderSelected(); S.needDraw = true; return;
+          }
+          if (!hit) { S.marq = { x0: w.x, y0: w.y, x1: w.x, y1: w.y, add: S.msel && S.msel.length > 1 ? S.msel.slice() : (S.sel && S.sel.kind === 'obj' ? [S.sel.id] : []) }; return; }
+        }
+        if (!(hit && hit.kind === 'obj' && S.msel && S.msel.length > 1 && S.msel.includes(hit.id))) S.msel = [];
+        if (!S.msel.length || !hit) S.sel = hit ? { kind: hit.kind, id: hit.id } : null; renderSelected();
         if (hit && hit.kind === 'obj' && S.tool === 'move') {
-          if (!S.cur) { toast('Choose a mod to edit first.'); } else S.drag = { o: hit.ref, o2: { ...hit.ref }, ox: w.x - hit.ref.x, oy: w.y - hit.ref.y, moved: false };
+          if (!S.cur) { toast('Choose a mod to edit first.'); } else S.drag = { o: hit.ref, o2: { ...hit.ref }, ox: w.x - hit.ref.x, oy: w.y - hit.ref.y, moved: false, group: S.msel && S.msel.length > 1 };
         }
         if (hit && hit.kind === 'npc' && S.tool === 'move') {
           if (!S.cur) toast('Choose a mod to edit first.'); else S.drag = { n: hit.ref, n2: { ...hit.ref }, ox: w.x - hit.ref.x, oy: w.y - hit.ref.y, moved: false };
@@ -2106,7 +2137,8 @@
       });
       window.addEventListener('mousemove', ev => {
         if (!S.W) return; const { px, py } = pos(ev), w = toWorld(px, py); S.hover = w;
-        if (S.pan) { S.cam.x = S.pan.cx - (px - S.pan.px) / S.cam.z; S.cam.y = S.pan.cy - (py - S.pan.py) / S.cam.z; }
+        if (S.marq) { S.marq.x1 = w.x; S.marq.y1 = w.y; }
+        else if (S.pan) { S.cam.x = S.pan.cx - (px - S.pan.px) / S.cam.z; S.cam.y = S.pan.cy - (py - S.pan.py) / S.cam.z; }
         else if (S.drag && S.drag.o) { S.drag.o2.x = Math.round(w.x - S.drag.ox); S.drag.o2.y = Math.round(w.y - S.drag.oy); S.drag.moved = true; }
         else if (S.drag && S.drag.n) { S.drag.n2.x = Math.round(w.x - S.drag.ox); S.drag.n2.y = Math.round(w.y - S.drag.oy); S.drag.moved = true; }
         else if (S.tool === 'paint' && (ev.buttons & 1) && S.cur) paintAt(w);
@@ -2114,7 +2146,14 @@
         S.needDraw = true;
       });
       window.addEventListener('mouseup', () => {
-        if (S.drag && S.drag.o && S.drag.moved) { snap(); edMoveObject(S.recs, S.drag.o, S.drag.o2.x, S.drag.o2.y); S.drag = null; changed(); }
+        if (S.marq) {
+          const m = S.marq, l = Math.min(m.x0, m.x1), r = Math.max(m.x0, m.x1), t = Math.min(m.y0, m.y1), b = Math.max(m.y0, m.y1); S.marq = null;
+          if (r - l > 3 || b - t > 3) { const ids = new Set(m.add); for (const o of curArea().objects) { const q = objRect(o); if (q.l < r && q.l + q.w > l && q.t < b && q.t + q.h > t) ids.add(o.id); }
+            S.msel = [...ids]; S.sel = S.msel.length ? { kind: 'obj', id: S.msel[S.msel.length - 1] } : null; renderSelected(); toast(S.msel.length + ' selected (Ctrl+C copies, Del removes, arrows nudge).'); }
+          S.needDraw = true; return;
+        }
+        if (S.drag && S.drag.o && S.drag.moved && S.drag.group) { const dx = S.drag.o2.x - S.drag.o.x, dy = S.drag.o2.y - S.drag.o.y, os = selObjs(); snap(); os.forEach(o => edMoveObject(S.recs, o, o.x + dx, o.y + dy)); S.drag = null; changed(); }
+        else if (S.drag && S.drag.o && S.drag.moved) { snap(); edMoveObject(S.recs, S.drag.o, S.drag.o2.x, S.drag.o2.y); S.drag = null; changed(); }
         else if (S.drag && S.drag.n && S.drag.moved) { snap(); edMoveNpc(S.recs, S.drag.n, S.drag.n2.x, S.drag.n2.y); S.drag = null; changed(); }
         else if (S.drag && S.drag.paint) { S.drag = null; changed(); }
         else S.drag = null;
@@ -2133,7 +2172,18 @@
         const tools = { s: 'select', m: 'move', p: 'paint', a: 'place' }, lay = { c: 'lCol', o: 'lObj', n: 'lNpc' }, k = ev.key.toLowerCase();
         if (!ev.ctrlKey && tools[k]) document.querySelector(`input[name=tool][value=${tools[k]}]`).click();
         else if (!ev.ctrlKey && lay[k]) { $(lay[k]).click(); }
+        else if (ev.ctrlKey && k === 'c') { const os = selObjs(); if (os.length) { S.clip = edCopyObjects(os); toast(os.length + ' copied. Ctrl+V pastes at the pointer.'); } }
+        else if (ev.ctrlKey && k === 'v') {
+          if (!S.clip || !S.clip.length) return toast('Nothing copied: select objects and press Ctrl+C.'); if (!canEdit()) return;
+          const w = S.hover || { x: 0, y: 0 }; snap(); const ids = edPasteObjects(S.recs, S.W, S.cur, curArea().id, S.clip, Math.round(w.x), Math.round(w.y)); changed();
+          S.msel = ids; S.sel = { kind: 'obj', id: ids[ids.length - 1] }; renderSelected(); toast(ids.length + ' pasted.'); ev.preventDefault();
+        }
+        else if (ev.ctrlKey && k === 'a' && S.W && curArea()) { ev.preventDefault(); S.msel = curArea().objects.map(o => o.id); S.sel = S.msel.length ? { kind: 'obj', id: S.msel[0] } : null; renderSelected(); S.needDraw = true; }
         else if (ev.key === 'Delete' || ev.key === 'Backspace') deleteSelected();
+        else if (ev.key.startsWith('Arrow') && S.msel && S.msel.length > 1 && canEdit()) {
+          const d = ev.shiftKey ? 8 : 1, dx = ev.key === 'ArrowLeft' ? -d : ev.key === 'ArrowRight' ? d : 0, dy = ev.key === 'ArrowUp' ? -d : ev.key === 'ArrowDown' ? d : 0;
+          snap(); selObjs().forEach(o => edMoveObject(S.recs, o, o.x + dx, o.y + dy)); changed(); ev.preventDefault();
+        }
         else if (ev.key.startsWith('Arrow') && S.sel && S.sel.kind === 'obj' && canEdit()) {
           const o = curArea().objects.find(o => o.id === S.sel.id); if (!o) return; const d = ev.shiftKey ? 8 : 1;
           const dx = ev.key === 'ArrowLeft' ? -d : ev.key === 'ArrowRight' ? d : 0, dy = ev.key === 'ArrowUp' ? -d : ev.key === 'ArrowDown' ? d : 0;
@@ -2802,50 +2852,50 @@
         try { snap(); if (S.plDraft.key === 'gifts') edSetGifts(S.recs, S.W, S.cur, S.plDraft.items.map(i => i.item)); else edSetPool(S.recs, S.W, S.cur, S.plDraft.key, S.plDraft.items); S.plDraft = null; changed(); toast('Pool saved in the mod (Save to write it).'); } catch (e) { S.undo.pop(); toast(e.message); }
       };
       $('plReset').onclick = () => { if (!canEdit()) return; snap(); const base = S.W.basePools[S.plDraft.key] || []; if (S.plDraft.key === 'gifts') edSetGifts(S.recs, S.W, S.cur, base); else edSetPool(S.recs, S.W, S.cur, S.plDraft.key, base.map(id => ({ id, text: S.W.texts[id] }))); S.plDraft = null; changed(); };
-      // ---- text preview: draws a dialogue box with the game's fonts (fonts.json + fonts/*.png from the base export) ----
-      function tpImg(path) {
-        const c = S.tpImgs || (S.tpImgs = {}); if (c[path] !== undefined) return c[path];
-        c[path] = null;
-        (async () => { c[path] = await createImageBitmap(await getFile(S.baseDir, path)); renderTextPreview(); })().catch(() => { });
-        return null;
-      }
-      function renderTextPreview() {
-        const cv = $('tpCanvas'); if (!cv) return; const g = cv.getContext('2d'), F = S.base && S.base.fonts; g.clearRect(0, 0, 320, 240);
-        if (!F) { $('tpInfo').textContent = 'No font data in this base export — reopen the editor from the exe to get it.'; return; }
-        const font = n => F.fonts[n], drawText = (fn, lines) => {
-          const f = font(fn), img = tpImg(f.png); if (!img) return;
-          for (const ln of lines) { let pen = 0; for (const ch of ln.text) { const c = ch.charCodeAt(0), k = c - 0x21;
-            if (k >= 0 && k < 0x5e && k < f.adv.length) { if (f.w[k] > 0) g.drawImage(img, (k % f.cols) * f.cw, Math.floor(k / f.cols) * f.ch, f.w[k], f.h[k], ln.x + pen + f.dx[k], ln.y + f.dy[k] + 1, f.w[k], f.h[k]); pen += f.adv[k]; } else pen += f.space; } }
-        }, adv = fn => c => { const f = font(fn), k = c - 0x21; return k >= 0 && k < 0x5e && k < f.adv.length ? f.adv[k] : f.space; };
-        const ui = (id, x, y) => { const u = F.ui[id], im = u && tpImg(u.png); if (im) g.drawImage(im, x + u.dx, y + u.dy); };
-        const kind = $('tpKind').value, raw = $('tpText').value.replace(/%s/g, 'Pip');
-        if (kind === 'fonts') {
-          let y = 4; for (const fn of ['0', '1', '2']) { const f = font(fn); if (!f) continue;
-            const chars = Array.from({ length: 0x5e }, (_, i) => String.fromCharCode(0x21 + i)).join('');
-            const L = edLayoutText(chars, 4, y, 312, 0, f.lineHeight, adv(fn)); drawText(fn, L.lines); y += L.height + 6; }
-          $('tpInfo').textContent = 'Font 0 is the dialogue text, 1 the signs, 2 the numbers.'; $('tpUses').textContent = ''; return;
-        }
-        if (kind === 'sign') {
-          ui('23', 0, 0); const f = font('1'), L = edLayoutText(raw, 0x1e, 0, 0x105, 1, f.lineHeight, adv('1'));
-          drawText('1', edLayoutText(raw, 0x1e, 0x6e - Math.trunc(L.height / 2), 0x105, 1, f.lineHeight, adv('1')).lines);
-          $('tpInfo').textContent = 'Sign: font 1, ' + L.lines.length + ' line(s).';
-        } else {
-          const portrait = kind === 'portrait', li = edBoxFor(raw, portrait), A = F.layouts[li], [fr, x, y, tx, ty, tw, , by] = A, f = font('0');
-          ui(String(fr), x, y);
-          const L = edLayoutText(raw, x + tx, y + ty, tw, 1, f.lineHeight, adv('0'), portrait ? 0x36 : 0, portrait ? 0x28 : 0);
-          if (portrait) { g.fillStyle = '#6a7'; g.fillRect(x + 0x14, y + 0x14, 0x2a, 0x2a); }
-          if (kind === 'yesno') { ui('79', x + A[6] - 0x2b, y + by); ui('75', x + A[6], y + by); } else ui('39', x + A[6], y + by);
-          drawText('0', L.lines);
-          const over = y + ty + L.height > y + by - 2;
-          $('tpInfo').innerHTML = 'Window ' + (li + 1) + ' of 3 · ' + L.lines.length + ' line(s)' + (over ? ' · <b style="color:#e55">too long: it runs into the button</b>' : '');
-        }
-        const tid = S.tpId, uses = edTextUses(S.W, tid);
-        $('tpUses').innerHTML = tid ? (uses.length ? 'Used by: ' + uses.map(esc).join('; ') : 'This text is not used anywhere.') : '';
-      }
-      $('tpText').oninput = $('tpKind').onchange = () => { S.tpId = null; renderTextPreview(); };
-      $('tpPanel').addEventListener('toggle', () => renderTextPreview());
-      document.addEventListener('focusin', ev => { const t = ev.target; if (t.tagName !== 'TEXTAREA' || !(t.classList.contains('nline') || t.classList.contains('plt'))) return; $('tpText').value = t.value; S.tpId = t.dataset.tid || null; if ($('tpKind').value === 'fonts') $('tpKind').value = 'msg'; renderTextPreview(); });
-      document.addEventListener('input', ev => { const t = ev.target; if (t.tagName === 'TEXTAREA' && (t.classList.contains('nline') || t.classList.contains('plt'))) { $('tpText').value = t.value; renderTextPreview(); } });
+      // ---- text preview: draws a dialogue box with the game's fonts (fonts.json + fonts/*.png from the base export) ----
+      function tpImg(path) {
+        const c = S.tpImgs || (S.tpImgs = {}); if (c[path] !== undefined) return c[path];
+        c[path] = null;
+        (async () => { c[path] = await createImageBitmap(await getFile(S.baseDir, path)); renderTextPreview(); })().catch(() => { });
+        return null;
+      }
+      function renderTextPreview() {
+        const cv = $('tpCanvas'); if (!cv) return; const g = cv.getContext('2d'), F = S.base && S.base.fonts; g.clearRect(0, 0, 320, 240);
+        if (!F) { $('tpInfo').textContent = 'No font data in this base export — reopen the editor from the exe to get it.'; return; }
+        const font = n => F.fonts[n], drawText = (fn, lines) => {
+          const f = font(fn), img = tpImg(f.png); if (!img) return;
+          for (const ln of lines) { let pen = 0; for (const ch of ln.text) { const c = ch.charCodeAt(0), k = c - 0x21;
+            if (k >= 0 && k < 0x5e && k < f.adv.length) { if (f.w[k] > 0) g.drawImage(img, (k % f.cols) * f.cw, Math.floor(k / f.cols) * f.ch, f.w[k], f.h[k], ln.x + pen + f.dx[k], ln.y + f.dy[k] + 1, f.w[k], f.h[k]); pen += f.adv[k]; } else pen += f.space; } }
+        }, adv = fn => c => { const f = font(fn), k = c - 0x21; return k >= 0 && k < 0x5e && k < f.adv.length ? f.adv[k] : f.space; };
+        const ui = (id, x, y) => { const u = F.ui[id], im = u && tpImg(u.png); if (im) g.drawImage(im, x + u.dx, y + u.dy); };
+        const kind = $('tpKind').value, raw = $('tpText').value.replace(/%s/g, 'Pip');
+        if (kind === 'fonts') {
+          let y = 4; for (const fn of ['0', '1', '2']) { const f = font(fn); if (!f) continue;
+            const chars = Array.from({ length: 0x5e }, (_, i) => String.fromCharCode(0x21 + i)).join('');
+            const L = edLayoutText(chars, 4, y, 312, 0, f.lineHeight, adv(fn)); drawText(fn, L.lines); y += L.height + 6; }
+          $('tpInfo').textContent = 'Font 0 is the dialogue text, 1 the signs, 2 the numbers.'; $('tpUses').textContent = ''; return;
+        }
+        if (kind === 'sign') {
+          ui('23', 0, 0); const f = font('1'), L = edLayoutText(raw, 0x1e, 0, 0x105, 1, f.lineHeight, adv('1'));
+          drawText('1', edLayoutText(raw, 0x1e, 0x6e - Math.trunc(L.height / 2), 0x105, 1, f.lineHeight, adv('1')).lines);
+          $('tpInfo').textContent = 'Sign: font 1, ' + L.lines.length + ' line(s).';
+        } else {
+          const portrait = kind === 'portrait', li = edBoxFor(raw, portrait), A = F.layouts[li], [fr, x, y, tx, ty, tw, , by] = A, f = font('0');
+          ui(String(fr), x, y);
+          const L = edLayoutText(raw, x + tx, y + ty, tw, 1, f.lineHeight, adv('0'), portrait ? 0x36 : 0, portrait ? 0x28 : 0);
+          if (portrait) { g.fillStyle = '#6a7'; g.fillRect(x + 0x14, y + 0x14, 0x2a, 0x2a); }
+          if (kind === 'yesno') { ui('79', x + A[6] - 0x2b, y + by); ui('75', x + A[6], y + by); } else ui('39', x + A[6], y + by);
+          drawText('0', L.lines);
+          const over = y + ty + L.height > y + by - 2;
+          $('tpInfo').innerHTML = 'Window ' + (li + 1) + ' of 3 · ' + L.lines.length + ' line(s)' + (over ? ' · <b style="color:#e55">too long: it runs into the button</b>' : '');
+        }
+        const tid = S.tpId, uses = edTextUses(S.W, tid);
+        $('tpUses').innerHTML = tid ? (uses.length ? 'Used by: ' + uses.map(esc).join('; ') : 'This text is not used anywhere.') : '';
+      }
+      $('tpText').oninput = $('tpKind').onchange = () => { S.tpId = null; renderTextPreview(); };
+      $('tpPanel').addEventListener('toggle', () => renderTextPreview());
+      document.addEventListener('focusin', ev => { const t = ev.target; if (t.tagName !== 'TEXTAREA' || !(t.classList.contains('nline') || t.classList.contains('plt'))) return; $('tpText').value = t.value; S.tpId = t.dataset.tid || null; if ($('tpKind').value === 'fonts') $('tpKind').value = 'msg'; renderTextPreview(); });
+      document.addEventListener('input', ev => { const t = ev.target; if (t.tagName === 'TEXTAREA' && (t.classList.contains('nline') || t.classList.contains('plt'))) { $('tpText').value = t.value; renderTextPreview(); } });
       function renderAudio() {
         const W = S.W; if (!W) { $('auRows').innerHTML = $('auForm').innerHTML = $('auTabs').innerHTML = ''; $('auCount').textContent = ''; return; }
         const kind = S.au, rows = Object.values(W.audio[kind]).filter(r => r.added || r.replaced), ed = S.cur ? '' : 'disabled';

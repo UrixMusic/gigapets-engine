@@ -99,4 +99,10 @@ L = G.edLayoutText('a\nb', 0, 0, 100, 0, 12, adv); assert.strictEqual(L.lines.le
 assert.strictEqual(G.edBoxFor('x'.repeat(48), false), 0); assert.strictEqual(G.edBoxFor('x'.repeat(49), false), 1); assert.strictEqual(G.edBoxFor('x'.repeat(99), false), 2); assert.strictEqual(G.edBoxFor('x'.repeat(38), true), 0); assert.strictEqual(G.edBoxFor('x'.repeat(39), true), 1);
 W = world([]); const withLines = W.npcs.find(n => (n.lines || []).length);
 assert(G.edTextUses(W, withLines.lines[0]).some(u => /Line 1/.test(u)), 'an NPC line says where it is used'); assert.deepStrictEqual(G.edTextUses(W, null), []);
+// copy / paste of objects keeps the layout
+recs = []; W = world(recs);
+const clip = G.edCopyObjects([{ objtype: 'base:objtype/1', x: 100, y: 50 }, { objtype: 'base:objtype/2', x: 140, y: 80 }]);
+assert.deepStrictEqual(clip, [{ objtype: 'base:objtype/1', dx: 0, dy: 0 }, { objtype: 'base:objtype/2', dx: 40, dy: 30 }]);
+const pasted = G.edPasteObjects(recs, W, 'm', Object.keys(W.areas)[0], clip, 300, 200);
+assert.strictEqual(pasted.length, 2); assert.strictEqual(new Set(pasted).size, 2); assert.deepStrictEqual([recs[1].x, recs[1].y], [340, 230]);
 console.log('gigaeditr_npc_dialogue_test: all passed');
