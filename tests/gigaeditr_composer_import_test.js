@@ -7,11 +7,12 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'modding', 'GigaEditrPlu
 new Function('module', html.match(/<script id="core">([\s\S]*?)<\/script>/)[1])(mod); const G = mod.exports;
 // every note of a MIDI file as "start|end|pitch" in quarter-note fractions (so files with different resolutions compare), drums mapped to the ROM's numbers
 function notesOf(bytes, drumsToRom) {
-  const m = G.cpParseMidi(bytes), open = new Map(), out = [];
+  const m = G.cpParseMidi(bytes), open = new Map(), out = [], pan = Array(16).fill(64);
   for (const e of m.evs.slice().sort((a, b) => a.tick - b.tick || a.ord - b.ord)) {
     const k = e.ch * 128 + e.a;
-    if (e.hi === 0x90 && e.b > 0) (open.get(k) || open.set(k, []).get(k)).push(e.tick);
-    else if (e.hi === 0x80 || (e.hi === 0x90 && e.b === 0)) { const q = open.get(k); if (q && q.length) { const s = q.shift(); const p = e.ch === 9 && drumsToRom ? G.cpGmDrum(e.a) : e.a; if (p >= 0) out.push([Math.round(s / m.ppq * 1920), e.ch === 9 ? 0 : Math.round(Math.max(e.tick, s + 1) / m.ppq * 1920), p].join('|')); } }
+    if (e.hi === 0xb0 && e.a === 10) pan[e.ch] = e.b;
+    else if (e.hi === 0x90 && e.b > 0) (open.get(k) || open.set(k, []).get(k)).push({ tick: e.tick, pan: pan[e.ch] });
+    else if (e.hi === 0x80 || (e.hi === 0x90 && e.b === 0)) { const q = open.get(k); if (q && q.length) { const o = q.shift(), s = o.tick; const p = e.ch === 9 && drumsToRom ? G.cpGmDrum(e.a) : e.a; if (p >= 0) out.push([Math.round(s / m.ppq * 1920), e.ch === 9 ? 0 : Math.round(Math.max(e.tick, s + 1) / m.ppq * 1920), p, o.pan].join('|')); } }
   }
   return out.sort();
 }

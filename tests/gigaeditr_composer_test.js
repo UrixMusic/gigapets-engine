@@ -18,7 +18,7 @@ function readMidi(b) {
     const vl = () => { let v = 0, c; do { c = b[p++]; v = v << 7 | c & 127; } while (c & 128); return v; };
     while (p < end) {
       tick += vl(); if (b[p] === 255) { const ty = b[p + 1]; p += 2; const l = vl(), s = String.fromCharCode(...b.slice(p, p + l)); if (ty === 3) tr.name = s; if (ty === 6) tr.markers.push([tick, s]); if (ty === 81) tr.tempo = b[p] << 16 | b[p + 1] << 8 | b[p + 2]; p += l; if (ty === 47) { tr.end = tick; } }
-      else { st = b[p++]; const d1 = b[p++], d2 = b[p++]; tr.notes.push([tick, (st & 0xf0) === 0x90 && d2 > 0, st & 15, d1, d2]); }
+      else { st = b[p++]; const d1 = b[p++], d2 = b[p++]; tr.notes.push([tick, (st & 0xf0) === 0x90 && d2 > 0, st & 15, d1, d2, st & 0xf0]); }
     }
     tracks.push(tr);
   }
@@ -73,8 +73,8 @@ check('the MIDI file: tracks, channels, names, loop marker, a longer clip adds n
   const [, a, d, h] = f.tracks; assert(/\[i4\]$/.test(a.name)); assert.strictEqual(d.name, 'Drums'); assert.strictEqual(h.name, '[mymod:instrument/harp]');
   assert(a.notes.every(n => n[2] === 0)); assert(d.notes.every(n => n[2] === 9)); assert(h.notes.every(n => n[2] === 1));
   assert.strictEqual(a.notes.filter(n => n[1]).length, 4); assert.strictEqual(d.notes.filter(n => n[1]).length, 9);
-  assert.deepStrictEqual(a.notes[0], [0, true, 0, 60, 100]); assert.deepStrictEqual(a.notes[1], [4 * 120, false, 0, 60, 0]);
-  assert.deepStrictEqual(h.notes, [[16 * 120, true, 1, 48, 100], [24 * 120, false, 1, 48, 0]]);
+  assert.deepStrictEqual(a.notes[0].slice(0, 5), [0, true, 0, 60, 100]); assert.deepStrictEqual(a.notes[1].slice(0, 5), [4 * 120, false, 0, 60, 0]);
+  assert.deepStrictEqual(h.notes.map(n => n.slice(0, 5)), [[16 * 120, true, 1, 48, 100], [24 * 120, false, 1, 48, 0]]);
   if (process.argv[2]) fs.writeFileSync(process.argv[2], r.bytes);
 });
 check('triplets and quintuplets land on whole ticks', () => {
@@ -106,6 +106,13 @@ check('velocity is written, and a slide goes on a channel of its own with the be
   const plain = f.tracks[1], lane = f.tracks[2]; assert.deepStrictEqual(plain.notes.filter(n => n[1]).map(n => [n[3], n[4]]), [[67, 127]]);
   assert(/\[i4\]$/.test(lane.name)); assert(plain.notes[0][2] !== lane.notes[0][2]);
   const ons = lane.notes.filter(n => n[1]).map(n => [n[0], n[3], n[4]]); assert.deepStrictEqual(ons, [[0, 60, 40], [960, 62, 90]]);
+});
+check('panning: every note of a panned instrument says where it is (64 = centre), the others say nothing', () => {
+  const pr = G.cpNew(); pr.clips = []; const l = pr.patterns[0], d = pr.patterns[G.cpAddPattern(pr, 'drums')]; l.inst = 'i4';
+  G.cpAddNote(l, 0, 60, 4); const r = G.cpAddNote(l, 4, 62, 4); r.pan = 63; const lf = G.cpAddNote(l, 4, 64, 4); lf.pan = -64; G.cpAddNote(d, 0, 1, 1);
+  G.cpPlaceClip(pr, 0, 0, 0); G.cpPlaceClip(pr, 1, 1, 0);
+  const f = readMidi(G.cpMidi(pr).bytes), seq = f.tracks[1].notes.filter(n => n[5] === 0xb0 || n[1]).map(n => n[5] === 0xb0 ? 'pan' + n[4] : 'on' + n[3]);
+  assert.deepStrictEqual(seq, ['pan64', 'on60', 'pan127', 'on62', 'pan0', 'on64']); assert(f.tracks[2].notes.every(n => n[5] !== 0xb0));
 });
 check('no loop: no marker; more than 15 instruments is refused', () => {
   const pr = G.cpNew(); pr.loop = false; G.cpAddNote(pr.patterns[0], 0, 60, 1); const f = readMidi(G.cpMidi(pr).bytes); assert.strictEqual(f.tracks[0].markers.length, 0); assert.strictEqual(f.tracks[0].end, 1920);
