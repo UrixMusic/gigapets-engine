@@ -33,6 +33,7 @@ Mode `replace` with `id: "base:sound/84"` plays the file wherever the game asks 
 
 ### rec:music
 A song. `{ "type": "music", "mode": "add", "id": "mymod:music/theme", "file": "audio/theme.ogg", "loop_start": 4.0, "loop_end": 60.5 }`. `file` is a `.wav` / `.ogg`, or a `.mid` / `.midi` played with the ROM's instruments (then `programs`, `drums`, `channels`, `slide_channels` and `numbers` shape how; see `instrument`).
+The editor's **Composer** (Sounds & music, "Composer…") writes these: patterns of notes placed in a playlist become a `.mid` (one track per instrument, named `[i3]` or `[mymod:instrument/harp]`, drums on channel 10, a `loop end` marker) with `"numbers": "rom"`, plus a `.composer.json` beside it so the song can be opened again. Its Play button has the game's own player make the sound (`GigaPets.exe rom --render-midi in.mid out.wav`), so the ROM's and your own instruments sound as they will in the game.
 Mode `replace` with a `base:music/...` id swaps a song the game has. `volume` and `pitch` as for sounds; `loop_start` / `loop_end` are seconds of the file.
 
 ### rec:drum

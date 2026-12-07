@@ -22,6 +22,19 @@ R"GPE(<!DOCTYPE html>
       --conf: #ff9a3c;
     }
 
+    #cp { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: flex; flex-direction: column }
+    #cp[hidden] { display: none }
+    .cpbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 12px; background: var(--pn); border-bottom: 2px solid var(--ac) }
+    .cpmain { flex: 1; min-height: 0; display: flex }
+    .cpside { width: 260px; padding: 8px; overflow: auto; border-right: 1px solid var(--bd); background: var(--pn) }
+    .cpwork { flex: 1; min-width: 0; display: flex; flex-direction: column }
+    .cptitle { padding: 6px 10px; display: flex; gap: 10px; align-items: center; background: var(--pn2) }
+    .cproll { flex: 1; min-height: 120px; overflow: auto; background: #0d1226 }
+    .cppl { height: 210px; overflow: auto; background: #0d1226; border-top: 1px solid var(--bd) }
+    #cpPats .cpp { padding: 5px 8px; margin: 3px 0; border-radius: 6px; border: 1px solid var(--bd); cursor: pointer; display: flex; gap: 6px; align-items: center }
+    #cpPats .cpp.on { border-color: var(--ac); background: var(--pn2) }
+    #cpPats .cpp i { width: 10px; height: 10px; border-radius: 3px; display: inline-block }
+    #cp canvas { display: block }
     #cmenu { position: fixed; z-index: 50; min-width: 200px; background: var(--pn); border: 1px solid var(--ac); border-radius: 8px; box-shadow: 0 6px 24px #000a; padding: 4px 0 }
     #cmenu .mh { padding: 4px 12px; color: var(--ac); font-weight: 600; border-bottom: 1px solid var(--bd); margin-bottom: 3px }
     #cmenu button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; box-shadow: none; padding: 5px 12px; transform: none }
@@ -154,7 +167,8 @@ R"GPE(<!DOCTYPE html>
         <div class="row"><b>Brush tile</b> <input id="brush" type="number" min="0" value="0" style="width:5em"><span id="brushInfo" class="hint"></span></div>
         <canvas id="pal" width="16" height="16"></canvas>
         <div class="row"><button id="bTsEdit" class="primary">Edit this tileset (art + collision)…</button></div>
-        <div class="hint">Click a tile to pick it. With the Paint tool: drag on the map to paint, right-click a map cell to copy its tile. On a base area this saves a <code>set_tiles</code> patch; on a mod's own area it edits the map.</div>
+        <div class="hint">Click a tile to pick it. With the Paint tool: drag on the map to pa)GPE",
+R"GPE(int, right-click a map cell to copy its tile. On a base area this saves a <code>set_tiles</code> patch; on a mod's own area it edits the map.</div>
       </div>
     </details>
     <details>
@@ -169,8 +183,7 @@ R"GPE(<!DOCTYPE html>
       <summary>New area</summary>
       <div class="body">
         <div class="row"><label>Name <input id="naName" size="16" placeholder="The Shed"></label><label>Size <input id="naW" type="number" value="12" min="1" max="255" style="width:4em"> × <input id="naH" type="number" value="8" min="1" max="255" style="width:4em"> tiles</label></div>
-        <div class="row"><label>Borrow tileset and collision from <select id="naLook"></select></label><label>Music <select id="naMusic"><option value="">keep cur)GPE",
-R"GPE(rent</option><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label></div>
+        <div class="row"><label>Borrow tileset and collision from <select id="naLook"></select></label><label>Music <select id="naMusic"><option value="">keep current</option><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label></div>
         <div class="row"><button id="naGo" class="primary">Create area</button></div>
         <div class="hint">The map starts filled with the most common tile of the area you borrow from; then paint it. Make a door to it from the Selected panel. A mod area has no random finds, shops or digging yet.</div>
       </div>
@@ -248,7 +261,7 @@ R"GPE(rent</option><option>0</option><option>1</option><option>2</option><option
         <div id="auHint" class="hint"></div>
         <div id="auRows"></div>
         <div id="auForm"></div>
-        <div class="row"><button id="auAdd" class="primary">Add…</button><button id="auRep">Replace one of the game's…</button></div>
+        <div class="row"><button id="auAdd" class="primary">Add…</button><button id="auRep">Replace one of the game's…</button><button id="auComposer" title="Write a song from patterns, with the game's instruments">Composer…</button></div>
       </div>
     </details>
     <details id="miPanel">
@@ -296,7 +309,8 @@ R"GPE(rent</option><option>0</option><option>1</option><option>2</option><option
         <div class="hint">Click into any line you are editing (NPC lines, friend pools) to see it here, or type below. It uses the game's own fonts and word wrapping. <code>%s</code> stands for the pet's name.</div>
         <textarea id="tpText" rows="3" style="width:340px">Welcome to my little town! Come back any time.</textarea>
         <div class="row"><label class="sel">Show as <select id="tpKind"><option value="msg">Message box</option><option value="portrait">Message with a picture</option><option value="yesno">Yes / No question</option><option value="sign">Sign</option><option value="fonts">The fonts</option></select></label>
-          <span id="tpInfo" class="hint"></span></div>
+          <span id="tpInfo" cla)GPE",
+R"GPE(ss="hint"></span></div>
         <canvas id="tpCanvas" width="320" height="240" style="width:100%;max-width:640px;image-rendering:pixelated;background:#222;border:1px solid var(--bd);border-radius:6px"></canvas>
         <div id="tpUses" class="hint"></div>
       </div>
@@ -315,8 +329,7 @@ R"GPE(rent</option><option>0</option><option>1</option><option>2</option><option
       <div class="body">
         <div class="row"><button id="bColour" class="primary">Colour maker…</button></div>
         <div id="pcList"></div>
-        <div class="hint">Make a colour for the pets (the player's pet, and the roaming pet NPCs) and see it live on the animations. It is saved as a <code>palette</code> record; tick "offer in the colour change machine" to let players pick it there. Needs the <code>pets.json</code> that <code>--export-base</code> writes next to <code>)GPE",
-R"GPE(base.json</code>.</div>
+        <div class="hint">Make a colour for the pets (the player's pet, and the roaming pet NPCs) and see it live on the animations. It is saved as a <code>palette</code> record; tick "offer in the colour change machine" to let players pick it there. Needs the <code>pets.json</code> that <code>--export-base</code> writes next to <code>base.json</code>.</div>
       </div>
     </details>
     <details open>
@@ -341,6 +354,33 @@ R"GPE(base.json</code>.</div>
   <pre id="glog" style="display:none;position:fixed;left:0;right:340px;bottom:28px;max-height:35vh;overflow:auto;margin:0;padding:8px;background:#0b0f1a;border-top:1px solid var(--bd);font-size:12px;z-index:5"></pre>
   <footer><span id="fPos">—</span><span id="fSel"></span><span id="fDirty"></span><span id="fLog" style="cursor:pointer;display:none" title="What the game prints while it runs">game output</span><span id="fCheck" style="cursor:pointer" title="Click for the list"></span></footer>
 
+  <div id="cp" hidden>
+    <div class="cpbar">
+      <b>Composer</b>
+      <label>Song <input id="cpName" style="width:11em"></label>
+      <label>Tempo <input id="cpBpm" type="number" min="40" max="300" style="width:4.5em"> bpm</label>
+      <label><input id="cpLoop" type="checkbox"> loops</label>
+      <button id="cpPlay" class="primary">▶ Play</button><button id="cpStop">■</button><span id="cpStat" class="hint"></span>
+      <span class="sp"></span>
+      <select id="cpOpen" title="Songs of this mod made here"><option value="">Open a song…</option></select>
+      <button id="cpNew">New</button><button id="cpSave" class="primary">Save to the mod</button><button id="cpClose">Close</button>
+    </div>
+    <div class="cpmain">
+      <div class="cpside">
+        <div class="hint">Patterns (click to edit, then place it in the playlist)</div>
+        <div id="cpPats"></div>
+        <div class="row"><button id="cpPatAdd">+ Pattern</button><button id="cpPatDup">Copy</button><button id="cpPatDel">Delete</button></div>
+        <div id="cpPatForm"></div>
+        <div class="hint">Piano roll: click to put a note in, drag to make it longer, click a note to take it out. Playlist: click to place the chosen pattern, right-click to take it out. Space plays. The sound is made by the game's own player with the ROM's and your instruments, so it takes a second.</div>
+      </div>
+      <div class="cpwork">
+        <div class="cptitle"><b id="cpRollTitle">Piano roll</b> <label>New notes are <select id="cpLen"><option value="1">1 step</option><option value="2">2 steps</option><option value="4" selected>4 steps (a beat)</option><option value="8">8 steps</option><option value="16">a bar</option></select> long</label> <button id="cpUp">Higher</button><button id="cpDown">Lower</button></div>
+        <div class="cproll"><canvas id="cpRoll"></canvas></div>
+        <div class="cptitle"><b>Playlist</b> <span id="cpPlHint" class="hint"></span> <button id="cpTrAdd">+ Track</button></div>
+        <div class="cppl"><canvas id="cpPl"></canvas></div>
+      </div>
+    </div>
+  </div>
   <script id="core">
     // ===== core: pure data logic (no DOM). Mirrors how the game's mod loader applies records, so the editor shows the same world. =====
     const EDFILE = 'zz_gigaeditr.json';
@@ -420,7 +460,8 @@ R"GPE(base.json</code>.</div>
         W.log.push(e); (W.touch[key] = W.touch[key] || []).push(e); return e;
       };
       const objKey = (aid, id) => 'o:' + aid + '|' + id;
-      const fields = ['x', 'y', 'objtype', 'reach', 'sign', 'message', 'scene', 'quest_min', 'quest_max'];
+      const fields = ['x', 'y', 'objtype', 'reach', 'sign)GPE",
+R"GPE(', 'message', 'scene', 'quest_min', 'quest_max'];
 
       for (const m of mods) for (let pass = 0; pass < 5; pass++) for (const f of m.files) for (const r of f.records) {
         if (!r || passOf(r.type) !== pass) continue;
@@ -458,8 +499,7 @@ R"GPE(base.json</code>.</div>
               for (const [c, rw, t] of r.set_tiles || []) {
                 if (rw < 0 || rw >= a.height || c < 0 || c >= a.width) continue;
                 const k = 't:' + r.id + '|' + c + ',' + rw; const prev = a.map[rw][c];
-                (W.touch[k] = W.touch[k] || []).push({ mod: m.id, file: f.name, kind: ')GPE",
-R"GPE(patch' });
+                (W.touch[k] = W.touch[k] || []).push({ mod: m.id, file: f.name, kind: 'patch' });
                 a.map[rw][c] = t; if (prev !== t) a.tilesChanged = (a.tilesChanged || 0) + 1;
               }
               if (r.set_tiles && r.set_tiles.length) diffs.push(['tiles', '', r.set_tiles.length + ' changed']);
@@ -563,7 +603,8 @@ R"GPE(patch' });
               const sh = T[i], diffs = [];
               if (r.rolls !== undefined) { diffs.push(['rolls', sh.rolls, r.rolls]); sh.rolls = r.rolls; }
               if (r.items !== undefined) { diffs.push(['items', sh.items.length + ' items', r.items.length + ' items']); sh.items = items(r.items); }
-              for (const id of r.remove_items || []) { const k = sh.items.findIndex(e => e.item === id); if (k >= 0) { sh.items.splice(k, 1); diffs.push(['item', id, 'removed']); } }
+              for (const id of r.remove_items || []) { const k = sh.items.findIndex(e => e.item === id)GPE",
+R"GPE(); if (k >= 0) { sh.items.splice(k, 1); diffs.push(['item', id, 'removed']); } }
               for (const e of items(r.add_items)) { const k = sh.items.findIndex(x => x.item === e.item); if (k >= 0) sh.items[k] = e; else sh.items.push(e); diffs.push(['item', '', e.item]); }
               sh.mods.push({ mod: m.id, kind: 'patch' }); note(key, m.id, f.name, 'patch', r, diffs);
             } else note(key, m.id, f.name, 'skipped', r);
@@ -605,8 +646,7 @@ R"GPE(patch' });
       }
       // what is contested: a record changed by two or more different mods
       for (const k in W.touch) {
-        const mods2 = [...new Set(W.touch[k].map(e =>)GPE",
-R"GPE( e.mod))];
+        const mods2 = [...new Set(W.touch[k].map(e => e.mod))];
         if (mods2.length > 1) for (const e of W.touch[k]) e.contested = mods2;
       }
       for (const aid in W.areas) for (const o of W.areas[aid].objects) { const t = W.touch[objKey(aid, o.id)] || []; o.contested = [...new Set(t.map(e => e.mod))].length > 1; }
@@ -727,7 +767,8 @@ R"GPE( e.mod))];
       if (!W.species[o.species]) throw new Error('pick a species');
       const id = nextId(recs, W, modId, 'npc'), tid = nextId(recs, W, modId, 'str');
       recs.push({ type: 'text', mode: 'add', id: tid, text: (o.name || '').trim() || 'Pet' });
-      const r = { type: 'npc', mode: 'add', id, name: tid, area: o.areaId, x: Math.round(o.x), y: Math.round(o.y), species: o.species };
+      const r = { type: 'npc', mode: 'add', id, name: tid, area: o.areaId, x: Math.round(o.x), y: M)GPE",
+R"GPE(ath.round(o.y), species: o.species };
       if (o.palette) r.palette = o.palette;
       const P = o.personality || {}; r.personality = { halos: P.halos | 0, pitchforks: P.pitchforks | 0, stars: P.stars | 0, lightbulbs: P.lightbulbs | 0 };
       r.befriend_odds = Math.max(0, Math.min(255, o.befriendOdds | 0));
@@ -769,8 +810,7 @@ R"GPE( e.mod))];
       if (back) recs.push({ type: 'exit', mode: 'add', id: nextId(recs, W, modId, 'exit'), from: o.to, object: back, to: o.from, spawn: [Math.round(obj.x), Math.round(obj.y) + 40], on_touch: touch });
       return { exit: eid, back };
     }
-    function edRemoveExit(recs, id) { const i = recs.findInd)GPE",
-R"GPE(ex(r => r.type === 'exit' && r.id === id); if (i >= 0) recs.splice(i, 1); }
+    function edRemoveExit(recs, id) { const i = recs.findIndex(r => r.type === 'exit' && r.id === id); if (i >= 0) recs.splice(i, 1); }
     function edAddObjType(recs, W, modId, slug, png, box) {
       let id = `${modId}:objtype/${slug}`, n = 2; while (W.objtypes[id] || find(recs, 'objtype', 'add', id)) id = `${modId}:objtype/${slug}${n++}`;
       const r = { type: 'objtype', mode: 'add', id, png }; if (box) r.box = box; recs.push(r); return id;
@@ -892,7 +932,8 @@ R"GPE(ex(r => r.type === 'exit' && r.id === id); if (i >= 0) recs.splice(i, 1); 
       const cid = canonAudioId(kind, id), same = (mode) => recs.find(x => x.type === kind && x.mode === mode && canonAudioId(kind, x.id) === cid);
       let r = same('add') || same('replace');
       if (!r) { r = { type: kind, mode: 'replace', id: cid }; recs.push(r); }
-      for (const k of AUDIO_FIELDS[kind]) if (k in fields) { if (fields[k] === undefined) delete r[k]; else r[k] = fields[k]; }
+      for (const)GPE",
+R"GPE( k of AUDIO_FIELDS[kind]) if (k in fields) { if (fields[k] === undefined) delete r[k]; else r[k] = fields[k]; }
       return r;
     }
     const romAudioId = (kind, n) => `base:${kind}/${n}`;
@@ -935,8 +976,7 @@ R"GPE(ex(r => r.type === 'exit' && r.id === id); if (i >= 0) recs.splice(i, 1); 
     // A text for `cur` that now reads `text`: a text this mod wrote is changed in place; anything else gets a new text of the mod's own (base texts are never touched)
     function edText(recs, W, modId, cur, text) {
       if (text === undefined || text === null || text === (W.texts[cur] !== undefined ? W.texts[cur] : '')) return cur;
-      const mine = cur && find(recs, 'text', 'ad)GPE",
-R"GPE(d', cur);
+      const mine = cur && find(recs, 'text', 'add', cur);
       if (mine) { mine.text = text; return cur; }
       const tid = nextId(recs, W, modId, 'str'); recs.push({ type: 'text', mode: 'add', id: tid, text }); return tid;
     }
@@ -1032,7 +1072,8 @@ R"GPE(d', cur);
     }
     function edDeleteSideQuest(recs, id) {
       const i = recs.findIndex(x => x.type === 'side_quest' && x.id === id); if (i < 0) return;
-      const q = recs[i], own = new Set([q.offer_text, q.accept_text, q.remind_text, q.complete_text, q.fail_text, ...(q.objectives || []).map(o => o.text)].filter(Boolean));
+      const q = recs[i], own = new Set([q.offer_text, q.accept_text, q.remind_text, q.complete_)GPE",
+R"GPE(text, q.fail_text, ...(q.objectives || []).map(o => o.text)].filter(Boolean));
       recs.splice(i, 1);
       for (let k = recs.length - 1; k >= 0; k--) if (recs[k].type === 'text' && recs[k].mode === 'add' && own.has(recs[k].id)) recs.splice(k, 1);
     }
@@ -1075,8 +1116,7 @@ R"GPE(d', cur);
       if (!rec.lists && !rec.list_add && !rec.list_remove && !rec.num) recs.splice(recs.indexOf(rec), 1);
     }
     // the scene an object opens when Z is pressed (a scene id; '' takes it away). A scene and a sign / message exclude each other.
-    function edSetObjectSc)GPE",
-R"GPE(ene(recs, o, scene) {
+    function edSetObjectScene(recs, o, scene) {
       const add = find(recs, 'object', 'add', o.id);
       if (!scene) { const r = add || find(recs, 'object', 'patch', o.id); if (r) delete r.scene; if (r && !add && Object.keys(r).length <= 4) recs.splice(recs.indexOf(r), 1); return; }
       const r = add || find(recs, 'object', 'patch', o.id) || (recs.push({ type: 'object', mode: 'patch', id: o.id, area: o.areaId }), recs[recs.length - 1]);
@@ -1187,7 +1227,8 @@ R"GPE(ene(recs, o, scene) {
     // adv(charCode) = advance in pixels. Returns { lines: [{ text, x, y }], height }.
     function edLayoutText(s, x, y, width, align, lineH, adv, indent, indentH) {
       indent = indent || 0; indentH = indentH || 0;
-      const out = { lines: [], height: 0 }, y0 = y, n = s.length, at = i => (i < n ? s.charCodeAt(i) : 0);
+      const out = { lines: [], height: 0 }, y0 = y, n = s.length, at = i => (i < )GPE",
+R"GPE(n ? s.charCodeAt(i) : 0);
       let p = 0;
       for (;;) {
         while (at(p) === 32) p++;
@@ -1241,8 +1282,70 @@ R"GPE(ene(recs, o, scene) {
       for (const it of W.items || []) if (JSON.stringify([it.name, it.plural, it.description]).includes('"' + id + '"')) out.push('Item ' + nm(it.name));
       return out;
     }
-    if (typeof module !== 'undefined') module.exports = { edMoveSpot, edSpawnPoint, edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchO)GPE",
-R"GPE(bject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
+    // ---- composer: patterns placed in a playlist, written as a MIDI file the game plays (--render-midi hears it with the game's instruments) ----
+    // project = { name, bpm, loop, tracks, patterns: [{ name, bars, inst, notes: [{ s, l, p, v }] }], clips: [{ pat, track, bar }] }
+    //   a bar is 16 steps (sixteenth notes); a note starts at step s (0 = the pattern's start), lasts l steps, pitch p (MIDI 0..127), velocity v (1..127)
+    //   inst: 'i0'..'i13' the ROM's instruments, a mod's instrument id ("mymod:instrument/harp"), or 'drums' (p is then the drum's number: 0..11 the ROM's, 12.. a mod's)
+    const CP_STEPS = 16, CP_TICKS = 120, CP_DIV = 480;
+    function cpNew(name) { return { name: name || 'My song', bpm: 120, loop: true, tracks: 4, patterns: [cpPattern(1, 'i2')], clips: [{ pat: 0, track: 0, bar: 0 }] }; }
+    function cpPattern(n, inst) { return { name: 'Pattern ' + n, bars: 1, inst: inst || 'i2', notes: [] }; }
+    const cpIsDrums = pat => pat.inst === 'drums';
+    function cpNoteAt(pat, s, p) { return pat.notes.findIndex(n => n.p === p && s >= n.s && s < n.s + n.l); }
+    // a note on this step and pitch is taken away, or (none there) one of length l is put in; returns 'added' | 'removed'
+    function cpToggleNote(pat, s, p, l, v) {
+        const steps = pat.bars * CP_STEPS; if (s < 0 || s >= steps || p < 0 || p > 127) return null;
+        const i = cpNoteAt(pat, s, p); if (i >= 0) { pat.notes.splice(i, 1); return 'removed'; }
+        pat.notes.push({ s, l: Math.max(1, Math.min(l || 1, steps - s)), p, v: v || 100 }); return 'added';
+    }
+    function cpSetBars(pat, bars) { pat.bars = Math.max(1, Math.min(8, bars | 0)); const steps = pat.bars * CP_STEPS; pat.notes = pat.notes.filter(n => n.s < steps).map(n => ({ ...n, l: Math.min(n.l, steps - n.s) })); }
+    function cpAddPattern(pr, inst) { pr.patterns.push(cpPattern(pr.patterns.length + 1, inst)); return pr.patterns.length - 1; }
+    function cpDeletePattern(pr, i) { if (pr.patterns.length < 2) return false; pr.patterns.splice(i, 1); pr.clips = pr.clips.filter(c => c.pat !== i).map(c => ({ ...c, pat: c.pat > i ? c.pat - 1 : c.pat })); return true; }
+    function cpDuplicatePattern(pr, i) { const p = pr.patterns[i]; pr.patterns.push({ ...p, name: p.name + ' copy', notes: p.notes.map(n => ({ ...n })) }); return pr.patterns.length - 1; }
+    const cpClipEnd = (pr, c) => c.bar + pr.patterns[c.pat].bars;
+    // a pattern put in the playlist; what it lands on in that track is taken out
+    function cpPlaceClip(pr, pat, track, bar) {
+        if (!pr.patterns[pat] || track < 0 || track >= pr.tracks || bar < 0) return false;
+        const end = bar + pr.patterns[pat].bars; pr.clips = pr.clips.filter(c => c.track !== track || cpClipEnd(pr, c) <= bar || c.bar >= end);
+        pr.clips.push({ pat, track, bar }); return true;
+    }
+    function cpClipAt(pr, track, bar) { return pr.clips.findIndex(c => c.track === track && bar >= c.bar && bar < cpClipEnd(pr, c)); }
+    const cpSongBars = pr => pr.clips.reduce((m, c) => Math.max(m, cpClipEnd(pr, c)), 0);
+    // the MIDI file (a Uint8Array), or { error }. One track per instrument, each on its own channel (the drums on 10), named so the game picks the instrument.
+    function cpMidi(pr) {
+        const bytes = [], u16 = v => bytes.push(v >> 8 & 255, v & 255), u32 = v => bytes.push(v >>> 24 & 255, v >> 16 & 255, v >> 8 & 255, v & 255);
+        const vlq = v => { const b = [v & 127]; v >>= 7; while (v) { b.unshift(v & 127 | 128); v >>= 7; } return b; };
+        const bars = cpSongBars(pr); if (!bars) return { error: 'Put a pattern in the playlist first.' };
+        const by = new Map(); // inst -> [{ t, on, p, v }]
+        for (const c of pr.clips) {
+            const pat = pr.patterns[c.pat]; if (!pat) continue; const evs = by.get(pat.inst) || by.set(pat.inst, []).get(pat.inst), base = c.bar * CP_STEPS;
+            for (const n of pat.notes) { const a = (base + n.s) * CP_TICKS, b = a + n.l * CP_TICKS; evs.push({ t: a, on: true, p: n.p, v: n.v }, { t: b, on: false, p: n.p, v: 0 }); }
+        }
+        if (![...by.values()].some(e => e.length)) return { error: 'There are no notes in the patterns you placed.' };
+        const total = bars * CP_STEPS * CP_TICKS, trk = (evs, name) => { // one track chunk
+            const d = []; const text = (t, s) => { d.push(0, 255, t, ...vlq(s.length), ...[...s].map(ch => ch.charCodeAt(0) & 127)); };
+            return { d, text };
+        };
+        const chunks = [];
+        { // the tempo track
+            const { d, text } = trk(); text(3, pr.name || 'song'); const us = Math.round(60000000 / Math.max(20, Math.min(400, pr.bpm || 120)));
+            d.push(0, 255, 81, 3, us >> 16 & 255, us >> 8 & 255, us & 255, 0, 255, 88, 4, 4, 2, 24, 8);
+            if (pr.loop) { d.push(...vlq(total), 255, 6, 8, ...[...'loop end'].map(ch => ch.charCodeAt(0))); d.push(0, 255, 47, 0); } else d.push(...vlq(total), 255, 47, 0);
+            chunks.push(d);
+        }
+        let ch = 0; const names = [];
+        for (const [inst, evs] of by) {
+            if (!evs.length) continue; let channel;
+            if (inst === 'drums') channel = 9; else { if (ch === 9) ch++; if (ch > 15) return { error: 'A song can use 15 instruments at most.' }; channel = ch++; }
+            const { d, text } = trk(); const m = /^i(\d+)$/.exec(inst), nm = m ? 'Track ' + (names.length + 1) + ' [i' + m[1] + ']' : inst === 'drums' ? 'Drums' : '[' + inst + ']'; names.push(nm); text(3, nm);
+            evs.sort((a, b) => a.t - b.t || (a.on ? 1 : 0) - (b.on ? 1 : 0)); let last = 0;
+            for (const e of evs) { d.push(...vlq(e.t - last), (e.on ? 0x90 : 0x80) | channel, e.p & 127, e.on ? Math.max(1, Math.min(127, e.v | 0)) : 0); last = e.t; }
+            d.push(...vlq(Math.max(0, total - last)), 255, 47, 0); chunks.push(d);
+        }
+        bytes.push(0x4d, 0x54, 0x68, 0x64); u32(6); u16(1); u16(chunks.length); u16(CP_DIV);
+        for (const d of chunks) { bytes.push(0x4d, 0x54, 0x72, 0x6b); u32(d.length); for (const b of d) bytes.push(b); }
+        return { bytes: Uint8Array.from(bytes), bars };
+    }
+    if (typeof module !== 'undefined') module.exports = { cpNew, cpPattern, cpIsDrums, cpNoteAt, cpToggleNote, cpSetBars, cpAddPattern, cpDeletePattern, cpDuplicatePattern, cpPlaceClip, cpClipAt, cpSongBars, cpMidi, CP_STEPS, edMoveSpot, edSpawnPoint, edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -1261,7 +1364,8 @@ R"GPE(bject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMo
         + '#se #sec{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}'
         + '#se .side{width:290px;display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:74vh}'
         + '#se .tb button.on,#se .lay button.on{background:var(--ac);color:#241a00;border-color:#b98a12}'
-        + '#se .sw{display:flex;flex-wrap:wrap;gap:2px;max-height:96px;overflow:auto;width:100%}'
+        + '#se .sw{display:flex;flex-wrap:wrap;gap:2px;max-height:96px;overflow:auto;width:10)GPE",
+R"GPE(0%}'
         + '#se .sw i{width:16px;height:16px;border:1px solid #000;cursor:pointer;display:block;background-image:conic-gradient(#888 25%,#bbb 0 50%,#888 0 75%,#bbb 0);background-size:8px 8px}'
         + '#se .sw i b{display:block;width:100%;height:100%}'
         + '#se .sw i.on{outline:2px solid var(--ac);z-index:1}'
@@ -1352,8 +1456,7 @@ R"GPE(bject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMo
         if (t === 'fill' || t === 'replace') {
           const arr = E.layer === 'col' ? E.col : E.a32, val = E.layer === 'col' ? 1 : packed(), tgt = arr[y * E.w + x];
           const v = (E.layer === 'col' && tgt === 1) ? 0 : val; // filling a blocked area with the walk layer clears it
-          const n = fillRegion(arr, E.w, E.h, x, )GPE",
-R"GPE(y, v, t === 'replace'); if (n) { E.layer === 'col' ? E.colDirty = true : E.artDirty = true; useColor(); refreshPic(true); } else E.undo.pop(); return;
+          const n = fillRegion(arr, E.w, E.h, x, y, v, t === 'replace'); if (n) { E.layer === 'col' ? E.colDirty = true : E.artDirty = true; useColor(); refreshPic(true); } else E.undo.pop(); return;
         }
         E.down = { start: [x, y], last: [x, y] };
         if (t === 'pencil' || t === 'eraser') { stamp(x, y, t === 'eraser'); if (t === 'pencil' && E.layer === 'art') useColor(); refreshPic(false); }
@@ -1385,7 +1488,8 @@ R"GPE(y, v, t === 'replace'); if (n) { E.layer === 'col' ? E.colDirty = true : E
       cv.addEventListener('wheel', e => {
         e.preventDefault(); const [sx, sy] = px(e), bx = sx / E.cam.z + E.cam.x, by = sy / E.cam.z + E.cam.y;
         E.cam.z = Math.max(1, Math.min(48, Math.round(E.cam.z * (e.deltaY < 0 ? 1.25 : 0.8) * 10) / 10 || 1)); E.cam.z = Math.max(1, E.cam.z);
-        E.cam.x = bx - sx / E.cam.z; E.cam.y = by - sy / E.cam.z; $('sez').value = [...$('sez').options].some(o => +o.value === Math.round(E.cam.z)) ? Math.round(E.cam.z) : $('sez').value; need();
+        E.cam.x = bx - sx / E.cam.z; E.cam.y = by - sy / E.cam.z; $('sez').value = [...$('sez').options].some(o => +o.value === Math.round(E.cam.z)) ? Math.r)GPE",
+R"GPE(ound(E.cam.z) : $('sez').value; need();
       }, { passive: false });
 
       function draw() {
@@ -1467,8 +1571,7 @@ R"GPE(y, v, t === 'replace'); if (n) { E.layer === 'col' ? E.colDirty = true : E
       $('sef').onchange = () => {
         const f = $('sef').files[0]; $('sef').value = ''; if (!f) return; const img = new Image();
         img.onload = () => {
-  )GPE",
-R"GPE(        const replace = confirm(`Import ${f.name} (${img.width}x${img.height}).\n\nOK = make it the new picture (canvas takes its size).\nCancel = paste it onto the current picture from the top-left.`);
+          const replace = confirm(`Import ${f.name} (${img.width}x${img.height}).\n\nOK = make it the new picture (canvas takes its size).\nCancel = paste it onto the current picture from the top-left.`);
           const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const cg = c.getContext('2d'); cg.drawImage(img, 0, 0); const d = cg.getImageData(0, 0, img.width, img.height).data;
           snap();
           if (replace) { setDoc(img.width, img.height, new Uint8ClampedArray(d), E.col ? new Uint8Array(img.width * img.height) : null); fit(); }
@@ -1492,7 +1595,8 @@ R"GPE(        const replace = confirm(`Import ${f.name} (${img.width}x${img.heig
     })();
   </script>
 
-  <script id="colour">
+  <script id="colo)GPE",
+R"GPE(ur">
     // ===== colour maker: recolours the ROM's pet animations live and hands back what a `palette` record needs. =====
     // ColourEd.open({ pets (the parsed pets.json), rec (a palette record to edit | null), offered (bool), onSave(o) -> Promise })
     // o = { id, slug, basedOn, baseWords, words, species, offer }; onSave may throw, the message is shown and the editor stays open.
@@ -1583,8 +1687,7 @@ R"GPE(        const replace = confirm(`Import ${f.name} (${img.width}x${img.heig
       }
 
       function drawBg(W, H) {
-        const k = $('cebg').va)GPE",
-R"GPE(lue;
+        const k = $('cebg').value;
         if (k === 'check') { for (let y = 0; y < H; y += 20) for (let x = 0; x < W; x += 20) { g.fillStyle = ((x + y) / 20) % 2 ? '#888' : '#aaa'; g.fillRect(x, y, 20, 20); } return; }
         g.fillStyle = k === 'grass' ? '#5f9d3d' : k === 'light' ? '#e9e9e9' : '#0b0f22'; g.fillRect(0, 0, W, H);
       }
@@ -1612,7 +1715,8 @@ R"GPE(lue;
       }
       $('cec').addEventListener('pointerdown', e => { // pick the colour under the pointer
         const cvs = $('cec'), r = cvs.getBoundingClientRect(), x = (e.clientX - r.left) * cvs.width / r.width, y = (e.clientY - r.top) * cvs.height / r.height;
-        const z = +$('cez').value, fl = $('ceflip').checked, fs = frames(anim()), fr = fs[(P.frozen || 0) % fs.length], cmp = $('cecmp').checked, cx = cmp ? cvs.width * 0.73 : cvs.width / 2, cy = cvs.height * 0.72;
+        const z = +$('cez').value, fl = $('ceflip)GPE",
+R"GPE(').checked, fs = frames(anim()), fr = fs[(P.frozen || 0) % fs.length], cmp = $('cecmp').checked, cx = cmp ? cvs.width * 0.73 : cvs.width / 2, cy = cvs.height * 0.72;
         let px = (x - cx) / z + fr.ax - fr.dx; if (fl) px = (-(x - cx)) / z + fr.ax - fr.dx; const py = (y - cy) / z + fr.ay - fr.dy;
         const ix = Math.floor(px), iy = Math.floor(py); if (ix < 0 || iy < 0 || ix >= fr.w || iy >= fr.h) return;
         const v = fr.px[iy * fr.w + ix]; if (v > 0 && v < P.words.length) { P.sel = v; swatches(); const row = document.querySelector(`#cesw .swr[data-i="${v}"]`); if (row) row.scrollIntoView({ block: 'nearest' }); }
@@ -1742,8 +1846,7 @@ R"GPE(lue;
         }
         S.mods = orderMods(S.mods);
       }
-      async fun)GPE",
-R"GPE(ction openMods() {
+      async function openMods() {
         if (!hasFS) return toast('This browser has no folder access. Use Chrome or Edge.');
         try { await useMods(await showDirectoryPicker({ id: 'ge-mods', mode: 'readwrite' })); }
         catch (e) { if (e.name !== 'AbortError') toast('Could not open: ' + e.message); }
@@ -1777,7 +1880,8 @@ R"GPE(ction openMods() {
       }
       class SFile {
         constructor(root, path) { this.root = root; this.path = path; this.kind = 'file'; this.name = path.split('/').pop(); }
-        url() { return 'f/' + this.root + '/' + this.path.split('/').map(encodeURIComponent).join('/'); }
+        url() { return 'f/' + this)GPE",
+R"GPE(.root + '/' + this.path.split('/').map(encodeURIComponent).join('/'); }
         async getFile() { const r = await fetch(this.url()); if (!r.ok) throw new DOMException('no such file', 'NotFoundError'); return r.blob(); }
         async createWritable() {
           const parts = [], url = this.url();
@@ -1909,8 +2013,7 @@ R"GPE(ction openMods() {
       const curArea = () => S.W && S.W.areas[S.area];
       const toWorld = (px, py) => ({ x: px / S.cam.z + S.cam.x, y: py / S.cam.z + S.cam.y });
       function objRect(o) {
-        const ot = S.W.objtypes[o.objtype], img = ot && ot.png ? ge)GPE",
-R"GPE(tImg(ot.src, ot.png) : null;
+        const ot = S.W.objtypes[o.objtype], img = ot && ot.png ? getImg(ot.src, ot.png) : null;
         if (img) {
           const ax = ot.anchorX != null ? ot.anchorX : Math.floor(img.width / 2), ay = ot.anchorY != null ? ot.anchorY : img.height - 1;
           return { img, l: o.x - ax + (ot.dx || 0), t: o.y - ay + (ot.dy || 0), w: img.width, h: img.height };
@@ -1937,7 +2040,8 @@ R"GPE(tImg(ot.src, ot.png) : null;
           for (const o of a.objects) {
             const r = objRect(o); if (!(wx >= r.l && wx <= r.l + r.w && wy >= r.t && wy <= r.t + r.h)) continue;
             let solid = !r.img;
-            if (r.img) { const px = Math.floor(wx - r.l), py = Math.floor(wy - r.t); for (let dy = -2; dy <= 2 && !solid; dy++) for (let dx = -2; dx <= 2 && !solid; dx++) if (px + dx >= 0 && py + dy >= 0 && px + dx < r.img.width && py + dy < r.img.height && opaqueAt(r.img, px + dx, py + dy)) solid = true; }
+            if (r.img) { const px = Math.floor(wx - r.l), py = Math.floor(wy - r.t); for (let dy = -2; dy <= 2 && !solid; dy++) for (let dx = -2; dx <= 2 && !solid; dx++) if (px + dx >= 0 && py + dy >= 0 && px + dx < r.img.width && py + dy < r.img.height && opaqueAt(r.img, px + dx, py + dy)GPE",
+R"GPE()) solid = true; }
             if (solid) { if (!best || o.y >= best.y) best = { kind: 'obj', id: o.id, y: o.y, ref: o }; }
             else { const area = r.w * r.h; if (!loose || area < loose.area || (area === loose.area && o.y >= loose.y)) loose = { kind: 'obj', id: o.id, y: o.y, ref: o, area }; }
           }
@@ -2046,8 +2150,7 @@ R"GPE(tImg(ot.src, ot.png) : null;
           const fit = (c, v, total) => (v >= total ? (total - v) / 2 : Math.min(Math.max(c - v / 2, 0), total - v));
           const vw = VW / zm, vh = VH / zm, l = fit(cx, vw, aw), t = fit(cy, vh, ah);
           ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.rect(X(0), Y(0), aw * z, ah * z); ctx.rect(X(l), Y(t), vw * z, vh * z); ctx.fill('evenodd'); ctx.restore();
-          ctx.stro)GPE",
-R"GPE(keStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.strokeRect(X(l), Y(t), vw * z, vh * z);
+          ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.strokeRect(X(l), Y(t), vw * z, vh * z);
           ctx.beginPath(); ctx.moveTo(X(cx) - 8, Y(cy)); ctx.lineTo(X(cx) + 8, Y(cy)); ctx.moveTo(X(cx), Y(cy) - 8); ctx.lineTo(X(cx), Y(cy) + 8); ctx.stroke();
           ctx.fillStyle = '#ffd24a'; ctx.font = '12px sans-serif'; ctx.fillText(Math.round(vw) + ' x ' + Math.round(vh) + (zm !== 1 ? '  (zoom ' + zm + ')' : ''), X(l) + 4, Y(t) + 14);
         }
@@ -2070,7 +2173,8 @@ R"GPE(keStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.strokeRect(X(l), Y(t), vw * z,
           let r = null;
           if (S.sel.kind === 'obj') { const o = a.objects.find(o => o.id === S.sel.id); if (o) r = objRect(S.drag && S.drag.o === o ? S.drag.o2 : o); }
           else { const n = S.W.npcs.find(n => n.id === S.sel.id); if (n) r = npcRect(S.drag && S.drag.n && S.drag.n.id === n.id ? S.drag.n2 : n); }
-          if (r) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.setLineDash([6, 3]); ctx.strokeRect(X(r.l) - 2, Y(r.t) - 2, r.w * z + 4, r.h * z + 4); ctx.setLineDash([]); }
+          if (r) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.setLineDash([6, 3]); ctx.strokeRect(X(r.l) - 2, Y(r.t) )GPE",
+R"GPE(- 2, r.w * z + 4, r.h * z + 4); ctx.setLineDash([]); }
         }
         if (S.sel && S.sel.kind === 'npc') {
           const n = S.W.npcs.find(n => n.id === S.sel.id), pts = n ? routeOf(n) : [];
@@ -2148,8 +2252,7 @@ R"GPE(keStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.strokeRect(X(l), Y(t), vw * z,
           if ($('nrUndo')) $('nrUndo').onclick = () => { S.route.pts.pop(); renderSelected(); S.needDraw = true; };
           if ($('nrClear')) $('nrClear').onclick = () => { S.route.pts = []; renderSelected(); S.needDraw = true; };
           if ($('nrDone')) $('nrDone').onclick = () => {
-            const pts = S.route.pts, orig = (S.base.npcs || []).find(x => x.id === n.id) || {}, own = !)GPE",
-R"GPE(!find(S.recs, 'npc', 'add', n.id); S.route = null;
+            const pts = S.route.pts, orig = (S.base.npcs || []).find(x => x.id === n.id) || {}, own = !!find(S.recs, 'npc', 'add', n.id); S.route = null;
             snap(); edSetNpcFields(S.recs, n, { path: !own && JSON.stringify(pts) === JSON.stringify(orig.path || []) ? undefined : pts }); changed(); toast('Route saved in the mod.');
           };
           $('ndel').onclick = () => deleteSelected();
@@ -2168,7 +2271,8 @@ R"GPE(!find(S.recs, 'npc', 'add', n.id); S.route = null;
           <div class="row"><label>Opens scene <input id="ssc" value="${esc(o.scene || '')}" placeholder="mymod:scene/shop" size="26" ${ed}></label></div>
           <div class="hint">Z on this object opens that scene (a script's <code>Scene.hooks</code>). A scene replaces the sign and message text.</div>
           <div class="row"><button id="sapp" ${ed}>Apply</button><button id="sdel" ${ed}>Delete object</button><button id="sart" ${ed}>Edit art…</button></div>
-          <div class="row"><b>Shadow</b><select id="shm" ${ed}>${[['default', "the game's own"], ['none', 'none'], ['auto', 'auto (blob to fit)'], ['picture', 'my picture']].map(([v, t]) => `<option value="${v}"${v === shMode ? ' selected' : ''}>${t}</option>`).join('')}</select><button id="shd" ${ed}>Draw / edit shadow…</button></div>
+          <div class="row"><b>Shadow</b><select id="sh)GPE",
+R"GPE(m" ${ed}>${[['default', "the game's own"], ['none', 'none'], ['auto', 'auto (blob to fit)'], ['picture', 'my picture']].map(([v, t]) => `<option value="${v}"${v === shMode ? ' selected' : ''}>${t}</option>`).join('')}</select><button id="shd" ${ed}>Draw / edit shadow…</button></div>
           <div class="hint">This is a property of the object type, so every object of type ${esc(o.objtype)} changes. Shadows are drawn about 70% opaque. The game's own shadow is the base game's; mod types have none until you choose.</div>
           <div class="row"><b>Door</b>${S.W.exits.filter(e => e.object === o.id).map(e => `<span class="hint">→ ${esc(e.to)} at ${e.spawn} (${e.on_touch === false ? 'press Z' : 'on touch'}, ${esc(e.src)}) ${e.src === S.cur ? `<button data-rx="${esc(e.id)}">remove</button>` : ''}</span>`).join('') || '<span class="hint">no exit from this object</span>'}</div>
           <div class="row"><label>Leads to <select id="dto">${Object.keys(S.W.areas).map(id => `<option value="${esc(id)}">${esc(S.W.areas[id].src === 'base' ? S.W.areas[id].legacyId + ': ' : '[' + S.W.areas[id].src + '] ')}${esc(S.W.texts[S.W.areas[id].name] || id)}</option>`).join('')}</select></label></div>
@@ -2263,8 +2367,7 @@ R"GPE(!find(S.recs, 'npc', 'add', n.id); S.route = null;
           const diffs = e.diffs.map(d => `${d[0]}: ${esc(d[1] === undefined ? '—' : JSON.stringify(d[1]))} → ${esc(JSON.stringify(d[2]))}`).join(', ');
           const conf = e.contested ? `<span class="tag conf">also: ${esc(e.contested.filter(m => m !== e.mod).join(', '))}${e.contested[e.contested.length - 1] === e.mod ? ' · this wins' : ' · overwritten'}</span>` : '';
           const base = e.kind !== 'add' && /^base:/.test(r.id || '') ? '<span class="tag patch">base</span>' : '';
-          return `<div class="ch" data-i="${i}"><span class="tag ${kind}">${esc(e.kind === ')GPE",
-R"GPE(skipped' ? 'not applied' : e.kind)}</span><b>${esc(r.type)}</b> ${esc(r.id)} ${base}${conf}<div class="d">${esc(e.mod)} / ${esc(e.file)}${diffs ? '<br>' + diffs : ''}</div></div>`;
+          return `<div class="ch" data-i="${i}"><span class="tag ${kind}">${esc(e.kind === 'skipped' ? 'not applied' : e.kind)}</span><b>${esc(r.type)}</b> ${esc(r.id)} ${base}${conf}<div class="d">${esc(e.mod)} / ${esc(e.file)}${diffs ? '<br>' + diffs : ''}</div></div>`;
         }).join('') || '<div class="hint">No mod changes' + (here ? ' in this area.' : '.') + '</div>';
         box.onclick = ev => {
           const el = ev.target.closest('.ch'); if (!el) return; const e = list[+el.dataset.i], r = e.rec; const aid = r.type === 'area' ? r.id : (r.area || r.from);
@@ -2287,7 +2390,8 @@ R"GPE(skipped' ? 'not applied' : e.kind)}</span><b>${esc(r.type)}</b> ${esc(r.id
       cv.addEventListener('contextmenu', e => e.preventDefault());
       cv.addEventListener('mousedown', ev => {
         if (!S.W || !curArea()) return; const { px, py } = pos(ev), w = toWorld(px, py);
-        if (ev.button === 1 || (ev.button === 0 && S.space)) { S.pan = { px, py, cx: S.cam.x, cy: S.cam.y }; ev.preventDefault(); return; }
+        if (ev.button === 1 || (ev.button === 0 && S.space)) { S.pan = { px, py, cx: S.cam.x, cy: S.cam.y }; ev.prev)GPE",
+R"GPE(entDefault(); return; }
         if (ev.button === 2 && S.tool !== 'paint') { ev.preventDefault(); return contextMenu(ev, w); }
         if (ev.button === 2) {
           const a = curArea(); const c = Math.floor(w.x / 32), r = Math.floor(w.y / 32);
@@ -2384,8 +2488,7 @@ R"GPE(skipped' ? 'not applied' : e.kind)}</span><b>${esc(r.type)}</b> ${esc(r.id
         if (!ev.ctrlKey && tools[k]) document.querySelector(`input[name=tool][value=${tools[k]}]`).click();
         else if (!ev.ctrlKey && lay[k]) { $(lay[k]).click(); }
         else if (!ev.ctrlKey && k === 'r' && S.W && curArea() && $('bRunHere').style.display !== 'none') playHere();
-        else if (ev.ctrlKey && k === 'c') { const)GPE",
-R"GPE( os = selObjs(); if (os.length) { S.clip = edCopyObjects(os); toast(os.length + ' copied. Ctrl+V pastes at the pointer.'); } }
+        else if (ev.ctrlKey && k === 'c') { const os = selObjs(); if (os.length) { S.clip = edCopyObjects(os); toast(os.length + ' copied. Ctrl+V pastes at the pointer.'); } }
         else if (ev.ctrlKey && k === 'v') {
           if (!S.clip || !S.clip.length) return toast('Nothing copied: select objects and press Ctrl+C.'); if (!canEdit()) return;
           const w = S.hover || { x: 0, y: 0 }; snap(); const ids = edPasteObjects(S.recs, S.W, S.cur, curArea().id, S.clip, Math.round(w.x), Math.round(w.y)); changed();
@@ -2412,7 +2515,8 @@ R"GPE( os = selObjs(); if (os.length) { S.clip = edCopyObjects(os); toast(os.len
       $('bCheck').onclick = () => check(true); $('bRun').onclick = () => runGame();
       // Play here: at the selected object / NPC, else where the pointer is
       function playHere() {
-        let at = null; const a = curArea();
+       )GPE",
+R"GPE( let at = null; const a = curArea();
         if (S.sel) { const o = S.sel.kind === 'obj' ? a.objects.find(o => o.id === S.sel.id) : S.W.npcs.find(n => n.id === S.sel.id); if (o) at = { x: Math.round(o.x), y: Math.round(o.y) }; }
         if (!at && S.hover) at = { x: Math.round(S.hover.x), y: Math.round(S.hover.y) };
         if (!at) return toast('Select something, or point at the map, then press Play here.');
@@ -2518,8 +2622,7 @@ R"GPE( os = selObjs(); if (os.length) { S.clip = edCopyObjects(os); toast(os.len
         });
       }
       function editNpcPicture(n) {
-        i)GPE",
-R"GPE(f (!canEdit()) return; const an = n.anim && S.W.anims[n.anim], fr = an && an.frames[0];
+        if (!canEdit()) return; const an = n.anim && S.W.anims[n.anim], fr = an && an.frames[0];
         if (!fr || an.src !== S.cur) return toast('Only pictures that belong to your mod can be edited. Base-game NPCs are drawn from the game itself.');
         const img = getImg(an.src, fr.png); if (!img) return toast('Still loading, try again.');
         SpriteEd.open({ title: 'NPC picture', kind: 'npc', w: img.width, h: img.height, art: bmpData(img).data, hint: 'Feet at the bottom middle.', onSave: async res => { snap(); writeAsset(fr.png, res.artBlob); await finishEdit('Saved.'); } });
@@ -2545,7 +2648,8 @@ R"GPE(f (!canEdit()) return; const an = n.anim && S.W.anims[n.anim], fr = an && 
 
       // ---- pet colours (the colour maker) ----
       function renderColours() {
-        const box = $('pcList'); if (!S.W) { box.innerHTML = ''; $('pcCount').textContent = ''; return; }
+        const box = $('pcList'); if (!S.W) { box.innerHTML = ''; $('pcCount').textContent = ''; retur)GPE",
+R"GPE(n; }
         const list = Object.entries(S.W.palettes || {}); $('pcCount').textContent = list.length ? `(${list.length})` : '';
         const offered = new Set(offeredIds(S.recs));
         box.innerHTML = list.map(([id, p]) => {
@@ -2620,8 +2724,7 @@ R"GPE(f (!canEdit()) return; const an = n.anim && S.W.anims[n.anim], fr = an && 
           <div class="row"><label><input type="checkbox" id="tf_not_offered"${r.not_offered ? ' checked' : ''}> not once the item was given to the King</label></div>`;
         if (kind === 'quest_spawn') return `<div class="row">${num('quest', 'When quest', r.quest, 5)} <span class="hint">is handed in</span><label>Area <select id="tf_area">${areaOpts(r.area || S.area)}</select></label></div>
           <div class="row"><label>Item <select id="tf_item">${itemOpts(r.item)}</select></label>${state}</div>
-          <div class="row"><label><input type="checkbox" id="tf_random"$)GPE",
-R"GPE({r.random ? ' checked' : ''}> on random free spots of the area</label></div>
+          <div class="row"><label><input type="checkbox" id="tf_random"${r.random ? ' checked' : ''}> on random free spots of the area</label></div>
           <div class="row" id="tf_fixed">${num('x', 'x', r.x)}${num('y', 'y', r.y)}</div>
           <div class="row" id="tf_rand">${num('times', 'How many', r.times === undefined ? 1 : r.times, 4)}</div>`;
         if (kind === 'shop') {
@@ -2640,7 +2743,8 @@ R"GPE({r.random ? ' checked' : ''}> on random free spots of the area</label></di
             <div class="row" id="tf_rowArea"><label>Area <select id="tf_area">${areaOpts(r.area || S.area)}</select></label></div>
             <div class="row" id="tf_rowQuest">${num('quest', 'Story quest number', r.quest, 5)}</div>
             <div class="row" id="tf_rowModes"><label>Quest types (modes, like 4,6) <input id="tf_modes" value="${esc((r.modes || []).join(','))}" style="width:8em"></label></div>
-            <div class="row"><label>What goes in ${sel('from', FROM_LABELS, from)}</label></div>
+            <div class=")GPE",
+R"GPE(row"><label>What goes in ${sel('from', FROM_LABELS, from)}</label></div>
             <div class="row" id="tf_rowItem"><label>Item <select id="tf_item">${itemOpts(r.item)}</select></label></div>
             <div class="row" id="tf_rowOnly"><label>Only this item <select id="tf_only_item">${itemOpts(r.only_item, 'any')}</select></label><label>not this one <select id="tf_except_item">${itemOpts(r.except_item, 'none')}</select></label></div>
             <div class="row" id="tf_rowUnless"><label><input type="checkbox" id="tf_unless_held"${r.unless_held ? ' checked' : ''}> not if the pet holds the item</label><label><input type="checkbox" id="tf_unless_offered"${r.unless_offered ? ' checked' : ''}> not if it was given to the King</label></div>`;
@@ -2736,8 +2840,7 @@ R"GPE({r.random ? ' checked' : ''}> on random free spots of the area</label></di
         $('tbRows').innerHTML = rows.map((r, i) => {
           const mine = r.src === S.cur, tags = (r.mods || []).map(m => `<span class="tag ${m.kind}">${m.kind} · ${esc(m.mod)}</span>`).join('');
           return `<div class="row" data-i="${i}">${r.src === 'base' ? '<span class="tag patch">base</span>' : ''}${tags}<span>${rowText(kind, r)}</span>`
-            + `<button class="tbE" ${ed}${kind === 'spot' && !mine ? ' hidden' : ''}>Edit</button><butt)GPE",
-R"GPE(on class="tbD" ${ed}>${mine && r.added ? 'Delete' : 'Remove'}</button></div>`;
+            + `<button class="tbE" ${ed}${kind === 'spot' && !mine ? ' hidden' : ''}>Edit</button><button class="tbD" ${ed}>${mine && r.added ? 'Delete' : 'Remove'}</button></div>`;
         }).join('') || '<div class="hint">No rows.</div>';
         const gone = (W.removedRows[kind] || []).filter(r => r.removedBy === S.cur);
         $('tbRemoved').innerHTML = gone.length ? '<div class="hint">Removed by this mod:</div>' + gone.map(r => `<div class="row" data-id="${esc(r.id)}"><span class="tag rem">removed</span><span>${rowText(kind, r)}</span><button class="tbR">Put back</button></div>`).join('') : '';
@@ -2761,7 +2864,8 @@ R"GPE(on class="tbD" ${ed}>${mine && r.added ? 'Delete' : 'Remove'}</button></di
       $('tbRows').onclick = ev => {
         const el = ev.target.closest('[data-i]'); if (!el) return; const row = S.W.tables[S.tbl][+el.dataset.i];
         if (ev.target.classList.contains('tbE')) { if (!canEdit()) return; S.tbEdit = { kind: S.tbl, row }; renderTables(); }
-        else if (ev.target.classList.contains('tbD')) { if (!canEdit()) return; snap(); edRowRemove(S.recs, S.tbl, row); S.tbEdit = null; changed(); }
+        else if (ev.target.classList.contains('tbD')) { if (!canEdit()) return; snap(); edRowRemove(S.recs, S.)GPE",
+R"GPE(tbl, row); S.tbEdit = null; changed(); }
       };
       $('tbRemoved').onclick = ev => { const el = ev.target.closest('[data-id]'); if (!el || !ev.target.classList.contains('tbR') || !canEdit()) return; snap(); edRowRestore(S.recs, S.tbl, el.dataset.id); changed(); };
 
@@ -2856,8 +2960,7 @@ R"GPE(on class="tbD" ${ed}>${mine && r.added ? 'Delete' : 'Remove'}</button></di
           <div class="row"><label>Description (the Mods screen shows it)<br><textarea id="miDesc" rows="3" style="width:340px">${esc(mf.description || '')}</textarea></label></div>
           <div class="row"><img id="miIcon" width="32" height="32" style="image-rendering:pixelated;background:#0003;border:1px solid var(--bd)"><button id="miPic">Icon…</button><span class="hint">32 x 32, shown on the Mods screen (any picture is scaled to fit)</span></div>
           <div class="row"><button id="miSave" class="primary">Save info</button><button id="miZip">Download ${esc(m.id)}.zip</button></div>
-          <div cla)GPE",
-R"GPE(ss="hint">The zip holds the whole mod folder. A player unzips it into their <code>mods</code> folder.</div>`;
+          <div class="hint">The zip holds the whole mod folder. A player unzips it into their <code>mods</code> folder.</div>`;
         try { $('miIcon').src = URL.createObjectURL(await getFile(m.dir, 'icon.png')); } catch (e) { $('miIcon').style.visibility = 'hidden'; }
         $('miSave').onclick = async () => {
           const next = { ...m.manifest }, set = (k, v) => { if (v) next[k] = v; else delete next[k]; };
@@ -2877,7 +2980,8 @@ R"GPE(ss="hint">The zip holds the whole mod folder. A player unzips it into thei
       const scTemplate = id => `-- ${id}: a script of this mod. Game.hooks() runs for the whole game; Area.hooks("base:area/0") for one place; Npc.hooks("base:npc/0") for one NPC.\nlocal G = Game.hooks()\n\nfunction G:onEnterArea(ctx)\n  -- ctx.area.id is where the pet just arrived\nend\n`;
       const scMod = () => S.mods.find(m => m.id === S.cur);
       async function scList() {
-        const m = scMod(); $('scDocs').style.display = S.server ? '' : 'none';
+        cons)GPE",
+R"GPE(t m = scMod(); $('scDocs').style.display = S.server ? '' : 'none';
         if (!m) { $('scFile').innerHTML = '<option>(choose a mod to edit)</option>'; $('scText').style.display = $('scSave').style.display = 'none'; $('scCount').textContent = ''; return; }
         const names = []; try { const d = await getDir(m.dir, 'scripts'); for await (const [n, h] of d.entries()) if (h.kind === 'file' && n.endsWith('.lua')) names.push(n); } catch (e) { /* none yet */ }
         names.sort(); $('scCount').textContent = '(' + names.length + ')';
@@ -2948,8 +3052,7 @@ R"GPE(ss="hint">The zip holds the whole mod folder. A player unzips it into thei
           <div class="hint">and gives (up to 4 items):</div>${rw}<div class="row"><button id="sqAddRw" ${dis}>Add a reward item</button></div>
           <div class="row"><label>Offered from quest <input id="sqMin" type="number" min="0" value="${q.questMin !== undefined ? q.questMin : ''}" placeholder="always" style="width:6em" ${dis}></label><label>until <input id="sqMax" type="number" min="1" value="${q.questMax !== undefined ? q.questMax : ''}" placeholder="never" style="width:5.5em" ${dis}></label></div>
           <div class="row"><label>Needs flag <input id="sqReq" value="${esc(q.requires || '')}" placeholder="none" size="16" ${dis}></label><label class="chip"><input id="sqRep" type="checkbox"${q.repeatable ? ' checked' : ''} ${dis}><span>Offered again afterwards</span></label></div>
-          <div class="row"><label>Time limit (seconds) <input id="sqTime" type="number" min="5" max="86400" value="${q.timeLimit || ''}" placeholder="n)GPE",
-R"GPE(one" style="width:6em" ${dis}></label></div>
+          <div class="row"><label>Time limit (seconds) <input id="sqTime" type="number" min="5" max="86400" value="${q.timeLimit || ''}" placeholder="none" style="width:6em" ${dis}></label></div>
           <div class="row"><label>If time runs out they say<br><textarea id="sqFail" rows="1" style="width:330px" ${dis}>${esc(q.fail || '')}</textarea></label></div>
           <div class="row"><button id="sqApply" class="primary" ${dis}>${S.sqNew ? 'Add quest' : 'Apply'}</button>${S.sqNew ? '<button id="sqCancel">Cancel</button>' : `<button id="sqDel" ${dis}>Delete quest</button>`}</div>`;
       }
@@ -2967,7 +3070,8 @@ R"GPE(one" style="width:6em" ${dis}></label></div>
         renderQuests(true);
       };
       $('sqNew').onclick = () => { if (!S.cur) return toast('Choose a mod to edit first.'); sqOpen(null, true); };
-      $('sqList').onclick = ev => { const r = ev.target.closest('.sqrow'); if (r) sqOpen(r.dataset.id, false); };
+      $('sqList').onclick = ev => { const r)GPE",
+R"GPE( = ev.target.closest('.sqrow'); if (r) sqOpen(r.dataset.id, false); };
       $('sqForm').onclick = ev => {
         const b = ev.target.closest('button'); if (!b) return;
         if (b.id === 'sqAddObj') { sqRead(); if (S.sqObjs.length < 4) S.sqObjs.push({ kind: 'item', item: (S.W.items[0] || {}).id, count: 1 }); sqDraftKeep(); renderQuests(true); }
@@ -3042,8 +3146,7 @@ R"GPE(one" style="width:6em" ${dis}></label></div>
           <div class="row"><button id="inPic" ${ed}>Choose the picture…</button><span id="inFile" class="hint">no picture yet</span></div>
           <div class="row"><button id="inGo" class="primary" ${ed}>Add item</button><button id="inCancel">Cancel</button></div>
           <div class="hint">Put it in a shop with Game tables, or give it from a script. Food and medicine work the way the game's do.</div>`;
-        const show = () => { const c = $('i)GPE",
-R"GPE(nCat').value; $('inFood').style.display = c === 'food' ? '' : 'none'; $('inMed').style.display = c === 'medicine' ? '' : 'none'; };
+        const show = () => { const c = $('inCat').value; $('inFood').style.display = c === 'food' ? '' : 'none'; $('inMed').style.display = c === 'medicine' ? '' : 'none'; };
         $('inCat').onchange = show; show();
         $('inPic').onclick = () => itPick(f => { S.itFile = f; $('inFile').textContent = f.name; });
         $('inCancel').onclick = () => { S.itNew = false; renderItems(); };
@@ -3066,7 +3169,8 @@ R"GPE(nCat').value; $('inFood').style.display = c === 'food' ? '' : 'none'; $('i
         if (title) { const h = document.createElement('div'); h.className = 'mh'; h.textContent = title; m.append(h); }
         for (const it of items) {
           if (it === '-') { const d = document.createElement('div'); d.className = 'sep'; m.append(d); continue; }
-          const b = document.createElement('button'); b.textContent = it.label; b.disabled = !!it.off;
+          const b = document.createElement('button'); b.textContent = it.label; b.disabled = !!it.o)GPE",
+R"GPE(ff;
           b.onclick = () => { closeMenu(); try { it.fn(); } catch (err) { toast('Error: ' + err.message); } }; m.append(b);
         }
         document.body.append(m); const w = m.offsetWidth, h = m.offsetHeight;
@@ -3165,8 +3269,7 @@ camera.zoom(${zm}, ${n})` : '') + `
         const an = sd.anims[0], fi = S.animFrame % an.frames.length, fr = an.frames[fi], key = si + '|' + (n.palette || sp.default_palette) + '|' + fi;
         const cache = S.petImgs || (S.petImgs = {}); let cv = cache[key];
         if (!cv) {
-          cv = document.createElement('canvas'); cv.width = fr.w; cv.height = fr.h; const g = cv.getContext('2d'), id = g.createImageData(fr.w, fr.h), px = Uint8Arr)GPE",
-R"GPE(ay.from(atob(fr.idx), c => c.charCodeAt(0));
+          cv = document.createElement('canvas'); cv.width = fr.w; cv.height = fr.h; const g = cv.getContext('2d'), id = g.createImageData(fr.w, fr.h), px = Uint8Array.from(atob(fr.idx), c => c.charCodeAt(0));
           for (let i = 0; i < px.length; i++) { const v = px[i]; if (!v || v >= words.length) continue; const c = wordToRgb(words[v]); if (!c) continue; id.data[i * 4] = c[0]; id.data[i * 4 + 1] = c[1]; id.data[i * 4 + 2] = c[2]; id.data[i * 4 + 3] = 255; }
           g.putImageData(id, 0, 0); cache[key] = cv;
         }
@@ -3190,7 +3293,8 @@ R"GPE(ay.from(atob(fr.idx), c => c.charCodeAt(0));
         const ids = Object.keys(W.species); $('spCount').textContent = '(' + ids.length + ')';
         if (!ids.length) { $('spSel').innerHTML = ''; $('spForm').innerHTML = '<div class="hint">No species data: reopen the editor from the exe.</div>'; return; }
         if (!S.spSel || !W.species[S.spSel]) S.spSel = ids[0];
-        $('spSel').innerHTML = ids.map(i => `<option value="${esc(i)}"${i === S.spSel ? ' selected' : ''}>${esc(W.species[i].name)}${W.species[i].added ? ' (' + esc(W.species[i].src) + ')' : ''}</option>`).join('');
+        $('spSel').innerHTML = ids.map(i => `<option value="${esc(i)}"${i === S.spSel ? ' selected' : ''}>${esc(W.species[i].name)}${W.species[i)GPE",
+R"GPE(].added ? ' (' + esc(W.species[i].src) + ')' : ''}</option>`).join('');
         $('spBase').innerHTML = ids.map(i => `<option value="${esc(i)}">${esc(W.species[i].name)}</option>`).join('');
         const e = W.species[S.spSel], ed = S.cur ? '' : 'disabled', st = e.start || {}, num = (id, v, mx, w) => `<input id="${id}" type="number" min="0" max="${mx}" value="${v}" style="width:${w || 4.5}em" ${ed}>`;
         const own = e.added && e.src === S.cur, canStarter = e.added;
@@ -3260,8 +3364,7 @@ R"GPE(ay.from(atob(fr.idx), c => c.charCodeAt(0));
         return null;
       }
       function renderTextPreview() {
-        const cv = $('tpCanvas');)GPE",
-R"GPE( if (!cv) return; const g = cv.getContext('2d'), F = S.base && S.base.fonts; g.clearRect(0, 0, 320, 240);
+        const cv = $('tpCanvas'); if (!cv) return; const g = cv.getContext('2d'), F = S.base && S.base.fonts; g.clearRect(0, 0, 320, 240);
         if (!F) { $('tpInfo').textContent = 'No font data in this base export — reopen the editor from the exe to get it.'; return; }
         const font = n => F.fonts[n], drawText = (fn, lines) => {
           const f = font(fn), img = tpImg(f.png); if (!img) return;
@@ -3284,7 +3387,8 @@ R"GPE( if (!cv) return; const g = cv.getContext('2d'), F = S.base && S.base.font
           const portrait = kind === 'portrait', li = edBoxFor(raw, portrait), A = F.layouts[li], [fr, x, y, tx, ty, tw, , by] = A, f = font('0');
           ui(String(fr), x, y);
           const L = edLayoutText(raw, x + tx, y + ty, tw, 1, f.lineHeight, adv('0'), portrait ? 0x36 : 0, portrait ? 0x28 : 0);
-          if (portrait) { g.fillStyle = '#6a7'; g.fillRect(x + 0x14, y + 0x14, 0x2a, 0x2a); }
+          if (portrait) { g.fillStyle = '#6a7'; )GPE",
+R"GPE(g.fillRect(x + 0x14, y + 0x14, 0x2a, 0x2a); }
           if (kind === 'yesno') { ui('79', x + A[6] - 0x2b, y + by); ui('75', x + A[6], y + by); } else ui('39', x + A[6], y + by);
           drawText('0', L.lines);
           const over = y + ty + L.height > y + by - 2;
@@ -3357,8 +3461,7 @@ R"GPE( if (!cv) return; const g = cv.getContext('2d'), F = S.base && S.base.font
         const own = Object.values(ins).filter(i => !i.base && i.added).map(i => `<option value="${esc(i.id)}"${v(sel) === i.id ? ' selected' : ''}>${esc(i.id)}</option>`).join('');
         return `<option value="">from the file</option>${rom}${own}`;
       }
-      // the sample the form is showing (instrument zone, or the one file of a sound / song / drum): it)GPE",
-R"GPE(s wave and loop numbers
+      // the sample the form is showing (instrument zone, or the one file of a sound / song / drum): its wave and loop numbers
       const auCur = () => S.auFile;
       function auDrawWave() {
         const cv2 = $('au_wave'); if (!cv2) return; const g = cv2.getContext('2d'), w = cv2.width, h = cv2.height, c = auCur(); g.fillStyle = '#181727'; g.fillRect(0, 0, w, h);
@@ -3380,7 +3483,8 @@ R"GPE(s wave and loop numbers
       function auShow() { // the music form shows what suits the file
         if ($('au_audio')) { const mid = (S.auFile && S.auFile.midi) || ($('au_keep') && $('au_keep').checked); $('au_audio').style.display = mid ? 'none' : ''; $('au_midi').style.display = mid ? '' : 'none'; }
         if ($('au_filerow') && $('au_keep')) $('au_filerow').style.display = $('au_keep').checked ? 'none' : '';
-        if ($('au_slides')) { const k = $('au_keep') && $('au_keep').checked; $('au_slides').style.display = $('au_numrow').style.display = k ? 'none' : ''; } // (a song kept as it is has no file to read slides or numbers from)
+        if ($('au_slides')) { const k = $('au_keep') && $('au_keep').checked; $('au_slides').style.display = $('au_numrow').style.display = k ? 'none' : ''; } )GPE",
+R"GPE(// (a song kept as it is has no file to read slides or numbers from)
         if ($('au_rootn')) $('au_rootn').textContent = Number.isInteger(Number($('au_root').value)) ? auNote(Number($('au_root').value)) : '';
       }
       function auZoneRead() { // the form's fields into the current zone
@@ -3472,8 +3576,7 @@ R"GPE(s wave and loop numbers
               }
             } else {
               fields.volume = fields.pitch = fields.loop_start = fields.loop_end = undefined;
-              const ch = {}; document.querySelectorAll('#au_ch select')GPE",
-R"GPE().forEach(s2 => { if (s2.value) ch[s2.dataset.c] = /^base:instrument\//.test(s2.value) ? Number(s2.value.split('/').pop()) : s2.value; });
+              const ch = {}; document.querySelectorAll('#au_ch select').forEach(s2 => { if (s2.value) ch[s2.dataset.c] = /^base:instrument\//.test(s2.value) ? Number(s2.value.split('/').pop()) : s2.value; });
               fields.channels = Object.keys(ch).length ? ch : undefined;
               const sl = [...document.querySelectorAll('#auForm input[data-s]:checked')].map(c => Number(c.dataset.s)); fields.slide_channels = sl.length && !keep ? sl : undefined;
               fields.numbers = v('au_numbers') === 'rom' && !keep ? 'rom' : undefined;
@@ -3499,7 +3602,8 @@ R"GPE().forEach(s2 => { if (s2.value) ch[s2.dataset.c] = /^base:instrument\//.te
       $('auRep').onclick = () => {
         if (!canEdit()) return; const kind = S.au, info = S.W.audioInfo, max = kind === 'sound' ? info.sounds : (info[kind === 'music' ? 'songs' : kind + 's'] || []).length;
         const t = prompt(`Which of the game's ${kind === 'music' ? 'songs' : kind + 's'} (a number, 0 to ${max - 1}${kind === 'sound' || kind === 'music' ? ', or a name like ' + (kind === 'sound' ? 'kaboing' : 'ufo') : ''})?`, '0'); if (t === null) return;
-        const named = kind === 'sound' || kind === 'music' ? canonAudioId(kind, `base:${kind}/${String(t).trim()}`) : null;
+        const n)GPE",
+R"GPE(amed = kind === 'sound' || kind === 'music' ? canonAudioId(kind, `base:${kind}/${String(t).trim()}`) : null;
         const n = named && named !== `base:${kind}/${String(t).trim()}` ? Number(named.split('/').pop()) : Number(t); if (!Number.isInteger(n) || n < 0 || n >= max) return toast(`That is not one of the game's ${kind === 'music' ? 'songs' : kind + 's'}.`);
         const id = romAudioId(kind, n), row = S.W.audio[kind][id]; if (row && row.replaced) auOpen(kind, id); else auOpen(kind, null, n);
       };
@@ -3555,6 +3659,119 @@ R"GPE().forEach(s2 => { if (s2.value) ch[s2.dataset.c] = /^base:instrument\//.te
         S.npcArm = { name: $('nnName').value.trim() || 'Visitor', lines, stationary: stat, file: S.npcFile };
         document.querySelector('input[name=tool][value=place]').click(); toast('Click the map to put ' + S.npcArm.name + ' down.');
       };
+      // ---- composer: patterns and a playlist -> a MIDI file the game plays (the core's cp* functions) ----
+      const CP = S.cp = { pr: null, sel: 0, top: 84, src: null, snd: null, t0: 0 };
+      const ROM_INST = ['Vibraphone', 'Acoustic bass', 'Piano', 'Piano (bright)', 'Flute', 'Pizzicato strings', 'Harp-like pizzicato', 'Clarinet', 'Steel guitar', 'Synth voice (slow)', 'Synth voice', 'Strings', 'Orchestra hit', 'Trumpet'];
+      const ROM_DRUM = ['Pedal hi-hat', 'Bass drum', 'Low bongo', 'Snare', 'Low conga', 'Side stick', 'Crash cymbal', 'Electric snare', 'Tambourine', 'Maracas', 'Hand clap', 'Low agogo'];
+      const cpInsts = () => [...ROM_INST.map((n, i) => ({ id: 'i' + i, label: i + ': ' + n })), ...Object.values(S.W ? S.W.audio.instrument : {}).filter(r => r.added).map(r => ({ id: r.id, label: r.id.split('/').pop() + ' (' + r.src + ')' })), { id: 'drums', label: 'Drums' }];
+      const cpDrums = () => [...ROM_DRUM, ...Object.values(S.W ? S.W.audio.drum : {}).filter(r => r.added).map(r => r.id.split('/').pop())];
+      const cpColor = i => `hsl(${(i * 67) % 360} 65% 55%)`, NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], cpNoteName = p => NOTE_NAMES[p % 12] + (Math.floor(p / 12) - 1);
+      const RW = 24, RH = 15, KW = 64, PW = 30, PH = 32, PLW = 70;
+      const cpPat = () => CP.pr.patterns[CP.sel];
+      function cpRows() { const pat = cpPat(); if (cpIsDrums(pat)) return cpDrums().map((n, i) => ({ p: i, label: n, dark: false })); const rows = []; for (let p = 107; p >= 24; p--) rows.push({ p, label: cpNoteName(p), dark: [1, 3, 6, 8, 10].includes(p % 12) }); return rows; }
+      function cpOpenUi() {
+        if (!S.W) return toast('Open the base export first.');
+        if (!CP.pr) CP.pr = cpNew('my_song'); $('cp').hidden = false; cpRender(); cpList();
+        setTimeout(() => { const r = document.querySelector('.cproll'); r.scrollTop = (107 - 76) * RH; }, 0);
+      }
+      function cpRender() {
+        const pr = CP.pr; if (CP.sel >= pr.patterns.length) CP.sel = 0; $('cpName').value = pr.name; $('cpBpm').value = pr.bpm; $('cpLoop').checked = pr.loop;
+        $('cpPats').innerHTML = pr.patterns.map((p, i) => `<div class="cpp${i === CP.sel ? ' on' : ''}" data-i="${i}"><i style="background:${cpColor(i)}"></i>${esc(p.name)} <span class="hint">${p.bars} bar${p.bars > 1 ? 's' : ''}</span></div>`).join('');
+        const pat = cpPat(), insts = cpInsts();
+        $('cpPatForm').innerHTML = `<div class="row"><label>Name <input id="cpPN" value="${esc(pat.name)}" style="width:9em"></label></div>
+          <div class="row"><label>Instrument <select id="cpPI">${insts.map(x => `<option value="${esc(x.id)}"${x.id === pat.inst ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label></div>
+          <div class="row"><label>Length <select id="cpPB">${[1, 2, 3, 4, 6, 8].map(n => `<option value="${n}"${n === pat.bars ? ' selected' : ''}>${n} bar${n > 1 ? 's' : ''}</option>`).join('')}</select></label></div>`;
+        $('cpRollTitle').textContent = 'Piano roll: ' + pat.name + (cpIsDrums(pat) ? ' (drums)' : ''); $('cpPlHint').textContent = 'placing "' + pat.name + '"'; cpDrawRoll(); cpDrawPl();
+      }
+      function cpDrawRoll() {
+        const pat = cpPat(), rows = cpRows(), steps = pat.bars * CP_STEPS, cv = $('cpRoll'); cv.width = KW + steps * RW; cv.height = rows.length * RH; const g = cv.getContext('2d');
+        g.fillStyle = '#0d1226'; g.fillRect(0, 0, cv.width, cv.height); g.font = '10px ui-monospace, Consolas, monospace'; g.textBaseline = 'middle';
+        rows.forEach((r, i) => { g.fillStyle = r.dark ? '#141a34' : '#182044'; g.fillRect(KW, i * RH, steps * RW, RH - 1); g.fillStyle = r.dark ? '#2b3150' : (r.p % 12 === 0 && !cpIsDrums(pat) ? '#6d7399' : '#cfd3ea'); g.fillRect(0, i * RH, KW - 2, RH - 1); g.fillStyle = r.dark ? '#cfd3ea' : '#15193a'; g.fillText(r.label, 4, i * RH + RH / 2); });
+        for (let s = 0; s <= steps; s++) { g.fillStyle = s % CP_STEPS === 0 ? '#8b90ad' : s % 4 === 0 ? '#3b4570' : '#252d52'; g.fillRect(KW + s * RW, 0, 1, cv.height); }
+        const idx = new Map(rows.map((r, i) => [r.p, i])), col = cpColor(CP.sel);
+        for (const n of pat.notes) { const i = idx.get(n.p); if (i === undefined) continue; g.fillStyle = col; g.fillRect(KW + n.s * RW + 1, i * RH + 1, n.l * RW - 2, RH - 3); g.fillStyle = '#0006'; g.fillRect(KW + n.s * RW + 1, i * RH + RH - 3, n.l * RW - 2, 1); }
+      }
+      function cpDrawPl(pos) {
+        const pr = CP.pr, bars = Math.max(16, cpSongBars(pr) + 4), cv = $('cpPl'); cv.width = PLW + bars * PW; cv.height = pr.tracks * PH; const g = cv.getContext('2d');
+        g.fillStyle = '#0d1226'; g.fillRect(0, 0, cv.width, cv.height); g.font = '11px system-ui, sans-serif'; g.textBaseline = 'middle';
+        for (let t = 0; t < pr.tracks; t++) { g.fillStyle = '#262b47'; g.fillRect(0, t * PH, PLW - 2, PH - 1); g.fillStyle = '#cfd3ea'; g.fillText('Track ' + (t + 1), 8, t * PH + PH / 2); g.fillStyle = t % 2 ? '#141a34' : '#182044'; g.fillRect(PLW, t * PH, bars * PW, PH - 1); }
+        for (let b = 0; b <= bars; b++) { g.fillStyle = b % 4 === 0 ? '#5a6390' : '#2b3358'; g.fillRect(PLW + b * PW, 0, 1, cv.height); }
+        for (const c of pr.clips) { const p = pr.patterns[c.pat]; g.fillStyle = cpColor(c.pat); g.fillRect(PLW + c.bar * PW + 1, c.track * PH + 2, p.bars * PW - 2, PH - 5); g.fillStyle = '#10142c'; g.save(); g.beginPath(); g.rect(PLW + c.bar * PW + 1, c.track * PH, p.bars * PW - 2, PH); g.clip(); g.fillText(p.name, PLW + c.bar * PW + 6, c.track * PH + PH / 2); g.restore(); }
+        if (pos !== undefined) { g.fillStyle = '#ffcc4d'; g.fillRect(PLW + pos * PW, 0, 2, cv.height); }
+      }
+      const cpCell = (ev, cv) => { const r = cv.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+      let cpDrag = null;
+      $('cpRoll').onmousedown = ev => {
+        if (ev.button !== 0) return; const pat = cpPat(), { x, y } = cpCell(ev, $('cpRoll')), rows = cpRows(), row = rows[Math.floor(y / RH)], s = Math.floor((x - KW) / RW); if (!row || x < KW || s < 0) return;
+        const had = cpNoteAt(pat, s, row.p) >= 0, len = cpIsDrums(pat) ? 1 : +$('cpLen').value; if (!cpToggleNote(pat, s, row.p, had ? 1 : len)) return;
+        if (!had && !cpIsDrums(pat)) cpDrag = { pat, s, p: row.p }; cpDrawRoll(); cpDrawPl(); cpDirty();
+      };
+      window.addEventListener('mousemove', ev => { if (!cpDrag) return; const { x } = cpCell(ev, $('cpRoll')), e = Math.max(cpDrag.s, Math.floor((x - KW) / RW)), n = cpDrag.pat.notes.find(q => q.s === cpDrag.s && q.p === cpDrag.p); const l = Math.max(1, Math.min(e - cpDrag.s + 1, cpDrag.pat.bars * CP_STEPS - cpDrag.s)); if (n && n.l !== l) { n.l = l; cpDrawRoll(); } });
+      window.addEventListener('mouseup', () => { cpDrag = null; });
+      $('cpPl').oncontextmenu = ev => ev.preventDefault();
+      $('cpPl').onmousedown = ev => {
+        const { x, y } = cpCell(ev, $('cpPl')), pr = CP.pr, t = Math.floor(y / PH), b = Math.floor((x - PLW) / PW); if (t < 0 || t )GPE",
+R"GPE(>= pr.tracks || b < 0 || x < PLW) return;
+        const at = cpClipAt(pr, t, b);
+        if (ev.button === 2) { if (at >= 0) pr.clips.splice(at, 1); }
+        else if (at >= 0 && pr.clips[at].pat === CP.sel && pr.clips[at].bar === b) pr.clips.splice(at, 1);
+        else cpPlaceClip(pr, CP.sel, t, b);
+        cpDrawPl(); cpDirty();
+      };
+      function cpDirty() { CP.dirty = true; $('cpStat').textContent = 'not saved to the mod yet'; }
+      $('cpPats').onclick = ev => { const d = ev.target.closest('.cpp'); if (d) { CP.sel = +d.dataset.i; cpRender(); } };
+      $('cpPatAdd').onclick = () => { CP.sel = cpAddPattern(CP.pr, cpPat().inst); cpRender(); cpDirty(); };
+      $('cpPatDup').onclick = () => { CP.sel = cpDuplicatePattern(CP.pr, CP.sel); cpRender(); cpDirty(); };
+      $('cpPatDel').onclick = () => { if (!cpDeletePattern(CP.pr, CP.sel)) return toast('A song needs at least one pattern.'); CP.sel = Math.max(0, CP.sel - 1); cpRender(); cpDirty(); };
+      $('cpPatForm').onchange = ev => {
+        const pat = cpPat(); if (ev.target.id === 'cpPN') pat.name = ev.target.value || pat.name;
+        else if (ev.target.id === 'cpPI') { const was = cpIsDrums(pat); pat.inst = ev.target.value; if (was !== cpIsDrums(pat)) pat.notes = []; }
+        else if (ev.target.id === 'cpPB') cpSetBars(pat, +ev.target.value); cpRender(); cpDirty();
+      };
+      $('cpName').onchange = ev => { CP.pr.name = ev.target.value.trim() || 'my_song'; cpDirty(); };
+      $('cpBpm').onchange = ev => { CP.pr.bpm = Math.max(40, Math.min(300, +ev.target.value || 120)); ev.target.value = CP.pr.bpm; cpDirty(); };
+      $('cpLoop').onchange = ev => { CP.pr.loop = ev.target.checked; cpDirty(); };
+      $('cpUp').onclick = () => { document.querySelector('.cproll').scrollTop -= 12 * RH; };
+      $('cpDown').onclick = () => { document.querySelector('.cproll').scrollTop += 12 * RH; };
+      $('cpTrAdd').onclick = () => { if (CP.pr.tracks < 12) { CP.pr.tracks++; cpDrawPl(); cpDirty(); } };
+      $('cpNew').onclick = () => { if (CP.dirty && !confirm('Start a new song? What you changed since saving is lost.')) return; CP.pr = cpNew('my_song'); CP.sel = 0; CP.dirty = false; $('cpStat').textContent = ''; cpStop(); cpRender(); };
+      function cpStop() { if (CP.snd) { try { CP.snd.stop(); } catch (e) { /* over */ } CP.snd = null; } $('cpPlay').textContent = '▶ Play'; cpDrawPl(); }
+      async function cpPlayNow() {
+        if (CP.snd) return cpStop(); const pr = CP.pr, r = cpMidi(pr); if (r.error) return toast(r.error);
+        $('cpStat').textContent = 'making the sound…'; $('cpPlay').disabled = true;
+        try {
+          const resp = await fetch('api/render', { method: 'POST', body: r.bytes }); if (!resp.ok) throw new Error(await resp.text());
+          const buf = await audioCtx().decodeAudioData(await resp.arrayBuffer()), c = audioCtx(); if (c.state === 'suspended') c.resume();
+          const s = c.createBufferSource(), secBar = 60 / pr.bpm * 4; s.buffer = buf; if (pr.loop) { s.loop = true; s.loopStart = 0; s.loopEnd = Math.min(buf.duration, r.bars * secBar); }
+          s.connect(c.destination); s.start(); CP.snd = s; CP.t0 = c.currentTime; s.onended = () => { if (CP.snd === s) { CP.snd = null; $('cpPlay').textContent = '▶ Play'; cpDrawPl(); } };
+          $('cpPlay').textContent = '⏸ Stop'; $('cpStat').textContent = CP.dirty ? 'not saved to the mod yet' : '';
+          const tick = () => { if (CP.snd !== s) return; const t = c.currentTime - CP.t0, bars = r.bars, pos = pr.loop ? (t / secBar) % bars : Math.min(bars, t / secBar); cpDrawPl(pos); requestAnimationFrame(tick); }; tick();
+        } catch (e) { toast('Could not play: ' + e.message + (S.server ? '' : ' (the composer sound needs the editor started from the exe)')); $('cpStat').textContent = ''; }
+        $('cpPlay').disabled = false;
+      }
+      $('cpPlay').onclick = cpPlayNow; $('cpStop').onclick = cpStop;
+      $('cpClose').onclick = () => { cpStop(); $('cp').hidden = true; };
+      document.addEventListener('keydown', ev => { if (!$('cp').hidden && ev.code === 'Space' && !/^(INPUT|SELECT|TEXTAREA)$/.test(ev.target.tagName)) { ev.preventDefault(); cpPlayNow(); } if (!$('cp').hidden && ev.key === 'Escape') $('cpClose').click(); }, true);
+      $('cpSave').onclick = async () => {
+        if (!canEdit()) return; const pr = CP.pr, r = cpMidi(pr); if (r.error) return toast(r.error);
+        const slug = pr.slug || audioSlug(pr.name) || 'song', path = 'audio/' + slug + '.mid';
+        snap(); const have = pr.musicId && S.recs.find(x => x.type === 'music' && x.id === pr.musicId);
+        if (have) edAudioSet(S.recs, 'music', pr.musicId, { file: path, numbers: 'rom', channels: undefined, programs: undefined, drums: undefined });
+        else { pr.slug = slug; pr.musicId = edAudioAdd(S.recs, S.W, S.cur, 'music', slug, { file: path, numbers: 'rom' }); }
+        writeAsset(path, new Blob([r.bytes])); writeAsset('audio/' + slug + '.composer.json', new Blob([JSON.stringify(pr)]));
+        CP.dirty = false; $('cpStat').textContent = 'saved as ' + pr.musicId; changed(); save(); toast('Saved: ' + pr.musicId + ' (a music record, play it from a script or a zone)'); cpList();
+      };
+      async function cpList() {
+        const sel = $('cpOpen'), W = S.W; if (!W || !S.cur) { sel.innerHTML = '<option value="">Open a song…</option>'; return; }
+        const rows = Object.values(W.audio.music).filter(r => r.src === S.cur && r.rec && /^audio\/.*\.mid$/.test(r.rec.file || '')); const out = [];
+        for (const r of rows) { const f = await auFileOf(S.cur, r.rec.file.replace(/\.mid$/, '.composer.json')); if (f) out.push({ id: r.id, file: r.rec.file.replace(/\.mid$/, '.composer.json') }); }
+        sel.innerHTML = '<option value="">Open a song…</option>' + out.map(o => `<option value="${esc(o.file)}">${esc(o.id.split('/').pop())}</option>`).join('');
+      }
+      $('cpOpen').onchange = async ev => {
+        const file = ev.target.value; if (!file) return; if (CP.dirty && !confirm('Open another song? What you changed since saving is lost.')) { ev.target.value = ''; return; }
+        try { const f = await auFileOf(S.cur, file); CP.pr = JSON.parse(await f.text()); CP.sel = 0; CP.dirty = false; $('cpStat').textContent = ''; cpStop(); cpRender(); } catch (e) { toast('Could not open it: ' + e.message); } ev.target.value = '';
+      };
+      $('auComposer').onclick = cpOpenUi;
       requestAnimationFrame(frame);
       window.GE = S; // for debugging in the console
     })();

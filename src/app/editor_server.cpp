@@ -283,6 +283,44 @@ namespace
         return true;
     }
 
+    // A MIDI file (the composer's) as sound: the game's own program renders it (--render-midi) with the ROM's and the mods' instruments.
+    // Returns the WAV bytes, or "" and what went wrong in `why`.
+    std::string renderMidi(const std::string &romPath, const std::string &midi, std::string &why)
+    {
+        std::error_code ec;
+        fs::create_directories("editor_test", ec);
+        const std::string in = "editor_test/compose.mid", out = "editor_test/compose.wav";
+        fs::remove(out, ec);
+        {
+            std::ofstream f(in, std::ios::binary | std::ios::trunc);
+            f.write(midi.data(), std::streamsize(midi.size()));
+        }
+        char exe[MAX_PATH];
+        GetModuleFileNameA(nullptr, exe, MAX_PATH);
+        const std::string cmd = "\"" + std::string(exe) + "\" \"" + romPath + "\" --render-midi " + in + " " + out;
+        STARTUPINFOA si{};
+        si.cb = sizeof si;
+        si.dwFlags = STARTF_USESHOWWINDOW;
+        si.wShowWindow = SW_HIDE;
+        PROCESS_INFORMATION pi{};
+        std::vector<char> line(cmd.begin(), cmd.end());
+        line.push_back(0);
+        if (!CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+            return why = "could not start the renderer", std::string();
+        const DWORD w = WaitForSingleObject(pi.hProcess, 60000);
+        DWORD code = 1;
+        GetExitCodeProcess(pi.hProcess, &code);
+        if (w != WAIT_OBJECT_0)
+            TerminateProcess(pi.hProcess, 1);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        std::ifstream f(out, std::ios::binary);
+        std::string wav((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        if (code != 0 || wav.empty())
+            return why = "the song renders to nothing (is there a note in it?)", std::string();
+        return wav;
+    }
+
     struct Server
     {
         std::string token, romName, romPath;
@@ -369,6 +407,12 @@ namespace
                     if (!std::isalnum((unsigned char)ch) && !std::strchr(":/_@-.", ch))
                         return reply(c, 400, "text/plain", "bad area id");
                 return reply(c, runGame(romPath, area, px, py) ? 200 : 400, "text/plain", "started");
+            }
+            if (rel == "api/render" && r.method == "POST")
+            {
+                std::string why;
+                const std::string wav = renderMidi(romPath, r.body, why);
+                return wav.empty() ? reply(c, 400, "text/plain", why) : reply(c, 200, "audio/wav", wav);
             }
             if (rel == "api/log")
             {

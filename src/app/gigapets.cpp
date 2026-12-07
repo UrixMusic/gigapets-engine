@@ -199,6 +199,46 @@ int main(int argc, char **argv)
             }
         }
 
+    // `--render-midi <in.mid> <out.wav>`: a MIDI file (drums on channel 10 are the drum numbers, instruments named in the track names, "[i3]" or
+    // "[mymod:instrument/harp]") as sound with the ROM's and the mods' instruments, then quit. The editor's composer plays what it makes this way.
+    for (int i = 2; i + 2 < argc; ++i)
+        if (!std::strcmp(argv[i], "--render-midi"))
+        {
+            try
+            {
+                gp::Rom rom(romPath);
+                gp::ContentDB db;
+                gp::importRom(rom, db, 0);
+                gp::fe::importFeStrings(db);
+                gp::ModReport rep = gp::importMods(db, "mods");
+                gp::Audio &au = gp::audio();
+                au.setRom(rom);
+                gp::ModSound ms;
+                ms.id = "composer";
+                ms.path = argv[i + 1];
+                ms.midi = true;
+                ms.gmNumbers = false;
+                gp::PcmData pcm;
+                std::string why;
+                if (!au.renderMidiFile(ms, pcm, why))
+                {
+                    std::fprintf(stderr, "render failed: %s\n", why.c_str());
+                    return 1;
+                }
+                if (!gp::writeWav16(argv[i + 2], pcm.pcm, pcm.rate, pcm.channels))
+                {
+                    std::fprintf(stderr, "cannot write %s\n", argv[i + 2]);
+                    return 1;
+                }
+                return 0;
+            }
+            catch (const std::exception &e)
+            {
+                std::fprintf(stderr, "render failed: %s\n", e.what());
+                return 1;
+            }
+        }
+
     // `--export-base <folder>`: write the base game's areas, tiles and objects as JSON and PNG for editing tools, then quit
     for (int i = 2; i + 1 < argc; ++i)
         if (!std::strcmp(argv[i], "--export-base"))

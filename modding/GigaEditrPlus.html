@@ -21,6 +21,19 @@
       --conf: #ff9a3c;
     }
 
+    #cp { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: flex; flex-direction: column }
+    #cp[hidden] { display: none }
+    .cpbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 12px; background: var(--pn); border-bottom: 2px solid var(--ac) }
+    .cpmain { flex: 1; min-height: 0; display: flex }
+    .cpside { width: 260px; padding: 8px; overflow: auto; border-right: 1px solid var(--bd); background: var(--pn) }
+    .cpwork { flex: 1; min-width: 0; display: flex; flex-direction: column }
+    .cptitle { padding: 6px 10px; display: flex; gap: 10px; align-items: center; background: var(--pn2) }
+    .cproll { flex: 1; min-height: 120px; overflow: auto; background: #0d1226 }
+    .cppl { height: 210px; overflow: auto; background: #0d1226; border-top: 1px solid var(--bd) }
+    #cpPats .cpp { padding: 5px 8px; margin: 3px 0; border-radius: 6px; border: 1px solid var(--bd); cursor: pointer; display: flex; gap: 6px; align-items: center }
+    #cpPats .cpp.on { border-color: var(--ac); background: var(--pn2) }
+    #cpPats .cpp i { width: 10px; height: 10px; border-radius: 3px; display: inline-block }
+    #cp canvas { display: block }
     #cmenu { position: fixed; z-index: 50; min-width: 200px; background: var(--pn); border: 1px solid var(--ac); border-radius: 8px; box-shadow: 0 6px 24px #000a; padding: 4px 0 }
     #cmenu .mh { padding: 4px 12px; color: var(--ac); font-weight: 600; border-bottom: 1px solid var(--bd); margin-bottom: 3px }
     #cmenu button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; box-shadow: none; padding: 5px 12px; transform: none }
@@ -246,7 +259,7 @@
         <div id="auHint" class="hint"></div>
         <div id="auRows"></div>
         <div id="auForm"></div>
-        <div class="row"><button id="auAdd" class="primary">Add…</button><button id="auRep">Replace one of the game's…</button></div>
+        <div class="row"><button id="auAdd" class="primary">Add…</button><button id="auRep">Replace one of the game's…</button><button id="auComposer" title="Write a song from patterns, with the game's instruments">Composer…</button></div>
       </div>
     </details>
     <details id="miPanel">
@@ -338,6 +351,33 @@
   <pre id="glog" style="display:none;position:fixed;left:0;right:340px;bottom:28px;max-height:35vh;overflow:auto;margin:0;padding:8px;background:#0b0f1a;border-top:1px solid var(--bd);font-size:12px;z-index:5"></pre>
   <footer><span id="fPos">—</span><span id="fSel"></span><span id="fDirty"></span><span id="fLog" style="cursor:pointer;display:none" title="What the game prints while it runs">game output</span><span id="fCheck" style="cursor:pointer" title="Click for the list"></span></footer>
 
+  <div id="cp" hidden>
+    <div class="cpbar">
+      <b>Composer</b>
+      <label>Song <input id="cpName" style="width:11em"></label>
+      <label>Tempo <input id="cpBpm" type="number" min="40" max="300" style="width:4.5em"> bpm</label>
+      <label><input id="cpLoop" type="checkbox"> loops</label>
+      <button id="cpPlay" class="primary">▶ Play</button><button id="cpStop">■</button><span id="cpStat" class="hint"></span>
+      <span class="sp"></span>
+      <select id="cpOpen" title="Songs of this mod made here"><option value="">Open a song…</option></select>
+      <button id="cpNew">New</button><button id="cpSave" class="primary">Save to the mod</button><button id="cpClose">Close</button>
+    </div>
+    <div class="cpmain">
+      <div class="cpside">
+        <div class="hint">Patterns (click to edit, then place it in the playlist)</div>
+        <div id="cpPats"></div>
+        <div class="row"><button id="cpPatAdd">+ Pattern</button><button id="cpPatDup">Copy</button><button id="cpPatDel">Delete</button></div>
+        <div id="cpPatForm"></div>
+        <div class="hint">Piano roll: click to put a note in, drag to make it longer, click a note to take it out. Playlist: click to place the chosen pattern, right-click to take it out. Space plays. The sound is made by the game's own player with the ROM's and your instruments, so it takes a second.</div>
+      </div>
+      <div class="cpwork">
+        <div class="cptitle"><b id="cpRollTitle">Piano roll</b> <label>New notes are <select id="cpLen"><option value="1">1 step</option><option value="2">2 steps</option><option value="4" selected>4 steps (a beat)</option><option value="8">8 steps</option><option value="16">a bar</option></select> long</label> <button id="cpUp">Higher</button><button id="cpDown">Lower</button></div>
+        <div class="cproll"><canvas id="cpRoll"></canvas></div>
+        <div class="cptitle"><b>Playlist</b> <span id="cpPlHint" class="hint"></span> <button id="cpTrAdd">+ Track</button></div>
+        <div class="cppl"><canvas id="cpPl"></canvas></div>
+      </div>
+    </div>
+  </div>
   <script id="core">
     // ===== core: pure data logic (no DOM). Mirrors how the game's mod loader applies records, so the editor shows the same world. =====
     const EDFILE = 'zz_gigaeditr.json';
@@ -1233,7 +1273,70 @@
       for (const it of W.items || []) if (JSON.stringify([it.name, it.plural, it.description]).includes('"' + id + '"')) out.push('Item ' + nm(it.name));
       return out;
     }
-    if (typeof module !== 'undefined') module.exports = { edMoveSpot, edSpawnPoint, edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
+    // ---- composer: patterns placed in a playlist, written as a MIDI file the game plays (--render-midi hears it with the game's instruments) ----
+    // project = { name, bpm, loop, tracks, patterns: [{ name, bars, inst, notes: [{ s, l, p, v }] }], clips: [{ pat, track, bar }] }
+    //   a bar is 16 steps (sixteenth notes); a note starts at step s (0 = the pattern's start), lasts l steps, pitch p (MIDI 0..127), velocity v (1..127)
+    //   inst: 'i0'..'i13' the ROM's instruments, a mod's instrument id ("mymod:instrument/harp"), or 'drums' (p is then the drum's number: 0..11 the ROM's, 12.. a mod's)
+    const CP_STEPS = 16, CP_TICKS = 120, CP_DIV = 480;
+    function cpNew(name) { return { name: name || 'My song', bpm: 120, loop: true, tracks: 4, patterns: [cpPattern(1, 'i2')], clips: [{ pat: 0, track: 0, bar: 0 }] }; }
+    function cpPattern(n, inst) { return { name: 'Pattern ' + n, bars: 1, inst: inst || 'i2', notes: [] }; }
+    const cpIsDrums = pat => pat.inst === 'drums';
+    function cpNoteAt(pat, s, p) { return pat.notes.findIndex(n => n.p === p && s >= n.s && s < n.s + n.l); }
+    // a note on this step and pitch is taken away, or (none there) one of length l is put in; returns 'added' | 'removed'
+    function cpToggleNote(pat, s, p, l, v) {
+        const steps = pat.bars * CP_STEPS; if (s < 0 || s >= steps || p < 0 || p > 127) return null;
+        const i = cpNoteAt(pat, s, p); if (i >= 0) { pat.notes.splice(i, 1); return 'removed'; }
+        pat.notes.push({ s, l: Math.max(1, Math.min(l || 1, steps - s)), p, v: v || 100 }); return 'added';
+    }
+    function cpSetBars(pat, bars) { pat.bars = Math.max(1, Math.min(8, bars | 0)); const steps = pat.bars * CP_STEPS; pat.notes = pat.notes.filter(n => n.s < steps).map(n => ({ ...n, l: Math.min(n.l, steps - n.s) })); }
+    function cpAddPattern(pr, inst) { pr.patterns.push(cpPattern(pr.patterns.length + 1, inst)); return pr.patterns.length - 1; }
+    function cpDeletePattern(pr, i) { if (pr.patterns.length < 2) return false; pr.patterns.splice(i, 1); pr.clips = pr.clips.filter(c => c.pat !== i).map(c => ({ ...c, pat: c.pat > i ? c.pat - 1 : c.pat })); return true; }
+    function cpDuplicatePattern(pr, i) { const p = pr.patterns[i]; pr.patterns.push({ ...p, name: p.name + ' copy', notes: p.notes.map(n => ({ ...n })) }); return pr.patterns.length - 1; }
+    const cpClipEnd = (pr, c) => c.bar + pr.patterns[c.pat].bars;
+    // a pattern put in the playlist; what it lands on in that track is taken out
+    function cpPlaceClip(pr, pat, track, bar) {
+        if (!pr.patterns[pat] || track < 0 || track >= pr.tracks || bar < 0) return false;
+        const end = bar + pr.patterns[pat].bars; pr.clips = pr.clips.filter(c => c.track !== track || cpClipEnd(pr, c) <= bar || c.bar >= end);
+        pr.clips.push({ pat, track, bar }); return true;
+    }
+    function cpClipAt(pr, track, bar) { return pr.clips.findIndex(c => c.track === track && bar >= c.bar && bar < cpClipEnd(pr, c)); }
+    const cpSongBars = pr => pr.clips.reduce((m, c) => Math.max(m, cpClipEnd(pr, c)), 0);
+    // the MIDI file (a Uint8Array), or { error }. One track per instrument, each on its own channel (the drums on 10), named so the game picks the instrument.
+    function cpMidi(pr) {
+        const bytes = [], u16 = v => bytes.push(v >> 8 & 255, v & 255), u32 = v => bytes.push(v >>> 24 & 255, v >> 16 & 255, v >> 8 & 255, v & 255);
+        const vlq = v => { const b = [v & 127]; v >>= 7; while (v) { b.unshift(v & 127 | 128); v >>= 7; } return b; };
+        const bars = cpSongBars(pr); if (!bars) return { error: 'Put a pattern in the playlist first.' };
+        const by = new Map(); // inst -> [{ t, on, p, v }]
+        for (const c of pr.clips) {
+            const pat = pr.patterns[c.pat]; if (!pat) continue; const evs = by.get(pat.inst) || by.set(pat.inst, []).get(pat.inst), base = c.bar * CP_STEPS;
+            for (const n of pat.notes) { const a = (base + n.s) * CP_TICKS, b = a + n.l * CP_TICKS; evs.push({ t: a, on: true, p: n.p, v: n.v }, { t: b, on: false, p: n.p, v: 0 }); }
+        }
+        if (![...by.values()].some(e => e.length)) return { error: 'There are no notes in the patterns you placed.' };
+        const total = bars * CP_STEPS * CP_TICKS, trk = (evs, name) => { // one track chunk
+            const d = []; const text = (t, s) => { d.push(0, 255, t, ...vlq(s.length), ...[...s].map(ch => ch.charCodeAt(0) & 127)); };
+            return { d, text };
+        };
+        const chunks = [];
+        { // the tempo track
+            const { d, text } = trk(); text(3, pr.name || 'song'); const us = Math.round(60000000 / Math.max(20, Math.min(400, pr.bpm || 120)));
+            d.push(0, 255, 81, 3, us >> 16 & 255, us >> 8 & 255, us & 255, 0, 255, 88, 4, 4, 2, 24, 8);
+            if (pr.loop) { d.push(...vlq(total), 255, 6, 8, ...[...'loop end'].map(ch => ch.charCodeAt(0))); d.push(0, 255, 47, 0); } else d.push(...vlq(total), 255, 47, 0);
+            chunks.push(d);
+        }
+        let ch = 0; const names = [];
+        for (const [inst, evs] of by) {
+            if (!evs.length) continue; let channel;
+            if (inst === 'drums') channel = 9; else { if (ch === 9) ch++; if (ch > 15) return { error: 'A song can use 15 instruments at most.' }; channel = ch++; }
+            const { d, text } = trk(); const m = /^i(\d+)$/.exec(inst), nm = m ? 'Track ' + (names.length + 1) + ' [i' + m[1] + ']' : inst === 'drums' ? 'Drums' : '[' + inst + ']'; names.push(nm); text(3, nm);
+            evs.sort((a, b) => a.t - b.t || (a.on ? 1 : 0) - (b.on ? 1 : 0)); let last = 0;
+            for (const e of evs) { d.push(...vlq(e.t - last), (e.on ? 0x90 : 0x80) | channel, e.p & 127, e.on ? Math.max(1, Math.min(127, e.v | 0)) : 0); last = e.t; }
+            d.push(...vlq(Math.max(0, total - last)), 255, 47, 0); chunks.push(d);
+        }
+        bytes.push(0x4d, 0x54, 0x68, 0x64); u32(6); u16(1); u16(chunks.length); u16(CP_DIV);
+        for (const d of chunks) { bytes.push(0x4d, 0x54, 0x72, 0x6b); u32(d.length); for (const b of d) bytes.push(b); }
+        return { bytes: Uint8Array.from(bytes), bars };
+    }
+    if (typeof module !== 'undefined') module.exports = { cpNew, cpPattern, cpIsDrums, cpNoteAt, cpToggleNote, cpSetBars, cpAddPattern, cpDeletePattern, cpDuplicatePattern, cpPlaceClip, cpClipAt, cpSongBars, cpMidi, CP_STEPS, edMoveSpot, edSpawnPoint, edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -3527,6 +3630,118 @@ camera.zoom(${zm}, ${n})` : '') + `
         S.npcArm = { name: $('nnName').value.trim() || 'Visitor', lines, stationary: stat, file: S.npcFile };
         document.querySelector('input[name=tool][value=place]').click(); toast('Click the map to put ' + S.npcArm.name + ' down.');
       };
+      // ---- composer: patterns and a playlist -> a MIDI file the game plays (the core's cp* functions) ----
+      const CP = S.cp = { pr: null, sel: 0, top: 84, src: null, snd: null, t0: 0 };
+      const ROM_INST = ['Vibraphone', 'Acoustic bass', 'Piano', 'Piano (bright)', 'Flute', 'Pizzicato strings', 'Harp-like pizzicato', 'Clarinet', 'Steel guitar', 'Synth voice (slow)', 'Synth voice', 'Strings', 'Orchestra hit', 'Trumpet'];
+      const ROM_DRUM = ['Pedal hi-hat', 'Bass drum', 'Low bongo', 'Snare', 'Low conga', 'Side stick', 'Crash cymbal', 'Electric snare', 'Tambourine', 'Maracas', 'Hand clap', 'Low agogo'];
+      const cpInsts = () => [...ROM_INST.map((n, i) => ({ id: 'i' + i, label: i + ': ' + n })), ...Object.values(S.W ? S.W.audio.instrument : {}).filter(r => r.added).map(r => ({ id: r.id, label: r.id.split('/').pop() + ' (' + r.src + ')' })), { id: 'drums', label: 'Drums' }];
+      const cpDrums = () => [...ROM_DRUM, ...Object.values(S.W ? S.W.audio.drum : {}).filter(r => r.added).map(r => r.id.split('/').pop())];
+      const cpColor = i => `hsl(${(i * 67) % 360} 65% 55%)`, NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], cpNoteName = p => NOTE_NAMES[p % 12] + (Math.floor(p / 12) - 1);
+      const RW = 24, RH = 15, KW = 64, PW = 30, PH = 32, PLW = 70;
+      const cpPat = () => CP.pr.patterns[CP.sel];
+      function cpRows() { const pat = cpPat(); if (cpIsDrums(pat)) return cpDrums().map((n, i) => ({ p: i, label: n, dark: false })); const rows = []; for (let p = 107; p >= 24; p--) rows.push({ p, label: cpNoteName(p), dark: [1, 3, 6, 8, 10].includes(p % 12) }); return rows; }
+      function cpOpenUi() {
+        if (!S.W) return toast('Open the base export first.');
+        if (!CP.pr) CP.pr = cpNew('my_song'); $('cp').hidden = false; cpRender(); cpList();
+        setTimeout(() => { const r = document.querySelector('.cproll'); r.scrollTop = (107 - 76) * RH; }, 0);
+      }
+      function cpRender() {
+        const pr = CP.pr; if (CP.sel >= pr.patterns.length) CP.sel = 0; $('cpName').value = pr.name; $('cpBpm').value = pr.bpm; $('cpLoop').checked = pr.loop;
+        $('cpPats').innerHTML = pr.patterns.map((p, i) => `<div class="cpp${i === CP.sel ? ' on' : ''}" data-i="${i}"><i style="background:${cpColor(i)}"></i>${esc(p.name)} <span class="hint">${p.bars} bar${p.bars > 1 ? 's' : ''}</span></div>`).join('');
+        const pat = cpPat(), insts = cpInsts();
+        $('cpPatForm').innerHTML = `<div class="row"><label>Name <input id="cpPN" value="${esc(pat.name)}" style="width:9em"></label></div>
+          <div class="row"><label>Instrument <select id="cpPI">${insts.map(x => `<option value="${esc(x.id)}"${x.id === pat.inst ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label></div>
+          <div class="row"><label>Length <select id="cpPB">${[1, 2, 3, 4, 6, 8].map(n => `<option value="${n}"${n === pat.bars ? ' selected' : ''}>${n} bar${n > 1 ? 's' : ''}</option>`).join('')}</select></label></div>`;
+        $('cpRollTitle').textContent = 'Piano roll: ' + pat.name + (cpIsDrums(pat) ? ' (drums)' : ''); $('cpPlHint').textContent = 'placing "' + pat.name + '"'; cpDrawRoll(); cpDrawPl();
+      }
+      function cpDrawRoll() {
+        const pat = cpPat(), rows = cpRows(), steps = pat.bars * CP_STEPS, cv = $('cpRoll'); cv.width = KW + steps * RW; cv.height = rows.length * RH; const g = cv.getContext('2d');
+        g.fillStyle = '#0d1226'; g.fillRect(0, 0, cv.width, cv.height); g.font = '10px ui-monospace, Consolas, monospace'; g.textBaseline = 'middle';
+        rows.forEach((r, i) => { g.fillStyle = r.dark ? '#141a34' : '#182044'; g.fillRect(KW, i * RH, steps * RW, RH - 1); g.fillStyle = r.dark ? '#2b3150' : (r.p % 12 === 0 && !cpIsDrums(pat) ? '#6d7399' : '#cfd3ea'); g.fillRect(0, i * RH, KW - 2, RH - 1); g.fillStyle = r.dark ? '#cfd3ea' : '#15193a'; g.fillText(r.label, 4, i * RH + RH / 2); });
+        for (let s = 0; s <= steps; s++) { g.fillStyle = s % CP_STEPS === 0 ? '#8b90ad' : s % 4 === 0 ? '#3b4570' : '#252d52'; g.fillRect(KW + s * RW, 0, 1, cv.height); }
+        const idx = new Map(rows.map((r, i) => [r.p, i])), col = cpColor(CP.sel);
+        for (const n of pat.notes) { const i = idx.get(n.p); if (i === undefined) continue; g.fillStyle = col; g.fillRect(KW + n.s * RW + 1, i * RH + 1, n.l * RW - 2, RH - 3); g.fillStyle = '#0006'; g.fillRect(KW + n.s * RW + 1, i * RH + RH - 3, n.l * RW - 2, 1); }
+      }
+      function cpDrawPl(pos) {
+        const pr = CP.pr, bars = Math.max(16, cpSongBars(pr) + 4), cv = $('cpPl'); cv.width = PLW + bars * PW; cv.height = pr.tracks * PH; const g = cv.getContext('2d');
+        g.fillStyle = '#0d1226'; g.fillRect(0, 0, cv.width, cv.height); g.font = '11px system-ui, sans-serif'; g.textBaseline = 'middle';
+        for (let t = 0; t < pr.tracks; t++) { g.fillStyle = '#262b47'; g.fillRect(0, t * PH, PLW - 2, PH - 1); g.fillStyle = '#cfd3ea'; g.fillText('Track ' + (t + 1), 8, t * PH + PH / 2); g.fillStyle = t % 2 ? '#141a34' : '#182044'; g.fillRect(PLW, t * PH, bars * PW, PH - 1); }
+        for (let b = 0; b <= bars; b++) { g.fillStyle = b % 4 === 0 ? '#5a6390' : '#2b3358'; g.fillRect(PLW + b * PW, 0, 1, cv.height); }
+        for (const c of pr.clips) { const p = pr.patterns[c.pat]; g.fillStyle = cpColor(c.pat); g.fillRect(PLW + c.bar * PW + 1, c.track * PH + 2, p.bars * PW - 2, PH - 5); g.fillStyle = '#10142c'; g.save(); g.beginPath(); g.rect(PLW + c.bar * PW + 1, c.track * PH, p.bars * PW - 2, PH); g.clip(); g.fillText(p.name, PLW + c.bar * PW + 6, c.track * PH + PH / 2); g.restore(); }
+        if (pos !== undefined) { g.fillStyle = '#ffcc4d'; g.fillRect(PLW + pos * PW, 0, 2, cv.height); }
+      }
+      const cpCell = (ev, cv) => { const r = cv.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+      let cpDrag = null;
+      $('cpRoll').onmousedown = ev => {
+        if (ev.button !== 0) return; const pat = cpPat(), { x, y } = cpCell(ev, $('cpRoll')), rows = cpRows(), row = rows[Math.floor(y / RH)], s = Math.floor((x - KW) / RW); if (!row || x < KW || s < 0) return;
+        const had = cpNoteAt(pat, s, row.p) >= 0, len = cpIsDrums(pat) ? 1 : +$('cpLen').value; if (!cpToggleNote(pat, s, row.p, had ? 1 : len)) return;
+        if (!had && !cpIsDrums(pat)) cpDrag = { pat, s, p: row.p }; cpDrawRoll(); cpDrawPl(); cpDirty();
+      };
+      window.addEventListener('mousemove', ev => { if (!cpDrag) return; const { x } = cpCell(ev, $('cpRoll')), e = Math.max(cpDrag.s, Math.floor((x - KW) / RW)), n = cpDrag.pat.notes.find(q => q.s === cpDrag.s && q.p === cpDrag.p); const l = Math.max(1, Math.min(e - cpDrag.s + 1, cpDrag.pat.bars * CP_STEPS - cpDrag.s)); if (n && n.l !== l) { n.l = l; cpDrawRoll(); } });
+      window.addEventListener('mouseup', () => { cpDrag = null; });
+      $('cpPl').oncontextmenu = ev => ev.preventDefault();
+      $('cpPl').onmousedown = ev => {
+        const { x, y } = cpCell(ev, $('cpPl')), pr = CP.pr, t = Math.floor(y / PH), b = Math.floor((x - PLW) / PW); if (t < 0 || t >= pr.tracks || b < 0 || x < PLW) return;
+        const at = cpClipAt(pr, t, b);
+        if (ev.button === 2) { if (at >= 0) pr.clips.splice(at, 1); }
+        else if (at >= 0 && pr.clips[at].pat === CP.sel && pr.clips[at].bar === b) pr.clips.splice(at, 1);
+        else cpPlaceClip(pr, CP.sel, t, b);
+        cpDrawPl(); cpDirty();
+      };
+      function cpDirty() { CP.dirty = true; $('cpStat').textContent = 'not saved to the mod yet'; }
+      $('cpPats').onclick = ev => { const d = ev.target.closest('.cpp'); if (d) { CP.sel = +d.dataset.i; cpRender(); } };
+      $('cpPatAdd').onclick = () => { CP.sel = cpAddPattern(CP.pr, cpPat().inst); cpRender(); cpDirty(); };
+      $('cpPatDup').onclick = () => { CP.sel = cpDuplicatePattern(CP.pr, CP.sel); cpRender(); cpDirty(); };
+      $('cpPatDel').onclick = () => { if (!cpDeletePattern(CP.pr, CP.sel)) return toast('A song needs at least one pattern.'); CP.sel = Math.max(0, CP.sel - 1); cpRender(); cpDirty(); };
+      $('cpPatForm').onchange = ev => {
+        const pat = cpPat(); if (ev.target.id === 'cpPN') pat.name = ev.target.value || pat.name;
+        else if (ev.target.id === 'cpPI') { const was = cpIsDrums(pat); pat.inst = ev.target.value; if (was !== cpIsDrums(pat)) pat.notes = []; }
+        else if (ev.target.id === 'cpPB') cpSetBars(pat, +ev.target.value); cpRender(); cpDirty();
+      };
+      $('cpName').onchange = ev => { CP.pr.name = ev.target.value.trim() || 'my_song'; cpDirty(); };
+      $('cpBpm').onchange = ev => { CP.pr.bpm = Math.max(40, Math.min(300, +ev.target.value || 120)); ev.target.value = CP.pr.bpm; cpDirty(); };
+      $('cpLoop').onchange = ev => { CP.pr.loop = ev.target.checked; cpDirty(); };
+      $('cpUp').onclick = () => { document.querySelector('.cproll').scrollTop -= 12 * RH; };
+      $('cpDown').onclick = () => { document.querySelector('.cproll').scrollTop += 12 * RH; };
+      $('cpTrAdd').onclick = () => { if (CP.pr.tracks < 12) { CP.pr.tracks++; cpDrawPl(); cpDirty(); } };
+      $('cpNew').onclick = () => { if (CP.dirty && !confirm('Start a new song? What you changed since saving is lost.')) return; CP.pr = cpNew('my_song'); CP.sel = 0; CP.dirty = false; $('cpStat').textContent = ''; cpStop(); cpRender(); };
+      function cpStop() { if (CP.snd) { try { CP.snd.stop(); } catch (e) { /* over */ } CP.snd = null; } $('cpPlay').textContent = '▶ Play'; cpDrawPl(); }
+      async function cpPlayNow() {
+        if (CP.snd) return cpStop(); const pr = CP.pr, r = cpMidi(pr); if (r.error) return toast(r.error);
+        $('cpStat').textContent = 'making the sound…'; $('cpPlay').disabled = true;
+        try {
+          const resp = await fetch('api/render', { method: 'POST', body: r.bytes }); if (!resp.ok) throw new Error(await resp.text());
+          const buf = await audioCtx().decodeAudioData(await resp.arrayBuffer()), c = audioCtx(); if (c.state === 'suspended') c.resume();
+          const s = c.createBufferSource(), secBar = 60 / pr.bpm * 4; s.buffer = buf; if (pr.loop) { s.loop = true; s.loopStart = 0; s.loopEnd = Math.min(buf.duration, r.bars * secBar); }
+          s.connect(c.destination); s.start(); CP.snd = s; CP.t0 = c.currentTime; s.onended = () => { if (CP.snd === s) { CP.snd = null; $('cpPlay').textContent = '▶ Play'; cpDrawPl(); } };
+          $('cpPlay').textContent = '⏸ Stop'; $('cpStat').textContent = CP.dirty ? 'not saved to the mod yet' : '';
+          const tick = () => { if (CP.snd !== s) return; const t = c.currentTime - CP.t0, bars = r.bars, pos = pr.loop ? (t / secBar) % bars : Math.min(bars, t / secBar); cpDrawPl(pos); requestAnimationFrame(tick); }; tick();
+        } catch (e) { toast('Could not play: ' + e.message + (S.server ? '' : ' (the composer sound needs the editor started from the exe)')); $('cpStat').textContent = ''; }
+        $('cpPlay').disabled = false;
+      }
+      $('cpPlay').onclick = cpPlayNow; $('cpStop').onclick = cpStop;
+      $('cpClose').onclick = () => { cpStop(); $('cp').hidden = true; };
+      document.addEventListener('keydown', ev => { if (!$('cp').hidden && ev.code === 'Space' && !/^(INPUT|SELECT|TEXTAREA)$/.test(ev.target.tagName)) { ev.preventDefault(); cpPlayNow(); } if (!$('cp').hidden && ev.key === 'Escape') $('cpClose').click(); }, true);
+      $('cpSave').onclick = async () => {
+        if (!canEdit()) return; const pr = CP.pr, r = cpMidi(pr); if (r.error) return toast(r.error);
+        const slug = pr.slug || audioSlug(pr.name) || 'song', path = 'audio/' + slug + '.mid';
+        snap(); const have = pr.musicId && S.recs.find(x => x.type === 'music' && x.id === pr.musicId);
+        if (have) edAudioSet(S.recs, 'music', pr.musicId, { file: path, numbers: 'rom', channels: undefined, programs: undefined, drums: undefined });
+        else { pr.slug = slug; pr.musicId = edAudioAdd(S.recs, S.W, S.cur, 'music', slug, { file: path, numbers: 'rom' }); }
+        writeAsset(path, new Blob([r.bytes])); writeAsset('audio/' + slug + '.composer.json', new Blob([JSON.stringify(pr)]));
+        CP.dirty = false; $('cpStat').textContent = 'saved as ' + pr.musicId; changed(); save(); toast('Saved: ' + pr.musicId + ' (a music record, play it from a script or a zone)'); cpList();
+      };
+      async function cpList() {
+        const sel = $('cpOpen'), W = S.W; if (!W || !S.cur) { sel.innerHTML = '<option value="">Open a song…</option>'; return; }
+        const rows = Object.values(W.audio.music).filter(r => r.src === S.cur && r.rec && /^audio\/.*\.mid$/.test(r.rec.file || '')); const out = [];
+        for (const r of rows) { const f = await auFileOf(S.cur, r.rec.file.replace(/\.mid$/, '.composer.json')); if (f) out.push({ id: r.id, file: r.rec.file.replace(/\.mid$/, '.composer.json') }); }
+        sel.innerHTML = '<option value="">Open a song…</option>' + out.map(o => `<option value="${esc(o.file)}">${esc(o.id.split('/').pop())}</option>`).join('');
+      }
+      $('cpOpen').onchange = async ev => {
+        const file = ev.target.value; if (!file) return; if (CP.dirty && !confirm('Open another song? What you changed since saving is lost.')) { ev.target.value = ''; return; }
+        try { const f = await auFileOf(S.cur, file); CP.pr = JSON.parse(await f.text()); CP.sel = 0; CP.dirty = false; $('cpStat').textContent = ''; cpStop(); cpRender(); } catch (e) { toast('Could not open it: ' + e.message); } ev.target.value = '';
+      };
+      $('auComposer').onclick = cpOpenUi;
       requestAnimationFrame(frame);
       window.GE = S; // for debugging in the console
     })();

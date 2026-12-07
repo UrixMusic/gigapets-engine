@@ -82,6 +82,13 @@ namespace gp
 
         bool ready() const { return dev_ != 0; }
 
+        // A MIDI file as sound with the ROM's and the mods' instruments, no sound device needed (--render-midi, the editor's composer).
+        bool renderMidiFile(const ModSound &m, PcmData &out, std::string &why)
+        {
+            syncCustom();
+            return renderMidi(m, out, why);
+        }
+
         // The game's own sounds, decoded from the ROM. A wav file in the audio folder still wins (mods). The ROM must
         // outlive the Audio.
         void setRom(const Rom &rom)
