@@ -27,9 +27,11 @@
     .cpmain { flex: 1; min-height: 0; display: flex }
     .cpside { width: 260px; padding: 8px; overflow: auto; border-right: 1px solid var(--bd); background: var(--pn) }
     .cpwork { flex: 1; min-width: 0; display: flex; flex-direction: column }
+    .cptitle { flex-wrap: wrap; row-gap: 4px } .cptitle label { white-space: nowrap }
     .cptitle { padding: 6px 10px; display: flex; gap: 10px; align-items: center; background: var(--pn2) }
     .cproll { flex: 1; min-height: 120px; overflow: auto; background: #0d1226; position: relative }
     .cppl { height: 210px; overflow: auto; background: #0d1226; border-top: 1px solid var(--bd); position: relative }
+    #cpVelLane { position: sticky !important; bottom: 0; left: 0; z-index: 2; cursor: ns-resize }
     #cpRollRuler, #cpPlRuler { position: sticky !important; top: 0; z-index: 2; cursor: pointer }
     .cphead { position: absolute; top: 0; width: 2px; background: #ffcc4d; pointer-events: none; z-index: 3; display: none }
     #cpPats .cpp { padding: 5px 8px; margin: 3px 0; border-radius: 6px; border: 1px solid var(--bd); cursor: pointer; display: flex; gap: 6px; align-items: center }
@@ -371,11 +373,11 @@
         <div id="cpPats"></div>
         <div class="row"><button id="cpPatAdd">+ Pattern</button><button id="cpPatDup">Copy</button><button id="cpPatDel">Delete</button></div>
         <div id="cpPatForm"></div>
-        <div class="hint"><b>Piano roll:</b> click to put a note in (drag to make it longer; Snap picks the grid, triplets and quintuplets too), click a note to use its length for new ones, drag its right end to stretch it, right-click deletes. <b>Playlist:</b> click to place the chosen pattern, drag its right end to make the clip longer, Shift-drag sideways to place several in a row, drag it to move, right-click deletes. <b>Ctrl-drag</b> draws a selection box in either; then drag to move, drag an end to stretch all, Ctrl+C / Ctrl+V copy (pastes where the mouse is), Delete, Esc. Click a ruler to set where playing starts (the orange marker). Space plays the pattern or the song, whichever you touched last. The sound is made by the game's own player with the ROM's and your instruments, so it takes a second.</div>
+        <div class="hint"><b>Piano roll:</b> click to put a note in (drag to make it longer; Snap picks the grid, triplets and quintuplets too), click a note to use its length for new ones, drag its right end to stretch it, right-click deletes. <b>Playlist:</b> click to place the chosen pattern, drag its right end to make the clip longer, Shift-drag sideways to place several in a row, drag it to move, right-click deletes. <b>Ctrl-drag</b> draws a selection box in either; then drag to move, drag an end to stretch all, Ctrl+C / Ctrl+V copy (pastes where the mouse is), Delete, Esc. The strip under the roll is velocity (drag a bar, or drag across to paint; with notes selected, drag one to change them all). Slide mode: click inside a note to add a node (where the note should have glided to by then), drag nodes, right-click removes, and pick an easing and its strength. Click a ruler to set where playing starts (the orange marker). Space plays the pattern or the song, whichever you touched last. The sound is made by the game's own player with the ROM's and your instruments, so it takes a second.</div>
       </div>
       <div class="cpwork">
-        <div class="cptitle"><b id="cpRollTitle">Piano roll</b> <label>New notes are <input id="cpLen" type="number" min="0.1" max="64" step="any" value="4" style="width:4.5em"> steps long</label> <span class="hint">click a note to use its length</span> <button id="cpUp">Higher</button><button id="cpDown">Lower</button></div>
-        <div class="cproll"><canvas id="cpRollRuler" title="Click or drag to set where playing starts"></canvas><canvas id="cpRoll"></canvas><div class="cphead" id="cpRollHead"></div></div>
+        <div class="cptitle"><b id="cpRollTitle">Piano roll</b> <label>New notes are <input id="cpLen" type="number" min="0.1" max="64" step="any" value="4" style="width:4.5em"> steps long</label> <label>loud <input id="cpVel" type="number" min="1" max="127" value="100" style="width:4.6em"></label> <span class="hint">click a note to use its length and loudness</span> <label class="chip"><input type="checkbox" id="cpSlideMode"><span>Slide mode</span></label><span id="cpNodeUi" style="display:none"> <select id="cpEase"></select> <label>strength <input id="cpEaseK" type="range" min="0" max="100" style="width:90px;vertical-align:middle"></label> <button id="cpNodeDel">Remove node</button></span> <button id="cpUp">Higher</button><button id="cpDown">Lower</button></div>
+        <div class="cproll"><canvas id="cpRollRuler" title="Click or drag to set where playing starts"></canvas><canvas id="cpRoll"></canvas><canvas id="cpVelLane" title="Velocity: drag a bar (drag across to paint)"></canvas><div class="cphead" id="cpRollHead"></div></div>
         <div class="cptitle"><b>Playlist</b> <span id="cpPlHint" class="hint"></span> <button id="cpTrAdd">+ Track</button></div>
         <div class="cppl"><canvas id="cpPlRuler" title="Click or drag to set where playing starts"></canvas><canvas id="cpPl"></canvas><div class="cphead" id="cpPlHead"></div></div>
       </div>
@@ -1307,9 +1309,9 @@
         notes.forEach((n, i) => { n.s = orig[i].s + ds; n.p = orig[i].p + dp; }); return true;
     }
     function cpResizeNotes(notes, origLens, d, min) { notes.forEach((n, i) => { n.l = Math.round(Math.max(min || 1, origLens[i] + d) * CP_TICKS) / CP_TICKS; }); }
-    function cpCopyNotes(notes) { if (!notes.length) return null; const s0 = Math.min(...notes.map(n => n.s)), p0 = Math.max(...notes.map(n => n.p)); return { kind: 'notes', items: notes.map(n => ({ s: n.s - s0, p: n.p - p0, l: n.l, v: n.v })) }; }
+    function cpCopyNotes(notes) { if (!notes.length) return null; const s0 = Math.min(...notes.map(n => n.s)), p0 = Math.max(...notes.map(n => n.p)); return { kind: 'notes', items: notes.map(n => ({ s: n.s - s0, p: n.p - p0, l: n.l, v: n.v, sl: n.sl ? JSON.parse(JSON.stringify(n.sl)) : undefined })) }; }
     // the copied notes with their top-left corner at step s, pitch p; the new notes
-    function cpPasteNotes(pat, cb, s, p) { const out = []; for (const it of cb.items) { const n = cpAddNote(pat, s + it.s, p + it.p, it.l, it.v); if (n) out.push(n); } return out; }
+    function cpPasteNotes(pat, cb, s, p) { const out = []; for (const it of cb.items) { const n = cpAddNote(pat, s + it.s, p + it.p, it.l, it.v); if (n) { if (it.sl) n.sl = JSON.parse(JSON.stringify(it.sl)); out.push(n); } } return out; }
     function cpAddPattern(pr, inst) { pr.patterns.push(cpPattern(pr.patterns.length + 1, inst)); return pr.patterns.length - 1; }
     function cpDeletePattern(pr, i) { if (pr.patterns.length < 2) return false; pr.patterns.splice(i, 1); pr.clips = pr.clips.filter(c => c.pat !== i); for (const c of pr.clips) if (c.pat > i) c.pat--; return true; }
     function cpDuplicatePattern(pr, i) { const p = pr.patterns[i]; pr.patterns.push({ ...p, name: p.name + ' copy', notes: p.notes.map(n => ({ ...n })) }); return pr.patterns.length - 1; }
@@ -1336,44 +1338,79 @@
     // the song with only pattern i, placed once (to listen to a pattern on its own)
     const cpPatternSong = (pr, i) => ({ ...pr, tracks: 1, patterns: [pr.patterns[i]], clips: [{ pat: 0, track: 0, at: 0 }] });
     // a single note on an instrument, as a one-bar MIDI file (to hear what is being placed)
-    function cpAuditionMidi(inst, p) { return cpMidi({ name: 'note', bpm: 200, loop: false, tracks: 1, patterns: [{ name: 'n', inst, notes: [{ s: 0, l: 4, p, v: 100 }] }], clips: [{ pat: 0, track: 0, at: 0 }] }); }
+    function cpAuditionMidi(inst, p, v, sl) { return cpMidi({ name: 'note', bpm: 200, loop: false, tracks: 1, patterns: [{ name: 'n', inst, notes: [{ s: 0, l: 4, p, v: v || 100, sl }] }], clips: [{ pat: 0, track: 0, at: 0 }] }); }
     const cpSongSteps = pr => pr.clips.reduce((m, c) => Math.max(m, cpClipEnd(pr, c)), 0);
+    // ---- velocity and slides ----
+    // a note's slide: note.sl = [{ at, p, e, k }]: a ramp through nodes, each reached `at` (0..1 of the note's length, after the one before) at semitone offset p from the note's own
+    // pitch, getting there the way the ease e ('linear' | 'in' | 'out' | 'smooth') says, with strength k (0..1; 0 is a straight line)
+    const CP_EASES = [['linear', 'Linear'], ['in', 'Ease in (slow start)'], ['out', 'Ease out (fast start)'], ['smooth', 'Smooth (S-curve)']], CP_BEND = 24; // semitones either way the bend reaches
+    function cpEase(e, k, u) {
+        u = Math.max(0, Math.min(1, u)); const p = 1 + 4 * Math.max(0, Math.min(1, k === undefined ? 0.5 : k));
+        if (e === 'in') return Math.pow(u, p); if (e === 'out') return 1 - Math.pow(1 - u, p);
+        if (e === 'smooth') return u < 0.5 ? 0.5 * Math.pow(2 * u, p) : 1 - 0.5 * Math.pow(2 * (1 - u), p); return u;
+    }
+    // how many semitones above its pitch the note is, at u (0..1) of its length
+    function cpSlideAt(note, u) {
+        let pa = 0, pp = 0; for (const nd of note.sl || []) { if (u <= nd.at) return pp + (nd.p - pp) * cpEase(nd.e, nd.k, (u - pa) / Math.max(1e-9, nd.at - pa)); pa = nd.at; pp = nd.p; } return pp;
+    }
+    // a node at u (a node that close to another one is changed instead), kept in order; the node
+    function cpSlideAdd(note, at, p, e, k) {
+        at = Math.max(0.02, Math.min(1, at)); p = Math.max(-CP_BEND, Math.min(CP_BEND, p)); note.sl = note.sl || [];
+        let nd = note.sl.find(x => Math.abs(x.at - at) < 0.01); if (!nd) { nd = { at, p, e: e || 'smooth', k: k === undefined ? 0.5 : k }; note.sl.push(nd); } else nd.p = p;
+        note.sl.sort((a, b) => a.at - b.at); return nd;
+    }
+    function cpSlideRemove(note, nd) { note.sl = (note.sl || []).filter(x => x !== nd); if (!note.sl.length) delete note.sl; }
     // the MIDI file (a Uint8Array), or { error }. One track per instrument, each on its own channel (the drums on 10), named so the game picks the instrument.
+    // A note with a slide gets a channel of its own while it sounds (a pitch bend moves a whole channel), with the bend range set to 24 semitones.
     function cpMidi(pr) {
         const bytes = [], u16 = v => bytes.push(v >> 8 & 255, v & 255), u32 = v => bytes.push(v >>> 24 & 255, v >> 16 & 255, v >> 8 & 255, v & 255);
         const vlq = v => { const b = [v & 127]; v >>= 7; while (v) { b.unshift(v & 127 | 128); v >>= 7; } return b; };
         const steps = cpSongSteps(pr), bars = Math.ceil(steps / CP_STEPS - 1e-6); if (!steps) return { error: 'Put a pattern in the playlist first.' };
-        const by = new Map(); // inst -> [{ t, on, p, v }]
+        const by = new Map(), sl = new Map(); // inst -> [{ t, o, d }] (o: the order at one tick); inst -> the notes with a slide
+        const vel = v => Math.max(1, Math.min(127, v | 0 || 100));
         for (const c of pr.clips) {
             const pat = pr.patterns[c.pat]; if (!pat) continue; const evs = by.get(pat.inst) || by.set(pat.inst, []).get(pat.inst), len = cpClipLen(pr, c);
             for (const n of pat.notes) {
                 const a = n.s; if (a >= len - 1e-6) continue; const b = Math.min(a + n.l, len);
-                const t0 = Math.round((c.at + a) * CP_TICKS), t1 = Math.max(t0 + 1, Math.round((c.at + b) * CP_TICKS)); evs.push({ t: t0, on: true, p: n.p, v: n.v }, { t: t1, on: false, p: n.p, v: 0 });
+                const t0 = Math.round((c.at + a) * CP_TICKS), t1 = Math.max(t0 + 1, Math.round((c.at + b) * CP_TICKS));
+                if (n.sl && n.sl.length && pat.inst !== 'drums') (sl.get(pat.inst) || sl.set(pat.inst, []).get(pat.inst)).push({ n, t0, t1, full: Math.max(1, Math.round(n.l * CP_TICKS)) });
+                else evs.push({ t: t0, o: 2, d: [0x90, n.p & 127, vel(n.v)] }, { t: t1, o: 0, d: [0x80, n.p & 127, 0] });
             }
         }
-        if (![...by.values()].some(e => e.length)) return { error: 'There are no notes in the patterns you placed.' };
-        const total = bars * CP_STEPS * CP_TICKS, trk = () => { const d = []; return { d, text: (t, s) => d.push(0, 255, t, ...vlq(s.length), ...[...s].map(ch => ch.charCodeAt(0) & 127)) }; };
-        const chunks = [];
+        if (![...by.values()].some(e => e.length) && !sl.size) return { error: 'There are no notes in the patterns you placed.' };
+        const total = bars * CP_STEPS * CP_TICKS, names = [], chunks = [];
+        const text = (d, t, s) => d.push(0, 255, t, ...vlq(s.length), ...[...s].map(ch => ch.charCodeAt(0) & 127));
         { // the tempo track
-            const { d, text } = trk(); text(3, pr.name || 'song'); const us = Math.round(60000000 / Math.max(20, Math.min(400, pr.bpm || 120)));
+            const d = []; text(d, 3, pr.name || 'song'); const us = Math.round(60000000 / Math.max(20, Math.min(400, pr.bpm || 120)));
             d.push(0, 255, 81, 3, us >> 16 & 255, us >> 8 & 255, us & 255, 0, 255, 88, 4, 4, 2, 24, 8);
             if (pr.loop) { d.push(...vlq(total), 255, 6, 8, ...[...'loop end'].map(ch => ch.charCodeAt(0))); d.push(0, 255, 47, 0); } else d.push(...vlq(total), 255, 47, 0);
             chunks.push(d);
         }
-        let ch = 0; const names = [];
-        for (const [inst, evs] of by) {
-            if (!evs.length) continue; let channel;
-            if (inst === 'drums') channel = 9; else { if (ch === 9) ch++; if (ch > 15) return { error: 'A song can use 15 instruments at most.' }; channel = ch++; }
-            const { d, text } = trk(); const m = /^i(\d+)$/.exec(inst), nm = m ? 'Track ' + (names.length + 1) + ' [i' + m[1] + ']' : inst === 'drums' ? 'Drums' : '[' + inst + ']'; names.push(nm); text(3, nm);
-            evs.sort((a, b) => a.t - b.t || (a.on ? 1 : 0) - (b.on ? 1 : 0)); let last = 0;
-            for (const e of evs) { d.push(...vlq(e.t - last), (e.on ? 0x90 : 0x80) | channel, e.p & 127, e.on ? Math.max(1, Math.min(127, e.v | 0)) : 0); last = e.t; }
-            d.push(...vlq(Math.max(0, total - last)), 255, 47, 0); chunks.push(d);
+        let ch = 0;
+        const track = (inst, evs) => { // one chunk, on the next free channel
+            let channel; if (inst === 'drums') channel = 9; else { if (ch === 9) ch++; if (ch > 15) return false; channel = ch++; }
+            const d = [], m = /^i(\d+)$/.exec(inst), nm = m ? 'Track ' + (names.length + 1) + ' [i' + m[1] + ']' : inst === 'drums' ? 'Drums' : '[' + inst + ']'; names.push(nm); text(d, 3, nm);
+            evs.sort((a, b) => a.t - b.t || a.o - b.o); let last = 0;
+            for (const e of evs) { d.push(...vlq(e.t - last), (e.d[0] & 0xf0) | channel, ...e.d.slice(1)); last = e.t; }
+            d.push(...vlq(Math.max(0, total - last)), 255, 47, 0); chunks.push(d); return true;
+        };
+        const tooMany = { error: 'A song can use 15 instruments at most (a note with a slide needs a channel of its own while it sounds).' };
+        for (const [inst, evs] of by) if (evs.length && !track(inst, evs)) return tooMany;
+        for (const [inst, list] of sl) { // slides: lanes of notes that do not overlap, one channel each
+            list.sort((a, b) => a.t0 - b.t0); const lanes = [];
+            for (const s of list) { let lane = lanes.find(l => l.end <= s.t0); if (!lane) lanes.push(lane = { end: 0, evs: [{ t: 0, o: -1, d: [0xb0, 101, 0] }, { t: 0, o: -1, d: [0xb0, 100, 0] }, { t: 0, o: -1, d: [0xb0, 6, CP_BEND] }, { t: 0, o: -1, d: [0xb0, 38, 0] }] });
+                lane.end = s.t1; lane.evs.push({ t: s.t0, o: 2, d: [0x90, s.n.p & 127, vel(s.n.v)] }, { t: s.t1, o: 0, d: [0x80, s.n.p & 127, 0] });
+                let prev = 8192; const bend = (t, semis) => { const v = Math.max(0, Math.min(16383, 8192 + Math.round(semis / CP_BEND * 8192))); if (v !== prev) { lane.evs.push({ t, o: 1, d: [0xe0, v & 127, v >> 7 & 127] }); prev = v; } };
+                for (let t = s.t0 + 10; t < s.t1; t += 10) bend(t, cpSlideAt(s.n, (t - s.t0) / s.full));
+                bend(s.t1, cpSlideAt(s.n, Math.min(1, (s.t1 - s.t0) / s.full))); if (prev !== 8192) lane.evs.push({ t: s.t1, o: 1, d: [0xe0, 0, 64] }); // (the channel is straight again for the next note)
+            }
+            for (const l of lanes) if (!track(inst, l.evs)) return tooMany;
         }
         bytes.push(0x4d, 0x54, 0x68, 0x64); u32(6); u16(1); u16(chunks.length); u16(CP_DIV);
         for (const d of chunks) { bytes.push(0x4d, 0x54, 0x72, 0x6b); u32(d.length); for (const b of d) bytes.push(b); }
         return { bytes: Uint8Array.from(bytes), bars };
     }
-    if (typeof module !== 'undefined') module.exports = { cpNew, cpPattern, cpFix, cpIsDrums, cpPatLen, cpClipLen, cpClipEnd, cpNoteAt, cpAddNote, cpRemoveNotes, cpMoveNotes, cpResizeNotes, cpCopyNotes, cpPasteNotes, cpAddPattern, cpDeletePattern, cpDuplicatePattern, cpClearOverlaps, cpPlaceClip, cpClipAt, cpMoveClips, cpResizeClips, cpCopyClips, cpPasteClips, cpSongSteps, cpMidi, cpPatternSong, cpAuditionMidi, CP_STEPS, CP_BEAT, edMoveSpot, edSpawnPoint, edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
+    if (typeof module !== 'undefined') module.exports = { cpNew, cpPattern, cpFix, cpIsDrums, cpPatLen, cpClipLen, cpClipEnd, cpNoteAt, cpAddNote, cpRemoveNotes, cpMoveNotes, cpResizeNotes, cpCopyNotes, cpPasteNotes, cpAddPattern, cpDeletePattern, cpDuplicatePattern, cpClearOverlaps, cpPlaceClip, cpClipAt, cpMoveClips, cpResizeClips, cpCopyClips, cpPasteClips, cpSongSteps, cpMidi, cpPatternSong, cpAuditionMidi, CP_EASES, cpEase, cpSlideAt, cpSlideAdd, cpSlideRemove, CP_STEPS, CP_BEAT, edMoveSpot, edSpawnPoint, edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -3668,7 +3705,9 @@ camera.zoom(${zm}, ${n})` : '') + `
         document.querySelector('input[name=tool][value=place]').click(); toast('Click the map to put ' + S.npcArm.name + ' down.');
       };
       // ---- composer: patterns and a playlist -> a MIDI file the game plays (the core's cp* functions) ----
-      const CP = S.cp = { pr: null, sel: 0, len: 4, snapKey: '1', start: { roll: 0, pl: 0 }, mode: 'song', snd: null, t0: 0, selNotes: new Set(), selClips: new Set(), clipboard: null, focus: 'roll', hov: { roll: null, pl: null } };
+      $('cpEase').innerHTML = CP_EASES.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+      $('cpEase').value = 'smooth';
+      const CP = S.cp = { pr: null, sel: 0, len: 4, snapKey: '1', vel: 100, slideMode: false, node: null, start: { roll: 0, pl: 0 }, mode: 'song', snd: null, t0: 0, selNotes: new Set(), selClips: new Set(), clipboard: null, focus: 'roll', hov: { roll: null, pl: null } };
       const ROM_INST = ['Vibraphone', 'Acoustic bass', 'Piano', 'Piano (bright)', 'Flute', 'Pizzicato strings', 'Harp-like pizzicato', 'Clarinet', 'Steel guitar', 'Synth voice (slow)', 'Synth voice', 'Strings', 'Orchestra hit', 'Trumpet'];
       const ROM_DRUM = ['Pedal hi-hat', 'Bass drum', 'Low bongo', 'Snare', 'Low conga', 'Side stick', 'Crash cymbal', 'Electric snare', 'Tambourine', 'Maracas', 'Hand clap', 'Low agogo'];
       const cpInsts = () => [...ROM_INST.map((n, i) => ({ id: 'i' + i, label: i + ': ' + n })), ...Object.values(S.W ? S.W.audio.instrument : {}).filter(r => r.added).map(r => ({ id: r.id, label: r.id.split('/').pop() + ' (' + r.src + ')' })), { id: 'drums', label: 'Drums' }];
@@ -3684,11 +3723,11 @@ camera.zoom(${zm}, ${n})` : '') + `
       const cpRollSteps = pat => Math.max(2 * CP_STEPS, cpPatLen(pat) + CP_STEPS), cpPlBars = () => Math.max(16, Math.ceil(cpSongSteps(CP.pr) / CP_STEPS) + 4);
       // hearing a note as it is put in: rendered by the game's own player (api/render), kept by instrument and pitch until the composer is opened again
       const cpAud = new Map(); let cpAudSrc = null, cpAudTok = 0;
-      async function cpAudition(inst, p) {
-        const tok = ++cpAudTok, key = inst + '|' + p;
+      async function cpAudition(inst, p, v, sl) {
+        const tok = ++cpAudTok, key = inst + '|' + p + '|' + (v || 100) + '|' + (sl ? JSON.stringify(sl) : '');
         try {
           let buf = cpAud.get(key);
-          if (!buf) { const r = cpAuditionMidi(inst, p), resp = await fetch('api/render', { method: 'POST', body: r.bytes }); if (!resp.ok) return; buf = await audioCtx().decodeAudioData(await resp.arrayBuffer()); cpAud.set(key, buf); }
+          if (!buf) { const r = cpAuditionMidi(inst, p, v, sl), resp = await fetch('api/render', { method: 'POST', body: r.bytes }); if (!resp.ok) return; buf = await audioCtx().decodeAudioData(await resp.arrayBuffer()); cpAud.set(key, buf); }
           if (tok !== cpAudTok) return; const c = audioCtx(); if (c.state === 'suspended') c.resume();
           if (cpAudSrc) { try { cpAudSrc.stop(); } catch (e) { /* over */ } }
           const src = c.createBufferSource(); src.buffer = buf; src.connect(c.destination); src.start(); cpAudSrc = src;
@@ -3701,10 +3740,10 @@ camera.zoom(${zm}, ${n})` : '') + `
         setTimeout(() => { document.querySelector('.cproll').scrollTop = (107 - 76) * RH; }, 0);
       }
       function cpRender() {
-        const pr = CP.pr; if (CP.sel >= pr.patterns.length) CP.sel = 0; $('cpName').value = pr.name; $('cpBpm').value = pr.bpm; $('cpLoop').checked = pr.loop; $('cpLen').value = CP.len; $('cpSnap').innerHTML = SNAPS.map(([k, n]) => `<option value="${k}"${k === CP.snapKey ? ' selected' : ''}>${n}</option>`).join('');
+        const pr = CP.pr; if (CP.sel >= pr.patterns.length) CP.sel = 0; $('cpName').value = pr.name; $('cpBpm').value = pr.bpm; $('cpLoop').checked = pr.loop; $('cpLen').value = CP.len; $('cpVel').value = CP.vel; $('cpSnap').innerHTML = SNAPS.map(([k, n]) => `<option value="${k}"${k === CP.snapKey ? ' selected' : ''}>${n}</option>`).join('');
         const bars = p => cpPatLen(p) / CP_STEPS;
         $('cpPats').innerHTML = pr.patterns.map((p, i) => `<div class="cpp${i === CP.sel ? ' on' : ''}" data-i="${i}"><i style="background:${cpColor(i)}"></i>${esc(p.name)} <span class="hint">${bars(p)} bar${bars(p) > 1 ? 's' : ''}</span></div>`).join('');
-        const pat = cpPat(), insts = cpInsts();
+        const pat = cpPat(), insts = cpInsts(); if (CP.node && !pat.notes.includes(CP.node.n)) CP.node = null; cpNodeUi();
         $('cpPatForm').innerHTML = `<div class="row"><label>Name <input id="cpPN" value="${esc(pat.name)}" style="width:9em"></label></div>
           <div class="row"><label>Instrument <select id="cpPI">${insts.map(x => `<option value="${esc(x.id)}"${x.id === pat.inst ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label></div>
           <div class="hint">${bars(pat)} bar${bars(pat) > 1 ? 's' : ''} long, as far as its notes reach; stretch its clip in the playlist for room after it.</div>`;
@@ -3728,12 +3767,28 @@ camera.zoom(${zm}, ${n})` : '') + `
         const idx = new Map(rows.map((r, i) => [r.p, i])), col = cpColor(CP.sel);
         for (const n of pat.notes) {
             const i = idx.get(n.p); if (i === undefined) continue; const sel = CP.selNotes.has(n);
-            g.fillStyle = col; g.fillRect(KW + n.s * RW + 1, i * RH + 1, n.l * RW - 2, RH - 3); g.fillStyle = '#0006'; g.fillRect(KW + n.s * RW + 1, i * RH + RH - 3, n.l * RW - 2, 1);
+            g.globalAlpha = 0.3 + 0.7 * (n.v || 100) / 127; g.fillStyle = col; g.fillRect(KW + n.s * RW + 1, i * RH + 1, n.l * RW - 2, RH - 3); g.globalAlpha = 1; g.fillStyle = '#0006'; g.fillRect(KW + n.s * RW + 1, i * RH + RH - 3, n.l * RW - 2, 1);
             if (!cpIsDrums(pat)) { g.fillStyle = '#0005'; g.fillRect(KW + (n.s + n.l) * RW - 4, i * RH + 1, 3, RH - 3); }
             if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(KW + n.s * RW + 1, i * RH + 1, n.l * RW - 2, RH - 3); }
         }
+        if (!cpIsDrums(pat)) for (const n of pat.notes) if (n.sl && n.sl.length) { // slides: the curve the note follows, and (in slide mode) its nodes
+            g.strokeStyle = '#fff'; g.lineWidth = CP.slideMode ? 2 : 1.5; g.beginPath();
+            for (let k = 0; k <= 48; k++) { const u = k / 48, x = KW + (n.s + u * n.l) * RW, y = (107 - (n.p + cpSlideAt(n, u))) * RH + RH / 2; if (k) g.lineTo(x, y); else g.moveTo(x, y); }
+            g.stroke();
+            if (CP.slideMode) for (const nd of n.sl) { const x = KW + (n.s + nd.at * n.l) * RW, y = (107 - (n.p + nd.p)) * RH + RH / 2, on = CP.node && CP.node.nd === nd; g.fillStyle = on ? '#ff9a3c' : '#fff'; g.fillRect(x - 4, y - 4, 8, 8); g.strokeStyle = '#10142c'; g.lineWidth = 1; g.strokeRect(x - 4.5, y - 4.5, 9, 9); }
+        }
         if (drag && drag.kind === 'rect' && drag.cv === 'roll') cpDrawRect();
-        cpDrawRuler('roll');
+        cpDrawRuler('roll'); cpDrawLane();
+      }
+      const LH = 72; // the velocity lane under the roll
+      const cpVelY = v => LH - 6 - (v / 127) * (LH - 14);
+      function cpDrawLane() {
+        const pat = cpPat(), main = $('cpRoll'), cv = $('cpVelLane'); cv.width = main.width; cv.height = LH; const g = cv.getContext('2d'), col = cpColor(CP.sel);
+        g.fillStyle = '#10152e'; g.fillRect(0, 0, cv.width, LH); g.fillStyle = '#262b47'; g.fillRect(0, 0, KW - 2, LH); g.fillStyle = '#cfd3ea'; g.font = '10px system-ui, sans-serif'; g.textBaseline = 'middle'; g.fillText('Velocity', 6, 10);
+        for (const v of [32, 64, 96, 127]) { g.fillStyle = '#252d52'; g.fillRect(KW, cpVelY(v), cv.width - KW, 1); g.fillStyle = '#6d7399'; g.fillText(String(v), 8, cpVelY(v)); }
+        const steps = cpRollSteps(pat); for (let s = 0; s <= steps; s += CP_BEAT) { g.fillStyle = s % CP_STEPS === 0 ? '#8b90ad' : '#2b3358'; g.fillRect(KW + s * RW, 0, 1, LH); }
+        for (const n of pat.notes) { const x = KW + n.s * RW + 3, y = cpVelY(n.v || 100), sel = CP.selNotes.has(n); g.fillStyle = col; g.fillRect(x - 1, y, 3, LH - 6 - y); g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); } }
+        if (drag && drag.kind === 'vel') { g.fillStyle = '#ffcc4d'; g.fillText(String(drag.show), Math.min(cv.width - 30, drag.tx + 8), Math.max(10, cpVelY(drag.show) - 8)); }
       }
       const cpClipRect = c => ({ x: PLW + c.at * PS, y: c.track * PH, w: cpClipLen(CP.pr, c) * PS, h: PH });
       function cpDrawPl() {
@@ -3759,6 +3814,28 @@ camera.zoom(${zm}, ${n})` : '') + `
       let drag = null;
       const cpRedraw = () => { cpDrawRoll(); cpDrawPl(); };
       function cpDirty() { CP.dirty = true; $('cpStat').textContent = 'not saved to the mod yet'; }
+      // ---- slides: nodes ----
+      function cpNodeHit(pat, x, y) {
+        for (const n of pat.notes) for (const nd of n.sl || []) { const nx = KW + (n.s + nd.at * n.l) * RW, ny = (107 - (n.p + nd.p)) * RH + RH / 2; if (Math.abs(x - nx) <= 7 && Math.abs(y - ny) <= 7) return { n, nd }; }
+        return null;
+      }
+      function cpNodeUi() { const on = CP.slideMode && CP.node; $('cpNodeUi').style.display = on ? '' : 'none'; if (on) { $('cpEase').value = CP.node.nd.e || 'smooth'; $('cpEaseK').value = Math.round((CP.node.nd.k === undefined ? 0.5 : CP.node.nd.k) * 100); } }
+      $('cpSlideMode').onchange = ev => { CP.slideMode = ev.target.checked; CP.node = null; cpNodeUi(); cpDrawRoll(); };
+      const cpNodeChanged = () => { const nd = CP.node && CP.node.nd; if (!nd) return; nd.e = $('cpEase').value; nd.k = +$('cpEaseK').value / 100; cpDrawRoll(); cpDirty(); };
+      $('cpEase').onchange = () => { cpNodeChanged(); const m = CP.node; if (m) cpAudition(cpPat().inst, m.n.p, m.n.v, m.n.sl); };
+      $('cpEaseK').oninput = cpNodeChanged; $('cpEaseK').onchange = () => { const m = CP.node; if (m) cpAudition(cpPat().inst, m.n.p, m.n.v, m.n.sl); };
+      $('cpNodeDel').onclick = () => { if (CP.node) { cpSlideRemove(CP.node.n, CP.node.nd); CP.node = null; cpNodeUi(); cpDrawRoll(); cpDirty(); } };
+      $('cpVel').onchange = ev => { CP.vel = Math.max(1, Math.min(127, Math.round(+ev.target.value) || 100)); ev.target.value = CP.vel; };
+      // ---- velocity lane ----
+      const cpVelAt = y => Math.max(1, Math.min(127, Math.round((LH - 6 - y) / (LH - 14) * 127)));
+      $('cpVelLane').onmousedown = ev => {
+        if (ev.button !== 0) return; const pat = cpPat(), { x, y } = cpCell(ev, $('cpVelLane')); CP.focus = 'roll'; let best = null, bd = 1e9;
+        for (const n of pat.notes) { const dx = Math.abs(x - (KW + n.s * RW + 3)); if (dx <= 8) { const d = dx * 4 + Math.abs(y - cpVelY(n.v || 100)); if (d < bd) { bd = d; best = n; } } }
+        if (!best) return; const group = CP.selNotes.has(best) && CP.selNotes.size > 1 ? [...CP.selNotes] : [best], v = cpVelAt(y);
+        drag = { kind: 'vel', cv: 'roll', notes: group, orig: group.map(n => n.v || 100), base: best, v0: best.v || 100, lastX: x, show: v, tx: x };
+        cpSetVel(drag, v); cpDrawLane();
+      };
+      function cpSetVel(d, v) { const delta = v - d.v0; d.notes.forEach((n, i) => { n.v = d.notes.length > 1 ? Math.max(1, Math.min(127, d.orig[i] + delta)) : v; }); d.show = d.base.v; }
       // ---- piano roll ----
       const cpRowIdx = rows => new Map(rows.map((r, i) => [r.p, i]));
       function cpNoteHit(pat, rows, x, y) {
@@ -3770,15 +3847,24 @@ camera.zoom(${zm}, ${n})` : '') + `
       $('cpRoll').onmousedown = ev => {
         const cv = $('cpRoll'), pat = cpPat(), { x, y } = cpCell(ev, cv), rows = cpRows(), ri = Math.floor(y / RH), row = rows[ri]; CP.focus = 'roll'; if (!row || x < KW) return;
         const gr = snapOf(), s = snapFloor((x - KW) / RW, gr), drums = cpIsDrums(pat), hit = cpNoteHit(pat, rows, x, y);
+        if (CP.slideMode && !drums) { // slide mode: nodes of a note's ramp
+          const nh = cpNodeHit(pat, x, y);
+          if (ev.button === 2) { if (nh) { cpSlideRemove(nh.n, nh.nd); CP.node = null; cpNodeUi(); cpDrawRoll(); cpDirty(); } return; }
+          if (ev.button !== 0) return;
+          if (nh) { CP.node = nh; drag = { kind: 'node', cv: 'roll', n: nh.n, nd: nh.nd }; cpNodeUi(); cpDrawRoll(); return; }
+          if (hit) { const n = hit.n, off = snapRound((x - KW) / RW - n.s, gr), nd = cpSlideAdd(n, off / n.l, row.p - n.p, $('cpEase').value, +$('cpEaseK').value / 100); CP.node = { n, nd }; drag = { kind: 'node', cv: 'roll', n, nd, fresh: true }; cpNodeUi(); cpDrawRoll(); cpDirty(); }
+          else { CP.node = null; cpNodeUi(); cpDrawRoll(); }
+          return;
+        }
         if (ev.button === 2) { if (hit) { const del = CP.selNotes.has(hit.n) ? [...CP.selNotes] : [hit.n]; cpRemoveNotes(pat, del); del.forEach(n => CP.selNotes.delete(n)); cpRender(); cpDirty(); } return; }
         if (ev.button !== 0) return;
         if (ev.ctrlKey || ev.metaKey) { drag = { kind: 'rect', cv: 'roll', x0: x, y0: y, x1: x, y1: y }; return; }
         if (hit) {
-          const group = CP.selNotes.has(hit.n) ? [...CP.selNotes] : [hit.n]; if (!hit.edge) cpAudition(pat.inst, hit.n.p);
+          const group = CP.selNotes.has(hit.n) ? [...CP.selNotes] : [hit.n]; if (!hit.edge) cpAudition(pat.inst, hit.n.p, hit.n.v, hit.n.sl);
           drag = hit.edge ? { kind: 'rsz', cv: 'roll', notes: group, orig: group.map(n => n.l), x0: x }
             : { kind: 'mv', cv: 'roll', notes: group, orig: group.map(n => ({ s: n.s, p: n.p })), x0: x, r0: ri, moved: false, hit: hit.n };
         } else {
-          const n = cpAddNote(pat, s, row.p, drums ? 1 : CP.len); if (!n) return; cpAudition(pat.inst, row.p); CP.selNotes.clear(); drag = { kind: 'rsz', cv: 'roll', notes: [n], orig: [n.l], x0: x, fresh: true }; cpRedraw(); cpDirty();
+          const n = cpAddNote(pat, s, row.p, drums ? 1 : CP.len, CP.vel); if (!n) return; cpAudition(pat.inst, row.p, n.v); CP.selNotes.clear(); drag = { kind: 'rsz', cv: 'roll', notes: [n], orig: [n.l], x0: x, fresh: true }; cpRedraw(); cpDirty();
         }
       };
       $('cpRoll').onmousemove = ev => { if (drag) return; const { x, y } = cpCell(ev, $('cpRoll')), pat = cpPat(), rows = cpRows(), row = rows[Math.floor(y / RH)], hit = cpNoteHit(pat, rows, x, y); $('cpRoll').style.cursor = hit && hit.edge ? 'ew-resize' : hit ? 'grab' : 'default'; if (row && x >= KW) CP.hov.roll = { s: snapFloor((x - KW) / RW, snapOf()), p: row.p }; };
@@ -3803,13 +3889,15 @@ camera.zoom(${zm}, ${n})` : '') + `
       $('cpPl').onmousemove = ev => { if (drag) return; const { x, y } = cpCell(ev, $('cpPl')), hit = cpPlHit(x, y); $('cpPl').style.cursor = hit && hit.edge ? 'ew-resize' : hit ? 'grab' : 'default'; const t = Math.floor(y / PH); if (x >= PLW && t >= 0 && t < CP.pr.tracks) CP.hov.pl = { at: snapFloor((x - PLW) / PS, plSnap()), track: t }; };
       // ---- dragging (both) ----
       window.addEventListener('mousemove', ev => {
-        if (!drag) return; const pat = cpPat(), pr = CP.pr, { x, y } = cpCell(ev, $(drag.cv === 'roll' ? 'cpRoll' : 'cpPl'));
+        if (!drag) return; const pat = cpPat(), pr = CP.pr, { x, y } = cpCell(ev, $(drag.kind === 'vel' ? 'cpVelLane' : drag.cv === 'roll' ? 'cpRoll' : 'cpPl'));
+        if (drag.kind === 'vel') { const v = cpVelAt(y); cpSetVel(drag, v); drag.tx = x; if (drag.notes.length === 1) { const pat2 = cpPat(), lo = Math.min(drag.lastX, x) - 6, hi = Math.max(drag.lastX, x) + 6; for (const n of pat2.notes) { const nx = KW + n.s * RW + 3; if (n !== drag.base && nx >= lo && nx <= hi && Math.abs(x - drag.lastX) > 2) { n.v = v; drag.painted = true; } } } drag.lastX = x; return cpDrawLane(); }
+        if (drag.kind === 'node') { const rows = cpRows(), ri = Math.max(0, Math.min(rows.length - 1, Math.floor(y / RH))), n = drag.n, off = snapRound((x - KW) / RW - n.s, snapOf()); drag.nd.at = Math.max(0.02, Math.min(1, off / n.l)); drag.nd.p = Math.max(-24, Math.min(24, rows[ri].p - n.p)); n.sl.sort((a, b) => a.at - b.at); drag.moved = true; return cpDrawRoll(); }
         if (drag.kind === 'start') { CP.start[drag.cv] = drag.cv === 'roll' ? snapRound(Math.max(0, (x - KW) / RW), snapOf()) : snapRound(Math.max(0, (x - PLW) / PS), plSnap()); return drag.cv === 'roll' ? cpDrawRoll() : cpDrawPl(); }
         if (drag.kind === 'rect') { drag.x1 = x; drag.y1 = y; return drag.cv === 'roll' ? cpDrawRoll() : cpDrawPl(); }
         if (drag.cv === 'roll') {
           const gr = snapOf(), ds = snapRound((x - drag.x0) / RW, gr);
           if (drag.kind === 'rsz') { cpResizeNotes(drag.notes, drag.orig, ds, gr); cpDrawRoll(); if (ds) drag.dragged = true; }
-          else { const rows = cpRows(), ri = Math.max(0, Math.min(rows.length - 1, Math.floor(y / RH))), dp = rows[ri].p - rows[drag.r0].p; if (ds || dp) { if (cpMoveNotes(drag.notes, drag.orig, ds, dp)) { drag.moved = true; if (dp !== drag.lastDp) { drag.lastDp = dp; cpAudition(pat.inst, drag.hit.p); } } cpDrawRoll(); } }
+          else { const rows = cpRows(), ri = Math.max(0, Math.min(rows.length - 1, Math.floor(y / RH))), dp = rows[ri].p - rows[drag.r0].p; if (ds || dp) { if (cpMoveNotes(drag.notes, drag.orig, ds, dp)) { drag.moved = true; if (dp !== drag.lastDp) { drag.lastDp = dp; cpAudition(pat.inst, drag.hit.p + dp, drag.hit.v, drag.hit.sl); } } cpDrawRoll(); } }
         } else if (drag.kind === 'multi') { // the pattern again, end to end, as far as the mouse has gone
           const w = cpPatLen(cpPat()), n = Math.max(1, Math.floor((x - drag.x0) / PS / w + 1e-6) + 1);
           if (n !== drag.n) { drag.n = n; pr.clips = drag.snap.slice(); for (let i = 0; i < n; i++) cpPlaceClip(pr, CP.sel, drag.t, drag.at + i * w); cpDrawPl(); }
@@ -3820,6 +3908,8 @@ camera.zoom(${zm}, ${n})` : '') + `
       });
       window.addEventListener('mouseup', () => {
         if (!drag) return; const d = drag, pat = cpPat(); drag = null;
+        if (d.kind === 'vel') { cpAudition(pat.inst, d.base.p, d.base.v); cpDirty(); cpDrawLane(); return; }
+        if (d.kind === 'node') { const n = d.n, twin = n.sl.find(x => x !== d.nd && Math.abs(x.at - d.nd.at) < 0.01); if (twin) { n.sl = n.sl.filter(x => x !== twin); } cpDirty(); cpAudition(pat.inst, n.p, n.v, n.sl); cpDrawRoll(); return; }
         if (d.kind === 'start') { const m = d.cv === 'roll' ? 'pattern' : 'song'; if (CP.snd && CP.mode === m) { cpStop(); cpStart(m); } else cpRedraw(); return; } // (playing: carry on from the marker)
         if (d.kind === 'rect') {
           const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1), tiny = x1 - x0 < 3 && y1 - y0 < 3;
@@ -3827,7 +3917,7 @@ camera.zoom(${zm}, ${n})` : '') + `
           else { CP.selClips = new Set(tiny ? [] : CP.pr.clips.filter(c => { const r = cpClipRect(c); return r.x < x1 && r.x + r.w > x0 && r.y < y1 && r.y + r.h > y0; })); cpDrawPl(); }
           return;
         }
-        if (d.kind === 'mv' && !d.moved && d.cv === 'roll') { CP.len = d.hit.l; $('cpLen').value = CP.len; } // a click on a note: its length is what new notes get
+        if (d.kind === 'mv' && !d.moved && d.cv === 'roll') { CP.len = d.hit.l; CP.vel = d.hit.v || 100; $('cpLen').value = CP.len; $('cpVel').value = CP.vel; } // a click on a note: its length is what new notes get
         else if (d.kind === 'mv' && !d.moved && d.cv === 'pl') { CP.sel = d.hit.pat; CP.selNotes.clear(); cpRender(); }
         if (d.moved || d.dragged || d.n > 1) cpDirty();
         cpRender();
@@ -3892,6 +3982,7 @@ camera.zoom(${zm}, ${n})` : '') + `
         if (ev.key === 'Escape') { if (CP.selNotes.size || CP.selClips.size) { CP.selNotes.clear(); CP.selClips.clear(); cpRedraw(); } else $('cpClose').click(); ev.preventDefault(); ev.stopPropagation(); return; }
         if (typing) return;
         if (ev.code === 'Space') { ev.preventDefault(); ev.stopPropagation(); cpToggle(CP.focus === 'roll' ? 'pattern' : 'song'); }
+        else if ((ev.key === 'Delete' || ev.key === 'Backspace') && CP.node) { ev.preventDefault(); ev.stopPropagation(); $('cpNodeDel').click(); }
         else if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); ev.stopPropagation(); cpSelDelete(); }
         else if (mod && ev.key.toLowerCase() === 'c') { ev.preventDefault(); ev.stopPropagation(); cpCopy(); }
         else if (mod && ev.key.toLowerCase() === 'v') { ev.preventDefault(); ev.stopPropagation(); cpPaste(); }

@@ -89,6 +89,24 @@ check('a pattern on its own is the song with just that pattern', () => {
   const pr = G.cpNew(); const b = G.cpAddPattern(pr, 'i5'); G.cpAddNote(pr.patterns[b], 20, 60, 2); G.cpPlaceClip(pr, 0, 0, 64);
   const one = G.cpPatternSong(pr, b); assert.strictEqual(G.cpSongSteps(one), 32); assert.strictEqual(pr.clips.length, 2); assert.strictEqual(G.cpMidi(one).bars, 2);
 });
+check('easing: ends meet, curves bend the way they say, strength 0 is a line', () => {
+  for (const e of ['linear', 'in', 'out', 'smooth']) { assert.strictEqual(G.cpEase(e, 0.7, 0), 0); assert.strictEqual(G.cpEase(e, 0.7, 1), 1); let last = -1; for (let u = 0; u <= 1; u += 0.05) { const v = G.cpEase(e, 0.7, u); assert(v >= last - 1e-9); last = v; } assert(Math.abs(G.cpEase(e, 0, 0.3) - 0.3) < 1e-9); }
+  assert(G.cpEase('in', 0.5, 0.5) < 0.5); assert(G.cpEase('out', 0.5, 0.5) > 0.5); assert(Math.abs(G.cpEase('smooth', 0.5, 0.5) - 0.5) < 1e-9);
+});
+check('a slide through nodes: where the note is at each moment', () => {
+  const n = { s: 0, l: 8, p: 60, v: 100 }; G.cpSlideAdd(n, 0.5, 4, 'linear', 0); const last = G.cpSlideAdd(n, 1, -2, 'linear', 0); assert.strictEqual(n.sl.length, 2);
+  assert.strictEqual(G.cpSlideAt(n, 0), 0); assert.strictEqual(G.cpSlideAt(n, 0.25), 2); assert.strictEqual(G.cpSlideAt(n, 0.5), 4); assert.strictEqual(G.cpSlideAt(n, 0.75), 1); assert.strictEqual(G.cpSlideAt(n, 1), -2);
+  assert.strictEqual(G.cpSlideAdd(n, 0.505, 9).p, 9); assert.strictEqual(n.sl.length, 2); G.cpSlideRemove(n, last); G.cpSlideRemove(n, n.sl[0]); assert(!('sl' in n));
+  assert.strictEqual(G.cpSlideAdd(n, 1, 99).p, 24);
+});
+check('velocity is written, and a slide goes on a channel of its own with the bend range set and the bend straightened after', () => {
+  const pr = G.cpNew('s'); pr.clips = []; const pat = pr.patterns[0]; pat.inst = 'i4';
+  const a = G.cpAddNote(pat, 0, 60, 8, 40), b = G.cpAddNote(pat, 0, 67, 8, 127), c = G.cpAddNote(pat, 8, 62, 4, 90); G.cpSlideAdd(a, 1, 12, 'linear', 0); G.cpSlideAdd(c, 1, -3, 'smooth', 0.5);
+  G.cpPlaceClip(pr, 0, 0, 0); const f = readMidi(G.cpMidi(pr).bytes); assert.strictEqual(f.tracks.length, 3); // tempo, the plain note, one lane for both slides (they do not overlap)
+  const plain = f.tracks[1], lane = f.tracks[2]; assert.deepStrictEqual(plain.notes.filter(n => n[1]).map(n => [n[3], n[4]]), [[67, 127]]);
+  assert(/\[i4\]$/.test(lane.name)); assert(plain.notes[0][2] !== lane.notes[0][2]);
+  const ons = lane.notes.filter(n => n[1]).map(n => [n[0], n[3], n[4]]); assert.deepStrictEqual(ons, [[0, 60, 40], [960, 62, 90]]);
+});
 check('no loop: no marker; more than 15 instruments is refused', () => {
   const pr = G.cpNew(); pr.loop = false; G.cpAddNote(pr.patterns[0], 0, 60, 1); const f = readMidi(G.cpMidi(pr).bytes); assert.strictEqual(f.tracks[0].markers.length, 0); assert.strictEqual(f.tracks[0].end, 1920);
   const q = G.cpNew(); q.tracks = 20; q.clips = []; for (let i = 0; i < 16; i++) { const k = i ? G.cpAddPattern(q, 'x:instrument/' + i) : 0; q.patterns[k].inst = 'x:instrument/' + i; G.cpAddNote(q.patterns[k], 0, 60, 1); G.cpPlaceClip(q, k, i, 0); }
