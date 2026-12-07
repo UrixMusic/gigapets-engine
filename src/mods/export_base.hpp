@@ -209,6 +209,12 @@ namespace gp
         }
         out["anims"] = anims;
 
+        // what a befriended pet and a wandering NPC say, from the shared pools (the `friend_pools` minigame record): lists of text ids
+        {
+            const MinigameDef &fp = db.minigameOr("base:minigame/friend_pools");
+            out["pools"] = {{"advice", fp.idList("advice")}, {"defaultLines", fp.idList("defaultLines")}};
+        }
+
         json gates = json::array(); // stat / money guards' barriers (the `gate` record type)
         for (const auto &[gid, area] : db.allAreas())
             for (const GateDef *g : db.gatesIn(area.legacyId))

@@ -205,6 +205,15 @@
         <div class="row"><button id="auAdd" class="primary">Add…</button><button id="auRep">Replace one of the game's…</button></div>
       </div>
     </details>
+    <details id="plPanel">
+      <summary>Dialogue pools <span id="plCount" class="hint"></span></summary>
+      <div class="body">
+        <div class="seg" id="plTabs"></div>
+        <div id="plHint" class="hint"></div>
+        <div id="plRows"></div>
+        <div class="row"><button id="plAdd">Add a line</button><button id="plApply" class="primary">Apply</button><button id="plReset">Back to the game's</button></div>
+      </div>
+    </details>
     <details>
       <summary>Pet colours <span id="pcCount" class="hint"></span></summary>
       <div class="body">
@@ -291,6 +300,8 @@
       for (const id in B.anims || {}) W.anims[id] = { src: 'base', frames: B.anims[id].frames || [] }; // the base NPCs' pictures (a mod's anim of the same id replaces them)
       for (const n of B.npcs) W.npcs.push({ ...n, areaId: legacy[n.area] || null, src: 'base', mods: [] });
       W.items = (B.items || []).map(i => ({ ...i, src: 'base' }));
+      W.pools = clone(B.pools || { advice: [], defaultLines: [] }); // the shared things pets say: lists of text ids
+      W.basePools = clone(W.pools);
       W.audio = { sound: {}, music: {}, instrument: {}, drum: {} }; W.audioInfo = B.audio || { sounds: 96, songs: [], instruments: [], drums: [] };
       AUDIO_NAMES = { sound: {}, music: {} };
       for (const [n, name] of Object.entries(W.audioInfo.sound_names || {})) AUDIO_NAMES.sound[name] = Number(n);
@@ -375,6 +386,15 @@
               }
             }
             break;
+          }
+          case 'minigame': {
+            if (r.id !== FP_ID || !W.pools) break;
+            for (const k of Object.keys(W.pools)) {
+              if (r.lists && Array.isArray(r.lists[k])) W.pools[k] = r.lists[k].filter(x => typeof x === 'string');
+              if (r.list_add && Array.isArray(r.list_add[k])) W.pools[k] = W.pools[k].concat(r.list_add[k].filter(x => typeof x === 'string'));
+              if (r.list_remove && Array.isArray(r.list_remove[k])) W.pools[k] = W.pools[k].filter(x => !r.list_remove[k].includes(x));
+            }
+            note('p:' + r.id, m.id, f.name, 'patch', r); break;
           }
           case 'anim': W.anims[r.id] = { src: m.id, frames: r.frames || [] }; note('x:' + r.id, m.id, f.name, mode, r); break;
           case 'exit': W.exits.push({ ...r, src: m.id }); note('e:' + r.id, m.id, f.name, mode, r); break;
@@ -599,6 +619,7 @@
       for (const [i, c] of Object.entries(rec.set || {})) { const k = +i; if (k >= 0) { while (w.length <= k) w.push(0x8000); w[k] = rgbToWord(c); } }
       return w;
     }
+    const FP_ID = 'base:minigame/friend_pools';
     const machineRec = recs => recs.find(r => r.type === 'minigame' && r.mode === 'patch' && r.id === CM_ID && r.list_add && Array.isArray(r.list_add.presets));
     const offeredIds = recs => { const r = machineRec(recs); return r ? r.list_add.presets.filter(x => typeof x === 'string') : []; };
     // o = { id (to replace one), slug, basedOn, baseWords, words, species (-1 any, 0..2), offer }. Returns the palette's id.
@@ -718,6 +739,31 @@
       let r = rep0; if (!r) { r = { type: 'npc', mode: 'replace', id: n.id }; recs.push(r); }
       Object.assign(r, f); return true;
     }
+    // A shared pool of lines (key 'advice' or 'defaultLines'): `items` is the whole new list, [{ id?, text }] in order. An id whose text is unchanged is kept; a text this mod
+    // wrote is changed in place; anything else gets a new text of the mod's own. One `minigame` patch holds the lists (`lists` replaces a list); a list that comes back to
+    // the base game's own leaves no record. Texts of the mod that are no longer in the list are dropped.
+    function edSetPool(recs, W, modId, key, items) {
+      items = items.filter(it => (it.text || '').trim());
+      if (!items.length) throw new Error('a pool needs at least one line');
+      if (items.length > 500) throw new Error('a pool holds at most 500 lines');
+      let rec = recs.find(r => r.type === 'minigame' && r.mode === 'patch' && r.id === FP_ID);
+      const before = rec && rec.lists && rec.lists[key] || [];
+      const ids = items.map(it => {
+        if (it.id && it.text === (W.texts[it.id] !== undefined ? W.texts[it.id] : '')) return it.id;
+        const mine = it.id && find(recs, 'text', 'add', it.id);
+        if (mine) { mine.text = it.text; return it.id; }
+        const tid = nextId(recs, W, modId, 'str'); recs.push({ type: 'text', mode: 'add', id: tid, text: it.text }); return tid;
+      });
+      for (const old of before) if (!ids.includes(old)) { const t = recs.findIndex(r => r.type === 'text' && r.mode === 'add' && r.id === old); if (t >= 0) recs.splice(t, 1); }
+      const baseIds = (W.basePools || {})[key] || [];
+      const same = ids.length === baseIds.length && ids.every((id, i) => id === baseIds[i]);
+      if (!rec && same) return;
+      if (!rec) { rec = { type: 'minigame', mode: 'patch', id: FP_ID }; recs.push(rec); }
+      rec.lists = rec.lists || {};
+      if (same) delete rec.lists[key]; else rec.lists[key] = ids;
+      if (!Object.keys(rec.lists).length) delete rec.lists;
+      if (!rec.lists && !rec.list_add && !rec.list_remove && !rec.num) recs.splice(recs.indexOf(rec), 1);
+    }
     // the scene an object opens when Z is pressed (a scene id; '' takes it away). A scene and a sign / message exclude each other.
     function edSetObjectScene(recs, o, scene) {
       const add = find(recs, 'object', 'add', o.id);
@@ -826,7 +872,7 @@
       if (r.mode === 'patch' && !r.shadow && !r.shadow_png) recs.splice(recs.indexOf(r), 1); // (a patch must change something)
     }
     function nextSlot(recs, W, modId, kind) { return nextId(recs, W, modId, kind).split('/e').pop(); }
-    if (typeof module !== 'undefined') module.exports = { canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetObjectScene };
+    if (typeof module !== 'undefined') module.exports = { canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -1428,7 +1474,7 @@
         if (!S.base) return;
         S.W = buildWorld(S.base, modList());
         if (S.area && !S.W.areas[S.area]) S.area = null;
-        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); S.needDraw = true;
+        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); S.needDraw = true;
       }
       function refreshAreaList() {
         const sel = $('area'), keep = S.area || sel.value;
@@ -2254,6 +2300,27 @@
         if (r.channels) bits.push(Object.keys(r.channels).length + ' channel(s) set');
         return bits.join(' · ');
       }
+      // ---- dialogue pools: what a befriended pet says hello with, and what a wandering NPC says ----
+      const POOLS = { advice: ['A friend\'s hello', 'What a pet says when you visit it after befriending it: one of these, picked at random.'], defaultLines: ['Wandering pets', 'What a wandering pet says when you talk to it: one of these, picked at random. %s is the pet\'s name.'] };
+      function renderPools() {
+        const W = S.W; if (!W || !W.pools) { $('plRows').innerHTML = $('plTabs').innerHTML = ''; return; }
+        const key = S.pl || 'advice', ed = S.cur ? '' : 'disabled';
+        if (!S.plDraft || S.plDraft.key !== key || S.plDraft.mod !== S.cur) S.plDraft = { key, mod: S.cur, items: (W.pools[key] || []).map(id => ({ id, text: W.texts[id] !== undefined ? W.texts[id] : '' })) };
+        $('plCount').textContent = '(' + Object.keys(POOLS).map(k => (W.pools[k] || []).length).join(' · ') + ')';
+        $('plTabs').innerHTML = Object.keys(POOLS).map(k => `<label class="chip"><input type="radio" name="plk" value="${k}"${k === key ? ' checked' : ''}><span>${esc(POOLS[k][0])}</span></label>`).join('');
+        $('plHint').textContent = POOLS[key][1];
+        $('plRows').innerHTML = S.plDraft.items.map((it, i) => `<div class="row"><textarea class="plt" data-i="${i}" rows="2" style="width:300px" ${ed}>${esc(it.text)}</textarea><button class="plx" data-i="${i}" title="Remove this line" ${ed}>×</button></div>`).join('');
+        $('plAdd').disabled = $('plApply').disabled = $('plReset').disabled = !S.cur;
+      }
+      const plRead = () => { document.querySelectorAll('#plRows .plt').forEach(t => { S.plDraft.items[+t.dataset.i].text = t.value; }); };
+      $('plTabs').onchange = ev => { S.pl = ev.target.value; S.plDraft = null; renderPools(); };
+      $('plRows').onclick = ev => { const b = ev.target.closest('.plx'); if (!b) return; plRead(); S.plDraft.items.splice(+b.dataset.i, 1); renderPools(); };
+      $('plAdd').onclick = () => { plRead(); S.plDraft.items.push({ id: null, text: '' }); renderPools(); const t = document.querySelectorAll('#plRows .plt'); if (t.length) t[t.length - 1].focus(); };
+      $('plApply').onclick = () => {
+        if (!canEdit()) return; plRead();
+        try { snap(); edSetPool(S.recs, S.W, S.cur, S.plDraft.key, S.plDraft.items); S.plDraft = null; changed(); toast('Pool saved in the mod (Save to write it).'); } catch (e) { S.undo.pop(); toast(e.message); }
+      };
+      $('plReset').onclick = () => { if (!canEdit()) return; snap(); const base = S.W.basePools[S.plDraft.key] || []; edSetPool(S.recs, S.W, S.cur, S.plDraft.key, base.map(id => ({ id, text: S.W.texts[id] }))); S.plDraft = null; changed(); };
       function renderAudio() {
         const W = S.W; if (!W) { $('auRows').innerHTML = $('auForm').innerHTML = $('auTabs').innerHTML = ''; $('auCount').textContent = ''; return; }
         const kind = S.au, rows = Object.values(W.audio[kind]).filter(r => r.added || r.replaced), ed = S.cur ? '' : 'disabled';
