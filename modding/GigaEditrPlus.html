@@ -31,6 +31,8 @@
     .cptitle { padding: 6px 10px; display: flex; gap: 10px; align-items: center; background: var(--pn2) }
     .cproll { flex: 1; min-height: 120px; overflow: auto; background: #0d1226; position: relative }
     .cppl { height: 210px; overflow: auto; background: #0d1226; border-top: 1px solid var(--bd); position: relative }
+    .cpsplit { background: var(--bd); flex: none } .cpsplit:hover, .cpsplit.on { background: var(--ac) }
+    .cpsplit.v { width: 5px; cursor: ew-resize } .cpsplit.h { height: 5px; cursor: ns-resize }
     #cpVelLane { position: sticky !important; bottom: 0; left: 0; z-index: 2; cursor: ns-resize }
     #cpRollRuler, #cpPlRuler { position: sticky !important; top: 0; z-index: 2; cursor: pointer }
     .cphead { position: absolute; top: 0; width: 2px; background: #ffcc4d; pointer-events: none; z-index: 3; display: none }
@@ -368,18 +370,20 @@
       <button id="cpNew">New</button><button id="cpSave" class="primary">Save to the mod</button><button id="cpClose">Close</button>
     </div>
     <div class="cpmain">
-      <div class="cpside">
+      <div class="cpside" id="cpSide">
         <div class="hint">Patterns (click to edit, then place it in the playlist)</div>
         <div id="cpPats"></div>
         <div class="row"><button id="cpPatAdd">+ Pattern</button><button id="cpPatDup">Copy</button><button id="cpPatDel">Delete</button></div>
         <div id="cpPatForm"></div>
         <div class="hint"><b>Piano roll:</b> click to put a note in (drag to make it longer; Snap picks the grid, triplets and quintuplets too), click a note to use its length for new ones, drag its right end to stretch it, right-click deletes. <b>Playlist:</b> click to place the chosen pattern, drag its right end to make the clip longer, Shift-drag sideways to place several in a row, drag it to move, right-click deletes. <b>Ctrl-drag</b> draws a selection box in either; then drag to move, drag an end to stretch all, Ctrl+C / Ctrl+V copy (pastes where the mouse is), Delete, Esc. The strip under the roll is velocity (drag a bar, or drag across to paint; with notes selected, drag one to change them all). Slide mode: click inside a note to add a node (where the note should have glided to by then), drag nodes, right-click removes, and pick an easing and its strength. Click a ruler to set where playing starts (the orange marker). Space plays the pattern or the song, whichever you touched last. The sound is made by the game's own player with the ROM's and your instruments, so it takes a second.</div>
       </div>
+      <div class="cpsplit v" id="cpSplitSide" title="Drag to resize the side panel"></div>
       <div class="cpwork">
         <div class="cptitle"><b id="cpRollTitle">Piano roll</b> <label>New notes are <input id="cpLen" type="number" min="0.1" max="64" step="any" value="4" style="width:4.5em"> steps long</label> <label>loud <input id="cpVel" type="number" min="1" max="127" value="100" style="width:4.6em"></label> <span class="hint">click a note to use its length and loudness</span> <label class="chip"><input type="checkbox" id="cpSlideMode"><span>Slide mode</span></label><span id="cpNodeUi" style="display:none"> <select id="cpEase"></select> <label>strength <input id="cpEaseK" type="range" min="0" max="100" style="width:90px;vertical-align:middle"></label> <button id="cpNodeDel">Remove node</button></span> <button id="cpUp">Higher</button><button id="cpDown">Lower</button></div>
         <div class="cproll"><canvas id="cpRollRuler" title="Click or drag to set where playing starts"></canvas><canvas id="cpRoll"></canvas><canvas id="cpVelLane" title="Velocity: drag a bar (drag across to paint)"></canvas><div class="cphead" id="cpRollHead"></div></div>
+        <div class="cpsplit h" id="cpSplitPl" title="Drag to resize the playlist"></div>
         <div class="cptitle"><b>Playlist</b> <span id="cpPlHint" class="hint"></span> <button id="cpTrAdd">+ Track</button></div>
-        <div class="cppl"><canvas id="cpPlRuler" title="Click or drag to set where playing starts"></canvas><canvas id="cpPl"></canvas><div class="cphead" id="cpPlHead"></div></div>
+        <div class="cppl" id="cpPlBox"><canvas id="cpPlRuler" title="Click or drag to set where playing starts"></canvas><canvas id="cpPl"></canvas><div class="cphead" id="cpPlHead"></div></div>
       </div>
     </div>
   </div>
@@ -3780,11 +3784,11 @@ camera.zoom(${zm}, ${n})` : '') + `
         if (drag && drag.kind === 'rect' && drag.cv === 'roll') cpDrawRect();
         cpDrawRuler('roll'); cpDrawLane();
       }
-      const LH = 72; // the velocity lane under the roll
+      let LH = 110; // the velocity lane under the roll (its top edge can be dragged)
       const cpVelY = v => LH - 6 - (v / 127) * (LH - 14);
       function cpDrawLane() {
         const pat = cpPat(), main = $('cpRoll'), cv = $('cpVelLane'); cv.width = main.width; cv.height = LH; const g = cv.getContext('2d'), col = cpColor(CP.sel);
-        g.fillStyle = '#10152e'; g.fillRect(0, 0, cv.width, LH); g.fillStyle = '#262b47'; g.fillRect(0, 0, KW - 2, LH); g.fillStyle = '#cfd3ea'; g.font = '10px system-ui, sans-serif'; g.textBaseline = 'middle'; g.fillText('Velocity', 6, 10);
+        g.fillStyle = '#10152e'; g.fillRect(0, 0, cv.width, LH); g.fillStyle = '#262b47'; g.fillRect(0, 0, KW - 2, LH); g.fillStyle = '#5a6390'; g.fillRect(0, 0, cv.width, 3); g.fillStyle = '#cfd3ea'; g.font = '10px system-ui, sans-serif'; g.textBaseline = 'middle'; g.fillText('Velocity', 6, 10);
         for (const v of [32, 64, 96, 127]) { g.fillStyle = '#252d52'; g.fillRect(KW, cpVelY(v), cv.width - KW, 1); g.fillStyle = '#6d7399'; g.fillText(String(v), 8, cpVelY(v)); }
         const steps = cpRollSteps(pat); for (let s = 0; s <= steps; s += CP_BEAT) { g.fillStyle = s % CP_STEPS === 0 ? '#8b90ad' : '#2b3358'; g.fillRect(KW + s * RW, 0, 1, LH); }
         for (const n of pat.notes) { const x = KW + n.s * RW + 3, y = cpVelY(n.v || 100), sel = CP.selNotes.has(n); g.fillStyle = col; g.fillRect(x - 1, y, 3, LH - 6 - y); g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); } }
@@ -3825,11 +3829,19 @@ camera.zoom(${zm}, ${n})` : '') + `
       $('cpEase').onchange = () => { cpNodeChanged(); const m = CP.node; if (m) cpAudition(cpPat().inst, m.n.p, m.n.v, m.n.sl); };
       $('cpEaseK').oninput = cpNodeChanged; $('cpEaseK').onchange = () => { const m = CP.node; if (m) cpAudition(cpPat().inst, m.n.p, m.n.v, m.n.sl); };
       $('cpNodeDel').onclick = () => { if (CP.node) { cpSlideRemove(CP.node.n, CP.node.nd); CP.node = null; cpNodeUi(); cpDrawRoll(); cpDirty(); } };
+      // ---- resizing the areas (sizes are kept for next time) ----
+      function cpDragBy(onMove) { const up = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', up); cpSaveLayout(); }; window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', up); }
+      function cpSaveLayout() { try { localStorage.setItem('cpLayout', JSON.stringify({ side: $('cpSide').offsetWidth, pl: $('cpPlBox').offsetHeight, lane: LH })); } catch (e) { /* no storage */ } }
+      try { const l = JSON.parse(localStorage.getItem('cpLayout') || '{}'); if (l.side) $('cpSide').style.width = l.side + 'px'; if (l.pl) $('cpPlBox').style.height = l.pl + 'px'; if (l.lane) LH = l.lane; } catch (e) { /* none yet */ }
+      $('cpSplitSide').onmousedown = ev => { ev.preventDefault(); $('cpSplitSide').classList.add('on'); cpDragBy(e => { $('cpSide').style.width = Math.max(150, Math.min(600, e.clientX)) + 'px'; }); window.addEventListener('mouseup', () => $('cpSplitSide').classList.remove('on'), { once: true }); };
+      $('cpSplitPl').onmousedown = ev => { ev.preventDefault(); $('cpSplitPl').classList.add('on'); cpDragBy(e => { const work = $('cpPlBox').parentNode.getBoundingClientRect(); $('cpPlBox').style.height = Math.max(70, Math.min(work.height - 200, Math.round(work.bottom - e.clientY - 34))) + 'px'; }); window.addEventListener('mouseup', () => $('cpSplitPl').classList.remove('on'), { once: true }); };
       $('cpVel').onchange = ev => { CP.vel = Math.max(1, Math.min(127, Math.round(+ev.target.value) || 100)); ev.target.value = CP.vel; };
       // ---- velocity lane ----
       const cpVelAt = y => Math.max(1, Math.min(127, Math.round((LH - 6 - y) / (LH - 14) * 127)));
+      $('cpVelLane').onmousemove = ev => { if (!drag) $('cpVelLane').style.cursor = cpCell(ev, $('cpVelLane')).y < 6 ? 'row-resize' : 'ns-resize'; };
       $('cpVelLane').onmousedown = ev => {
         if (ev.button !== 0) return; const pat = cpPat(), { x, y } = cpCell(ev, $('cpVelLane')); CP.focus = 'roll'; let best = null, bd = 1e9;
+        if (y < 6) { cpDragBy(e => { LH = Math.max(50, Math.min(360, Math.round($('cpRollRuler').parentNode.getBoundingClientRect().bottom - e.clientY))); cpDrawLane(); }); return; } // the top edge: resize
         for (const n of pat.notes) { const dx = Math.abs(x - (KW + n.s * RW + 3)); if (dx <= 8) { const d = dx * 4 + Math.abs(y - cpVelY(n.v || 100)); if (d < bd) { bd = d; best = n; } } }
         if (!best) return; const group = CP.selNotes.has(best) && CP.selNotes.size > 1 ? [...CP.selNotes] : [best], v = cpVelAt(y);
         drag = { kind: 'vel', cv: 'roll', notes: group, orig: group.map(n => n.v || 100), base: best, v0: best.v || 100, lastX: x, show: v, tx: x };
