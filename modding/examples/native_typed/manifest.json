@@ -1,0 +1,8 @@
+{
+  "id": "native_typed",
+  "name": "Native Typed Hooks",
+  "version": "1.0",
+  "game_api": "1",
+  "description": "A native code example in the typed style: the window border colour cycles. gp::clearFrame is replaced with GP_HOOK, so there is no mangled name to write and the compiler checks the signature.",
+  "native": "native/typed.dll"
+}

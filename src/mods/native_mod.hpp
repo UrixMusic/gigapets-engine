@@ -36,6 +36,10 @@ extern "C"
         // The address of any function or variable the game exports, or null.
         void *(*symbol)(const char *name);
         void (*log)(const char *message); // to the game's log (stderr), tagged with the mod
+        // The same as detour, for a function whose address the mod already has (see native_hooks.hpp: GP_HOOK takes `&gp::clearFrame` or `&WorldDraw::drawEvent`, so
+        // there is no mangled name to write and the compiler checks the replacement's signature). `entry` is the function's address as the game knows it.
+        // (added after `log`: a dll built before it still loads, it just never reads it)
+        bool (*detour_at)(void *entry, void *replacement, void **original);
     };
 }
 
@@ -50,14 +54,11 @@ namespace gp
         }
 #ifdef _WIN32
         inline void *symbol(const char *name) { return reinterpret_cast<void *>(GetProcAddress(GetModuleHandleA(nullptr), name)); }
-        inline bool detour(const char *name, void *repl, void **orig)
+        inline bool detourAt(void *entry, void *repl, void **orig)
         {
-            unsigned char *p = static_cast<unsigned char *>(symbol(name));
+            unsigned char *p = static_cast<unsigned char *>(entry);
             if (!p || !repl || !orig)
-            {
-                std::fprintf(stderr, "native mod [%s]: no function '%s' to replace\n", currentMod().c_str(), name ? name : "(null)");
                 return false;
-            }
             // a function we can patch starts with 16 padding bytes (nops). The first 6 become `jmp [rip+2]`, which jumps to the address held in
             // bytes 8..15. The old code is untouched after the padding: the way to the original is entry + 16, or, if another mod got there first,
             // the address it put in the slot.
@@ -77,9 +78,20 @@ namespace gp
             *orig = next;
             return true;
         }
+        inline bool detour(const char *name, void *repl, void **orig)
+        {
+            void *p = symbol(name);
+            if (!p || !repl || !orig)
+            {
+                std::fprintf(stderr, "native mod [%s]: no function '%s' to replace\n", currentMod().c_str(), name ? name : "(null)");
+                return false;
+            }
+            return detourAt(p, repl, orig);
+        }
 #else
         inline void *symbol(const char *) { return nullptr; }
         inline bool detour(const char *, void *, void **) { return false; }
+        inline bool detourAt(void *, void *, void **) { return false; }
 #endif
         inline void log(const char *m) { std::fprintf(stderr, "native mod [%s]: %s\n", currentMod().c_str(), m ? m : ""); }
     } // namespace native_detail
@@ -183,7 +195,7 @@ namespace gp
     {
         std::vector<std::string> errs;
 #ifdef _WIN32
-        static GpNativeApi api{1, native_detail::detour, native_detail::symbol, native_detail::log};
+        static GpNativeApi api{1, native_detail::detour, native_detail::symbol, native_detail::log, native_detail::detourAt};
         for (const auto &[id, path] : mods)
         {
             native_detail::currentMod() = id;

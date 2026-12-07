@@ -11,6 +11,13 @@ editor_cache/
 *.json
 !/modding/**/*.json
 GigaEditrV1.4.html
+/editor_test
+/exportfolder
+/songs
+/modsbackup
+/instruments
+*.mid
+*.bak
 
 # game data: never commit the ROM
 *.rom
@@ -22,3 +29,4 @@ dist/
 docs/
 exportfolder/editor_test/
 !/tests/fixtures/**/*.json
+*.dll

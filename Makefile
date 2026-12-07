@@ -14,7 +14,8 @@ FLAGS  := -std=c++17 -w -DGP_NO_MAIN -DGP_SPLIT $(if $(GPDEBUG),-g) $(if $(NATIV
           $(if $(RELEASE),-O2 -DNDEBUG $(RELOPT)) -Isrc/engine -Isrc/loaders -Isrc/game -Ithird_party -I$(SDL)/include
 LIBS   := third_party/lua/liblua.a -L$(SDL)/lib -lmingw32 -lopengl32 -lSDL2main -lSDL2 -lmincore -lws2_32 -lshell32
 # NATIVE=1: every function starts with padding a native mod (manifest "native") can replace it through, and the exe exports its symbols
-LINK   := $(if $(NATIVE),-Wl$(comma)--export-all-symbols) $(if $(RELEASE),-mwindows -static-libgcc -static-libstdc++)
+# it also writes an import library, build/libgigapets<variant>.a: a native mod that uses GP_HOOK (src/mods/native_hooks.hpp) links against it
+LINK   := $(if $(NATIVE),-Wl$(comma)--export-all-symbols -Wl$(comma)--out-implib$(comma)build/libgigapets$(VARIANT).a) $(if $(RELEASE),-mwindows -static-libgcc -static-libstdc++)
 OBJ    := build/obj$(VARIANT)
 OBJS   := $(OBJ)/gigapets.o $(OBJ)/walk.o $(OBJ)/frontend_demo.o $(OBJ)/editor_server.o
 EXE    := build/$(if $(RELEASE),GigaPets$(if $(NATIVE),,-plain),gigapets$(if $(NATIVE),-native)).exe
