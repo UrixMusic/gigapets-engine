@@ -227,6 +227,16 @@ namespace
         }
     }
 
+    // Does this Lua compile? (a syntax check only: nothing runs) -> {"ok":true} or {"ok":false,"error":"script:12: ... near ..."}
+    std::string lintLua(const std::string &code)
+    {
+        lua_State *L = luaL_newstate();
+        const bool ok = luaL_loadbufferx(L, code.data(), code.size(), "=script", "t") == LUA_OK;
+        const std::string msg = ok ? "" : (lua_tostring(L, -1) ? lua_tostring(L, -1) : "error");
+        lua_close(L);
+        return std::string("{\"ok\":") + (ok ? "true" : "false") + ",\"error\":" + jsonStr(msg) + "}";
+    }
+
     // Starts the game on its own save folder (editor_test/: a fresh pet, settings copied from the real ones, so the real save is never touched), in the area
     // given, watching mods/ so it reloads when the editor saves. A game started earlier is closed first.
     bool runGame(const std::string &romPath, const std::string &areaId)
@@ -311,6 +321,21 @@ namespace
                         page = ss.str();
                 }
                 return reply(c, 200, "text/html; charset=utf-8", page, head);
+            }
+            if (rel == "api/lint" && r.method == "POST")
+                return reply(c, 200, "application/json", lintLua(r.body));
+            if (rel == "docs") // the modding guide, when it is there (next to the exe, or in modding/ while developing)
+            {
+                for (const char *p : {"GigaPets-Modding.html", "modding/GigaPets-Modding.html"})
+                {
+                    std::ifstream f(p, std::ios::binary);
+                    if (!f)
+                        continue;
+                    std::stringstream ss;
+                    ss << f.rdbuf();
+                    return reply(c, 200, "text/html; charset=utf-8", ss.str(), head);
+                }
+                return reply(c, 404, "text/plain", "the modding guide is not here");
             }
             if (rel == "api/validate" && r.method == "POST")
                 return reply(c, 200, "application/json", validateMods(romPath));

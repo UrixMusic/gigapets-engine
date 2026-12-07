@@ -205,6 +205,15 @@
         <div class="row"><button id="auAdd" class="primary">Add…</button><button id="auRep">Replace one of the game's…</button></div>
       </div>
     </details>
+    <details id="scPanel">
+      <summary>Scripts <span id="scCount" class="hint"></span></summary>
+      <div class="body">
+        <div class="row"><select id="scFile" style="min-width:150px"></select><button id="scNew">New script…</button><a id="scDocs" href="docs" target="_blank" class="hint" style="display:none">Modding guide ↗</a></div>
+        <textarea id="scText" spellcheck="false" wrap="off" style="display:none;width:100%;height:300px;font:12px/1.45 ui-monospace,Consolas,monospace;tab-size:2;white-space:pre"></textarea>
+        <div class="row"><button id="scSave" class="primary" style="display:none">Save script</button><span id="scMsg" class="hint"></span></div>
+        <div id="scOutline" class="hint"></div>
+      </div>
+    </details>
     <details id="sqPanel">
       <summary>Quests <span id="sqCount" class="hint"></span></summary>
       <div class="body">
@@ -1625,7 +1634,7 @@
         if (!S.base) return;
         S.W = buildWorld(S.base, modList());
         if (S.area && !S.W.areas[S.area]) S.area = null;
-        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); renderQuests(); S.needDraw = true;
+        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); renderQuests(); if (S.cur !== S.scMod) { S.scMod = S.cur; scList(); } S.needDraw = true;
       }
       function refreshAreaList() {
         const sel = $('area'), keep = S.area || sel.value;
@@ -2451,6 +2460,50 @@
         if (r.channels) bits.push(Object.keys(r.channels).length + ' channel(s) set');
         return bits.join(' · ');
       }
+      // ---- scripts: a mod's Lua files (scripts/*.lua), saved straight to the mod (the game reloads by itself when it is running from the editor) ----
+      const scTemplate = id => `-- ${id}: a script of this mod. Game.hooks() runs for the whole game; Area.hooks("base:area/0") for one place; Npc.hooks("base:npc/0") for one NPC.\nlocal G = Game.hooks()\n\nfunction G:onEnterArea(ctx)\n  -- ctx.area.id is where the pet just arrived\nend\n`;
+      const scMod = () => S.mods.find(m => m.id === S.cur);
+      async function scList() {
+        const m = scMod(); $('scDocs').style.display = S.server ? '' : 'none';
+        if (!m) { $('scFile').innerHTML = '<option>(choose a mod to edit)</option>'; $('scText').style.display = $('scSave').style.display = 'none'; $('scCount').textContent = ''; return; }
+        const names = []; try { const d = await getDir(m.dir, 'scripts'); for await (const [n, h] of d.entries()) if (h.kind === 'file' && n.endsWith('.lua')) names.push(n); } catch (e) { /* none yet */ }
+        names.sort(); $('scCount').textContent = '(' + names.length + ')';
+        const keep = S.scCur && names.includes(S.scCur) ? S.scCur : names[0];
+        $('scFile').innerHTML = names.map(n => `<option${n === keep ? ' selected' : ''}>${esc(n)}</option>`).join('') || '<option value="">(no scripts yet)</option>';
+        if (keep) scLoad(keep); else { S.scCur = null; $('scText').style.display = $('scSave').style.display = 'none'; $('scOutline').textContent = 'No scripts yet: "New script…" makes one with a starting hook.'; }
+      }
+      async function scLoad(name) {
+        const m = scMod(); if (!m) return; S.scCur = name;
+        try { $('scText').value = await (await getFile(m.dir, 'scripts/' + name)).text(); } catch (e) { return toast('Could not read ' + name); }
+        $('scText').style.display = $('scSave').style.display = ''; S.scDirty = false; $('scMsg').textContent = ''; scOutline();
+      }
+      function scOutline() {
+        const t = $('scText').value, hooks = [];
+        for (const m of t.matchAll(/(\w+)\s*=\s*(Game|Area|Npc|Item|Scene|System)\.hooks\(([^)]*)\)/g)) hooks.push([m[1], m[2] + '.hooks(' + m[3].trim() + ')']);
+        const names = new Map(hooks), found = [];
+        for (const m of t.matchAll(/function\s+(\w+)[:.](on\w+|before|after|replace)\b/g)) found.push((names.get(m[1]) || m[1]) + ' → ' + m[2]);
+        $('scOutline').innerHTML = found.length ? '<b>Hooks in this file:</b><br>' + found.map(esc).join('<br>') : 'No hooks yet in this file.';
+      }
+      async function scCheck(show) {
+        if (!S.server) return true;
+        try { const j = await (await fetch('api/lint', { method: 'POST', body: $('scText').value })).json(); $('scMsg').textContent = j.ok ? '✔ the syntax is fine' : '✖ ' + j.error; $('scMsg').style.color = j.ok ? '#8fe3a8' : '#ff8a8a'; return j.ok; } catch (e) { return true; }
+      }
+      $('scFile').onchange = () => { if ($('scFile').value) scLoad($('scFile').value); };
+      $('scText').oninput = () => { S.scDirty = true; scOutline(); clearTimeout(S.scT); S.scT = setTimeout(scCheck, 700); };
+      $('scText').onkeydown = ev => { // Tab types two spaces
+        if (ev.key === 'Tab' && !ev.shiftKey) { ev.preventDefault(); const t = ev.target, a = t.selectionStart; t.setRangeText('  ', a, t.selectionEnd, 'end'); t.dispatchEvent(new Event('input')); }
+      };
+      $('scSave').onclick = async () => {
+        const m = scMod(); if (!m || !S.scCur) return;
+        try { await putFile(m.dir, 'scripts/' + S.scCur, $('scText').value); S.scDirty = false; await scCheck(); toast('Saved scripts/' + S.scCur); check(); } catch (e) { toast('Save failed: ' + e.message); }
+      };
+      $('scNew').onclick = async () => {
+        const m = scMod(); if (!m) return toast('Choose a mod to edit first.');
+        let n = (prompt('Name of the new script (letters, digits, _):', 'main') || '').trim().replace(/\.lua$/i, ''); if (!n) return;
+        if (!/^[A-Za-z0-9_]+$/.test(n)) return toast('Use letters, digits and _.');
+        const name = n + '.lua'; try { await getFile(m.dir, 'scripts/' + name); return toast(name + ' already exists.'); } catch (e) { /* free */ }
+        try { await putFile(m.dir, 'scripts/' + name, scTemplate(m.id)); S.scCur = name; await scList(); } catch (e) { toast('Could not create: ' + e.message); }
+      };
       // ---- quests: errands a mod adds beside the story (side_quest records) ----
       const npcName = id => { const n = S.W.npcs.find(x => x.id === id); return n ? (S.W.texts[n.name] || id) : id; };
       const npcOpts = (sel, none) => (none ? `<option value="">${none}</option>` : '') + S.W.npcs.map(n => `<option value="${esc(n.id)}"${n.id === sel ? ' selected' : ''}>${esc(S.W.texts[n.name] || n.id)} (${esc(n.id.replace('base:npc/', '#'))})</option>`).join('');
