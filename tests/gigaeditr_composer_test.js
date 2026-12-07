@@ -77,6 +77,18 @@ check('the MIDI file: tracks, channels, names, loop marker, a longer clip adds n
   assert.deepStrictEqual(h.notes, [[16 * 120, true, 1, 48, 100], [24 * 120, false, 1, 48, 0]]);
   if (process.argv[2]) fs.writeFileSync(process.argv[2], r.bytes);
 });
+check('triplets and quintuplets land on whole ticks', () => {
+  const pr = G.cpNew(); pr.clips = []; const pat = pr.patterns[0]; pat.inst = 'i2';
+  for (let k = 0; k < 6; k++) assert(G.cpAddNote(pat, Math.round(k * 4 / 3 * 120) / 120, 60 + k, Math.round(4 / 3 * 120) / 120)); // a beat of sixths: eighth triplets
+  for (let k = 0; k < 5; k++) assert(G.cpAddNote(pat, 8 + Math.round(k * 4 / 5 * 120) / 120, 72, Math.round(4 / 5 * 120) / 120) || k > 0); // quintuplets in the second beat pair
+  G.cpPlaceClip(pr, 0, 0, 0); const f = readMidi(G.cpMidi(pr).bytes), on = f.tracks[1].notes.filter(n => n[1] && n[3] < 72).map(n => n[0]);
+  assert.deepStrictEqual(on, [0, 160, 320, 480, 640, 800]); assert(f.tracks[1].notes.every(n => Number.isInteger(n[0])));
+  assert.notStrictEqual(G.cpNoteAt(pat, 4 / 3 + 0.0000001, 61), -1); assert.strictEqual(G.cpAddNote(pat, 4 / 3, 61, 1), null);
+});
+check('a pattern on its own is the song with just that pattern', () => {
+  const pr = G.cpNew(); const b = G.cpAddPattern(pr, 'i5'); G.cpAddNote(pr.patterns[b], 20, 60, 2); G.cpPlaceClip(pr, 0, 0, 64);
+  const one = G.cpPatternSong(pr, b); assert.strictEqual(G.cpSongSteps(one), 32); assert.strictEqual(pr.clips.length, 2); assert.strictEqual(G.cpMidi(one).bars, 2);
+});
 check('no loop: no marker; more than 15 instruments is refused', () => {
   const pr = G.cpNew(); pr.loop = false; G.cpAddNote(pr.patterns[0], 0, 60, 1); const f = readMidi(G.cpMidi(pr).bytes); assert.strictEqual(f.tracks[0].markers.length, 0); assert.strictEqual(f.tracks[0].end, 1920);
   const q = G.cpNew(); q.tracks = 20; q.clips = []; for (let i = 0; i < 16; i++) { const k = i ? G.cpAddPattern(q, 'x:instrument/' + i) : 0; q.patterns[k].inst = 'x:instrument/' + i; G.cpAddNote(q.patterns[k], 0, 60, 1); G.cpPlaceClip(q, k, i, 0); }

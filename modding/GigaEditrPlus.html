@@ -28,8 +28,10 @@
     .cpside { width: 260px; padding: 8px; overflow: auto; border-right: 1px solid var(--bd); background: var(--pn) }
     .cpwork { flex: 1; min-width: 0; display: flex; flex-direction: column }
     .cptitle { padding: 6px 10px; display: flex; gap: 10px; align-items: center; background: var(--pn2) }
-    .cproll { flex: 1; min-height: 120px; overflow: auto; background: #0d1226 }
-    .cppl { height: 210px; overflow: auto; background: #0d1226; border-top: 1px solid var(--bd) }
+    .cproll { flex: 1; min-height: 120px; overflow: auto; background: #0d1226; position: relative }
+    .cppl { height: 210px; overflow: auto; background: #0d1226; border-top: 1px solid var(--bd); position: relative }
+    #cpRollRuler, #cpPlRuler { position: sticky !important; top: 0; z-index: 2; cursor: pointer }
+    .cphead { position: absolute; top: 0; width: 2px; background: #ffcc4d; pointer-events: none; z-index: 3; display: none }
     #cpPats .cpp { padding: 5px 8px; margin: 3px 0; border-radius: 6px; border: 1px solid var(--bd); cursor: pointer; display: flex; gap: 6px; align-items: center }
     #cpPats .cpp.on { border-color: var(--ac); background: var(--pn2) }
     #cpPats .cpp i { width: 10px; height: 10px; border-radius: 3px; display: inline-block }
@@ -357,7 +359,8 @@
       <label>Song <input id="cpName" style="width:11em"></label>
       <label>Tempo <input id="cpBpm" type="number" min="40" max="300" style="width:4.5em"> bpm</label>
       <label><input id="cpLoop" type="checkbox"> loops</label>
-      <button id="cpPlay" class="primary">▶ Play</button><button id="cpStop">■</button><span id="cpStat" class="hint"></span>
+      <button id="cpPlayPat" class="primary" title="Play the pattern being edited, from its orange marker">▶ Pattern</button><button id="cpPlay" class="primary" title="Play the whole song, from the marker in the playlist">▶ Song</button><button id="cpStop">■</button>
+      <label>Snap <select id="cpSnap"></select></label><span id="cpStat" class="hint"></span>
       <span class="sp"></span>
       <select id="cpOpen" title="Songs of this mod made here"><option value="">Open a song…</option></select>
       <button id="cpNew">New</button><button id="cpSave" class="primary">Save to the mod</button><button id="cpClose">Close</button>
@@ -368,13 +371,13 @@
         <div id="cpPats"></div>
         <div class="row"><button id="cpPatAdd">+ Pattern</button><button id="cpPatDup">Copy</button><button id="cpPatDel">Delete</button></div>
         <div id="cpPatForm"></div>
-        <div class="hint"><b>Piano roll:</b> click to put a note in (drag to make it longer), click a note to use its length for new ones, drag its right end to stretch it, right-click deletes. <b>Playlist:</b> click to place the chosen pattern, drag its right end to make the clip longer, Shift-drag sideways to place several in a row, drag it to move, right-click deletes. <b>Ctrl-drag</b> draws a selection box in either; then drag to move, drag an end to stretch all, Ctrl+C / Ctrl+V copy (pastes where the mouse is), Delete, Esc. Space plays. The sound is made by the game's own player with the ROM's and your instruments, so it takes a second.</div>
+        <div class="hint"><b>Piano roll:</b> click to put a note in (drag to make it longer; Snap picks the grid, triplets and quintuplets too), click a note to use its length for new ones, drag its right end to stretch it, right-click deletes. <b>Playlist:</b> click to place the chosen pattern, drag its right end to make the clip longer, Shift-drag sideways to place several in a row, drag it to move, right-click deletes. <b>Ctrl-drag</b> draws a selection box in either; then drag to move, drag an end to stretch all, Ctrl+C / Ctrl+V copy (pastes where the mouse is), Delete, Esc. Click a ruler to set where playing starts (the orange marker). Space plays the pattern or the song, whichever you touched last. The sound is made by the game's own player with the ROM's and your instruments, so it takes a second.</div>
       </div>
       <div class="cpwork">
-        <div class="cptitle"><b id="cpRollTitle">Piano roll</b> <label>New notes are <input id="cpLen" type="number" min="1" max="64" value="4" style="width:4em"> steps long</label> <span class="hint">click a note to use its length</span> <button id="cpUp">Higher</button><button id="cpDown">Lower</button></div>
-        <div class="cproll"><canvas id="cpRoll"></canvas></div>
+        <div class="cptitle"><b id="cpRollTitle">Piano roll</b> <label>New notes are <input id="cpLen" type="number" min="0.1" max="64" step="any" value="4" style="width:4.5em"> steps long</label> <span class="hint">click a note to use its length</span> <button id="cpUp">Higher</button><button id="cpDown">Lower</button></div>
+        <div class="cproll"><canvas id="cpRollRuler" title="Click or drag to set where playing starts"></canvas><canvas id="cpRoll"></canvas><div class="cphead" id="cpRollHead"></div></div>
         <div class="cptitle"><b>Playlist</b> <span id="cpPlHint" class="hint"></span> <button id="cpTrAdd">+ Track</button></div>
-        <div class="cppl"><canvas id="cpPl"></canvas></div>
+        <div class="cppl"><canvas id="cpPlRuler" title="Click or drag to set where playing starts"></canvas><canvas id="cpPl"></canvas><div class="cphead" id="cpPlHead"></div></div>
       </div>
     </div>
   </div>
@@ -1289,13 +1292,13 @@
         return pr;
     }
     const cpIsDrums = pat => pat.inst === 'drums';
-    function cpPatLen(pat) { let e = 0; for (const n of pat.notes) e = Math.max(e, n.s + n.l); return Math.max(CP_STEPS, Math.ceil(e / CP_STEPS) * CP_STEPS); }
+    function cpPatLen(pat) { let e = 0; for (const n of pat.notes) e = Math.max(e, n.s + n.l); return Math.max(CP_STEPS, Math.ceil(e / CP_STEPS - 1e-6) * CP_STEPS); }
     const cpClipLen = (pr, c) => c.len || cpPatLen(pr.patterns[c.pat]), cpClipEnd = (pr, c) => c.at + cpClipLen(pr, c);
-    function cpNoteAt(pat, s, p) { return pat.notes.findIndex(n => n.p === p && s >= n.s && s < n.s + n.l); }
+    function cpNoteAt(pat, s, p) { return pat.notes.findIndex(n => n.p === p && s >= n.s - 1e-6 && s < n.s + n.l - 1e-6); }
     // a note of length l, or null when the spot is outside the roll or already inside a note
     function cpAddNote(pat, s, p, l, v) {
         if (s < 0 || p < 0 || p > 127 || cpNoteAt(pat, s, p) >= 0) return null;
-        const n = { s, l: Math.max(1, l | 0 || 1), p, v: v || 100 }; pat.notes.push(n); return n;
+        const n = { s, l: l > 0 ? l : 1, p, v: v || 100 }; pat.notes.push(n); return n;
     }
     function cpRemoveNotes(pat, notes) { const out = new Set(notes); pat.notes = pat.notes.filter(n => !out.has(n)); }
     // moves notes to where they were (orig: [{ s, p }] in step with notes) plus ds steps and dp semitones; false (nothing moved) if one would leave the roll
@@ -1303,7 +1306,7 @@
         if (notes.some((n, i) => orig[i].s + ds < 0 || orig[i].p + dp < 0 || orig[i].p + dp > 127)) return false;
         notes.forEach((n, i) => { n.s = orig[i].s + ds; n.p = orig[i].p + dp; }); return true;
     }
-    function cpResizeNotes(notes, origLens, d) { notes.forEach((n, i) => { n.l = Math.max(1, origLens[i] + d); }); }
+    function cpResizeNotes(notes, origLens, d, min) { notes.forEach((n, i) => { n.l = Math.round(Math.max(min || 1, origLens[i] + d) * CP_TICKS) / CP_TICKS; }); }
     function cpCopyNotes(notes) { if (!notes.length) return null; const s0 = Math.min(...notes.map(n => n.s)), p0 = Math.max(...notes.map(n => n.p)); return { kind: 'notes', items: notes.map(n => ({ s: n.s - s0, p: n.p - p0, l: n.l, v: n.v })) }; }
     // the copied notes with their top-left corner at step s, pitch p; the new notes
     function cpPasteNotes(pat, cb, s, p) { const out = []; for (const it of cb.items) { const n = cpAddNote(pat, s + it.s, p + it.p, it.l, it.v); if (n) out.push(n); } return out; }
@@ -1324,12 +1327,14 @@
         if (clips.some((c, i) => orig[i].at + dAt < 0 || orig[i].track + dTrack < 0 || orig[i].track + dTrack >= pr.tracks)) return false;
         clips.forEach((c, i) => { c.at = orig[i].at + dAt; c.track = orig[i].track + dTrack; }); cpClearOverlaps(pr, new Set(clips)); return true;
     }
-    function cpResizeClips(pr, clips, origLens, d) { clips.forEach((c, i) => { c.len = Math.max(CP_BEAT, origLens[i] + d); }); cpClearOverlaps(pr, new Set(clips)); }
+    function cpResizeClips(pr, clips, origLens, d, min) { clips.forEach((c, i) => { c.len = Math.round(Math.max(min || CP_BEAT, origLens[i] + d) * CP_TICKS) / CP_TICKS; }); cpClearOverlaps(pr, new Set(clips)); }
     function cpCopyClips(pr, clips) { if (!clips.length) return null; const a0 = Math.min(...clips.map(c => c.at)), t0 = Math.min(...clips.map(c => c.track)); return { kind: 'clips', items: clips.map(c => ({ pat: c.pat, at: c.at - a0, track: c.track - t0, len: c.len })) }; }
     function cpPasteClips(pr, cb, at, track) {
         const out = []; for (const it of cb.items) if (pr.patterns[it.pat] && at + it.at >= 0 && track + it.track >= 0 && track + it.track < pr.tracks) { const c = { pat: it.pat, track: track + it.track, at: at + it.at }; if (it.len) c.len = it.len; pr.clips.push(c); out.push(c); }
         cpClearOverlaps(pr, new Set(out)); return out;
     }
+    // the song with only pattern i, placed once (to listen to a pattern on its own)
+    const cpPatternSong = (pr, i) => ({ ...pr, tracks: 1, patterns: [pr.patterns[i]], clips: [{ pat: 0, track: 0, at: 0 }] });
     // a single note on an instrument, as a one-bar MIDI file (to hear what is being placed)
     function cpAuditionMidi(inst, p) { return cpMidi({ name: 'note', bpm: 200, loop: false, tracks: 1, patterns: [{ name: 'n', inst, notes: [{ s: 0, l: 4, p, v: 100 }] }], clips: [{ pat: 0, track: 0, at: 0 }] }); }
     const cpSongSteps = pr => pr.clips.reduce((m, c) => Math.max(m, cpClipEnd(pr, c)), 0);
@@ -1337,13 +1342,13 @@
     function cpMidi(pr) {
         const bytes = [], u16 = v => bytes.push(v >> 8 & 255, v & 255), u32 = v => bytes.push(v >>> 24 & 255, v >> 16 & 255, v >> 8 & 255, v & 255);
         const vlq = v => { const b = [v & 127]; v >>= 7; while (v) { b.unshift(v & 127 | 128); v >>= 7; } return b; };
-        const steps = cpSongSteps(pr), bars = Math.ceil(steps / CP_STEPS); if (!steps) return { error: 'Put a pattern in the playlist first.' };
+        const steps = cpSongSteps(pr), bars = Math.ceil(steps / CP_STEPS - 1e-6); if (!steps) return { error: 'Put a pattern in the playlist first.' };
         const by = new Map(); // inst -> [{ t, on, p, v }]
         for (const c of pr.clips) {
             const pat = pr.patterns[c.pat]; if (!pat) continue; const evs = by.get(pat.inst) || by.set(pat.inst, []).get(pat.inst), len = cpClipLen(pr, c);
             for (const n of pat.notes) {
-                const a = n.s; if (a >= len) continue; const b = Math.min(a + n.l, len);
-                evs.push({ t: (c.at + a) * CP_TICKS, on: true, p: n.p, v: n.v }, { t: (c.at + b) * CP_TICKS, on: false, p: n.p, v: 0 });
+                const a = n.s; if (a >= len - 1e-6) continue; const b = Math.min(a + n.l, len);
+                const t0 = Math.round((c.at + a) * CP_TICKS), t1 = Math.max(t0 + 1, Math.round((c.at + b) * CP_TICKS)); evs.push({ t: t0, on: true, p: n.p, v: n.v }, { t: t1, on: false, p: n.p, v: 0 });
             }
         }
         if (![...by.values()].some(e => e.length)) return { error: 'There are no notes in the patterns you placed.' };
@@ -1368,7 +1373,7 @@
         for (const d of chunks) { bytes.push(0x4d, 0x54, 0x72, 0x6b); u32(d.length); for (const b of d) bytes.push(b); }
         return { bytes: Uint8Array.from(bytes), bars };
     }
-    if (typeof module !== 'undefined') module.exports = { cpNew, cpPattern, cpFix, cpIsDrums, cpPatLen, cpClipLen, cpClipEnd, cpNoteAt, cpAddNote, cpRemoveNotes, cpMoveNotes, cpResizeNotes, cpCopyNotes, cpPasteNotes, cpAddPattern, cpDeletePattern, cpDuplicatePattern, cpClearOverlaps, cpPlaceClip, cpClipAt, cpMoveClips, cpResizeClips, cpCopyClips, cpPasteClips, cpSongSteps, cpMidi, cpAuditionMidi, CP_STEPS, CP_BEAT, edMoveSpot, edSpawnPoint, edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
+    if (typeof module !== 'undefined') module.exports = { cpNew, cpPattern, cpFix, cpIsDrums, cpPatLen, cpClipLen, cpClipEnd, cpNoteAt, cpAddNote, cpRemoveNotes, cpMoveNotes, cpResizeNotes, cpCopyNotes, cpPasteNotes, cpAddPattern, cpDeletePattern, cpDuplicatePattern, cpClearOverlaps, cpPlaceClip, cpClipAt, cpMoveClips, cpResizeClips, cpCopyClips, cpPasteClips, cpSongSteps, cpMidi, cpPatternSong, cpAuditionMidi, CP_STEPS, CP_BEAT, edMoveSpot, edSpawnPoint, edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -3663,7 +3668,7 @@ camera.zoom(${zm}, ${n})` : '') + `
         document.querySelector('input[name=tool][value=place]').click(); toast('Click the map to put ' + S.npcArm.name + ' down.');
       };
       // ---- composer: patterns and a playlist -> a MIDI file the game plays (the core's cp* functions) ----
-      const CP = S.cp = { pr: null, sel: 0, len: 4, snd: null, t0: 0, selNotes: new Set(), selClips: new Set(), clipboard: null, focus: 'roll', hov: { roll: null, pl: null } };
+      const CP = S.cp = { pr: null, sel: 0, len: 4, snapKey: '1', start: { roll: 0, pl: 0 }, mode: 'song', snd: null, t0: 0, selNotes: new Set(), selClips: new Set(), clipboard: null, focus: 'roll', hov: { roll: null, pl: null } };
       const ROM_INST = ['Vibraphone', 'Acoustic bass', 'Piano', 'Piano (bright)', 'Flute', 'Pizzicato strings', 'Harp-like pizzicato', 'Clarinet', 'Steel guitar', 'Synth voice (slow)', 'Synth voice', 'Strings', 'Orchestra hit', 'Trumpet'];
       const ROM_DRUM = ['Pedal hi-hat', 'Bass drum', 'Low bongo', 'Snare', 'Low conga', 'Side stick', 'Crash cymbal', 'Electric snare', 'Tambourine', 'Maracas', 'Hand clap', 'Low agogo'];
       const cpInsts = () => [...ROM_INST.map((n, i) => ({ id: 'i' + i, label: i + ': ' + n })), ...Object.values(S.W ? S.W.audio.instrument : {}).filter(r => r.added).map(r => ({ id: r.id, label: r.id.split('/').pop() + ' (' + r.src + ')' })), { id: 'drums', label: 'Drums' }];
@@ -3671,6 +3676,10 @@ camera.zoom(${zm}, ${n})` : '') + `
       const cpColor = i => `hsl(${(i * 67) % 360} 65% 55%)`, NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], cpNoteName = p => NOTE_NAMES[p % 12] + (Math.floor(p / 12) - 1);
       const RW = 24, RH = 15, KW = 64, PS = 4, PH = 32, PLW = 70, EDGE = 8; // roll: px per step / row, key column; playlist: px per step, track height, label column
       const cpPat = () => CP.pr.patterns[CP.sel];
+      // grid snapping: sixteenths by default, down to 1/32, up to a bar, and triplets / quintuplets (as steps: a step is a sixteenth; 120 ticks, so all of these are whole ticks)
+      const SNAPS = [['16', 'a bar'], ['8', '1/2 bar'], ['4', '1/4 (a beat)'], ['2', '1/8'], ['1', '1/16'], ['1/2', '1/32'], ['8/3', '1/4 triplet'], ['4/3', '1/8 triplet'], ['2/3', '1/16 triplet'], ['8/5', '1/8 quintuplet'], ['4/5', '1/16 quintuplet']];
+      const snapOf = () => { const [a, b] = String(CP.snapKey).split('/'); return (+a) / (+(b || 1)); }, plSnap = () => Math.max(snapOf(), CP_BEAT); // (the playlist snaps to a beat at the finest)
+      const cpQ = v => Math.round(v * CP_TICKS) / CP_TICKS, snapFloor = (v, g) => cpQ(Math.floor(v / g + 1e-6) * g), snapRound = (v, g) => cpQ(Math.round(v / g) * g);
       function cpRows() { const pat = cpPat(); if (cpIsDrums(pat)) return cpDrums().map((n, i) => ({ p: i, label: n, dark: false })); const rows = []; for (let p = 107; p >= 24; p--) rows.push({ p, label: cpNoteName(p), dark: [1, 3, 6, 8, 10].includes(p % 12) }); return rows; }
       const cpRollSteps = pat => Math.max(2 * CP_STEPS, cpPatLen(pat) + CP_STEPS), cpPlBars = () => Math.max(16, Math.ceil(cpSongSteps(CP.pr) / CP_STEPS) + 4);
       // hearing a note as it is put in: rendered by the game's own player (api/render), kept by instrument and pitch until the composer is opened again
@@ -3692,7 +3701,7 @@ camera.zoom(${zm}, ${n})` : '') + `
         setTimeout(() => { document.querySelector('.cproll').scrollTop = (107 - 76) * RH; }, 0);
       }
       function cpRender() {
-        const pr = CP.pr; if (CP.sel >= pr.patterns.length) CP.sel = 0; $('cpName').value = pr.name; $('cpBpm').value = pr.bpm; $('cpLoop').checked = pr.loop; $('cpLen').value = CP.len;
+        const pr = CP.pr; if (CP.sel >= pr.patterns.length) CP.sel = 0; $('cpName').value = pr.name; $('cpBpm').value = pr.bpm; $('cpLoop').checked = pr.loop; $('cpLen').value = CP.len; $('cpSnap').innerHTML = SNAPS.map(([k, n]) => `<option value="${k}"${k === CP.snapKey ? ' selected' : ''}>${n}</option>`).join('');
         const bars = p => cpPatLen(p) / CP_STEPS;
         $('cpPats').innerHTML = pr.patterns.map((p, i) => `<div class="cpp${i === CP.sel ? ' on' : ''}" data-i="${i}"><i style="background:${cpColor(i)}"></i>${esc(p.name)} <span class="hint">${bars(p)} bar${bars(p) > 1 ? 's' : ''}</span></div>`).join('');
         const pat = cpPat(), insts = cpInsts();
@@ -3701,12 +3710,21 @@ camera.zoom(${zm}, ${n})` : '') + `
           <div class="hint">${bars(pat)} bar${bars(pat) > 1 ? 's' : ''} long, as far as its notes reach; stretch its clip in the playlist for room after it.</div>`;
         $('cpRollTitle').textContent = 'Piano roll: ' + pat.name + (cpIsDrums(pat) ? ' (drums)' : ''); $('cpPlHint').textContent = 'placing "' + pat.name + '"'; cpDrawRoll(); cpDrawPl();
       }
+      // the ruler above a canvas: bar numbers, beat ticks, and the orange marker where playing starts
+      function cpDrawRuler(kind) {
+        const roll = kind === 'roll', cv = $(roll ? 'cpRollRuler' : 'cpPlRuler'), main = $(roll ? 'cpRoll' : 'cpPl'); cv.width = main.width; cv.height = 18; const g = cv.getContext('2d'), x0 = roll ? KW : PLW, px = roll ? RW : PS;
+        g.fillStyle = '#262b47'; g.fillRect(0, 0, cv.width, 18); g.font = '10px system-ui, sans-serif'; g.textBaseline = 'middle';
+        for (let s = 0; x0 + s * px < cv.width; s += CP_BEAT) { const bar = s % CP_STEPS === 0; g.fillStyle = bar ? '#cfd3ea' : '#5a6390'; g.fillRect(x0 + s * px, bar ? 0 : 11, 1, bar ? 18 : 7); if (bar) g.fillText(String(s / CP_STEPS + 1), x0 + s * px + 3, 8); }
+        const x = x0 + (CP.start[kind] || 0) * px; g.fillStyle = '#ff9a3c'; g.beginPath(); g.moveTo(x - 6, 0); g.lineTo(x + 6, 0); g.lineTo(x, 12); g.fill(); g.fillRect(x, 0, 1, 18);
+      }
       function cpDrawRoll() {
-        const pat = cpPat(), rows = cpRows(), steps = cpRollSteps(pat), cv = $('cpRoll'); cv.width = KW + steps * RW; cv.height = rows.length * RH; const g = cv.getContext('2d');
+        const pat = cpPat(), rows = cpRows(), steps = cpRollSteps(pat), cv = $('cpRoll'); cv.width = KW + steps * RW; cv.height = rows.length * RH; const g = cv.getContext('2d'), gr = snapOf();
         g.fillStyle = '#0d1226'; g.fillRect(0, 0, cv.width, cv.height); g.font = '10px ui-monospace, Consolas, monospace'; g.textBaseline = 'middle';
         rows.forEach((r, i) => { g.fillStyle = r.dark ? '#141a34' : '#182044'; g.fillRect(KW, i * RH, steps * RW, RH - 1); g.fillStyle = r.dark ? '#2b3150' : (r.p % 12 === 0 && !cpIsDrums(pat) ? '#6d7399' : '#cfd3ea'); g.fillRect(0, i * RH, KW - 2, RH - 1); g.fillStyle = r.dark ? '#cfd3ea' : '#15193a'; g.fillText(r.label, 4, i * RH + RH / 2); });
-        for (let s = 0; s <= steps; s++) { g.fillStyle = s % CP_STEPS === 0 ? '#8b90ad' : s % 4 === 0 ? '#3b4570' : '#252d52'; g.fillRect(KW + s * RW, 0, 1, cv.height); }
+        for (let k = 0; k * gr <= steps + 1e-6; k++) { g.fillStyle = Number.isInteger(gr) ? '#252d52' : '#34407a'; g.fillRect(KW + Math.round(k * gr * RW), 0, 1, cv.height); } // the snap grid (a tint of its own for triplets and the like)
+        for (let s = 0; s <= steps; s += CP_BEAT) { g.fillStyle = s % CP_STEPS === 0 ? '#8b90ad' : '#3b4570'; g.fillRect(KW + s * RW, 0, 1, cv.height); }
         g.fillStyle = '#ffffff10'; g.fillRect(KW + cpPatLen(pat) * RW, 0, cv.width, cv.height); // past the pattern's own end
+        if (CP.start.roll) { g.fillStyle = '#ff9a3c'; g.fillRect(KW + CP.start.roll * RW, 0, 1, cv.height); }
         const idx = new Map(rows.map((r, i) => [r.p, i])), col = cpColor(CP.sel);
         for (const n of pat.notes) {
             const i = idx.get(n.p); if (i === undefined) continue; const sel = CP.selNotes.has(n);
@@ -3715,9 +3733,10 @@ camera.zoom(${zm}, ${n})` : '') + `
             if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(KW + n.s * RW + 1, i * RH + 1, n.l * RW - 2, RH - 3); }
         }
         if (drag && drag.kind === 'rect' && drag.cv === 'roll') cpDrawRect();
+        cpDrawRuler('roll');
       }
       const cpClipRect = c => ({ x: PLW + c.at * PS, y: c.track * PH, w: cpClipLen(CP.pr, c) * PS, h: PH });
-      function cpDrawPl(pos) {
+      function cpDrawPl() {
         const pr = CP.pr, bars = cpPlBars(), cv = $('cpPl'); cv.width = PLW + bars * CP_STEPS * PS; cv.height = pr.tracks * PH; const g = cv.getContext('2d');
         g.fillStyle = '#0d1226'; g.fillRect(0, 0, cv.width, cv.height); g.font = '11px system-ui, sans-serif'; g.textBaseline = 'middle';
         for (let t = 0; t < pr.tracks; t++) { g.fillStyle = '#262b47'; g.fillRect(0, t * PH, PLW - 2, PH - 1); g.fillStyle = '#cfd3ea'; g.fillText('Track ' + (t + 1), 8, t * PH + PH / 2); g.fillStyle = t % 2 ? '#141a34' : '#182044'; g.fillRect(PLW, t * PH, bars * CP_STEPS * PS, PH - 1); }
@@ -3731,8 +3750,9 @@ camera.zoom(${zm}, ${n})` : '') + `
             g.restore();
             if (CP.selClips.has(c)) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(r.x + 1, r.y + 2, r.w - 2, PH - 5); }
         }
-        if (pos !== undefined) { g.fillStyle = '#ffcc4d'; g.fillRect(PLW + pos * CP_STEPS * PS, 0, 2, cv.height); }
+        if (CP.start.pl) { g.fillStyle = '#ff9a3c'; g.fillRect(PLW + CP.start.pl * PS, 0, 1, cv.height); }
         if (drag && drag.kind === 'rect' && drag.cv === 'pl') cpDrawRect();
+        cpDrawRuler('pl');
       }
       function cpDrawRect() { const cv = $(drag.cv === 'roll' ? 'cpRoll' : 'cpPl'), g = cv.getContext('2d'), x = Math.min(drag.x0, drag.x1), y = Math.min(drag.y0, drag.y1), w = Math.abs(drag.x1 - drag.x0), h = Math.abs(drag.y1 - drag.y0); g.fillStyle = '#ffffff22'; g.fillRect(x, y, w, h); g.strokeStyle = '#fff'; g.lineWidth = 1; g.strokeRect(x + .5, y + .5, w, h); }
       const cpCell = (ev, cv) => { const r = cv.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
@@ -3749,24 +3769,24 @@ camera.zoom(${zm}, ${n})` : '') + `
       $('cpRoll').oncontextmenu = ev => ev.preventDefault();
       $('cpRoll').onmousedown = ev => {
         const cv = $('cpRoll'), pat = cpPat(), { x, y } = cpCell(ev, cv), rows = cpRows(), ri = Math.floor(y / RH), row = rows[ri]; CP.focus = 'roll'; if (!row || x < KW) return;
-        const s = Math.floor((x - KW) / RW), drums = cpIsDrums(pat), hit = cpNoteHit(pat, rows, x, y);
+        const gr = snapOf(), s = snapFloor((x - KW) / RW, gr), drums = cpIsDrums(pat), hit = cpNoteHit(pat, rows, x, y);
         if (ev.button === 2) { if (hit) { const del = CP.selNotes.has(hit.n) ? [...CP.selNotes] : [hit.n]; cpRemoveNotes(pat, del); del.forEach(n => CP.selNotes.delete(n)); cpRender(); cpDirty(); } return; }
         if (ev.button !== 0) return;
         if (ev.ctrlKey || ev.metaKey) { drag = { kind: 'rect', cv: 'roll', x0: x, y0: y, x1: x, y1: y }; return; }
         if (hit) {
           const group = CP.selNotes.has(hit.n) ? [...CP.selNotes] : [hit.n]; if (!hit.edge) cpAudition(pat.inst, hit.n.p);
-          drag = hit.edge ? { kind: 'rsz', cv: 'roll', notes: group, orig: group.map(n => n.l), s0: s }
-            : { kind: 'mv', cv: 'roll', notes: group, orig: group.map(n => ({ s: n.s, p: n.p })), s0: s, r0: ri, moved: false, hit: hit.n };
+          drag = hit.edge ? { kind: 'rsz', cv: 'roll', notes: group, orig: group.map(n => n.l), x0: x }
+            : { kind: 'mv', cv: 'roll', notes: group, orig: group.map(n => ({ s: n.s, p: n.p })), x0: x, r0: ri, moved: false, hit: hit.n };
         } else {
-          const n = cpAddNote(pat, s, row.p, drums ? 1 : CP.len); if (!n) return; cpAudition(pat.inst, row.p); CP.selNotes.clear(); drag = { kind: 'rsz', cv: 'roll', notes: [n], orig: [n.l], s0: s, fresh: true }; cpRedraw(); cpDirty();
+          const n = cpAddNote(pat, s, row.p, drums ? 1 : CP.len); if (!n) return; cpAudition(pat.inst, row.p); CP.selNotes.clear(); drag = { kind: 'rsz', cv: 'roll', notes: [n], orig: [n.l], x0: x, fresh: true }; cpRedraw(); cpDirty();
         }
       };
-      $('cpRoll').onmousemove = ev => { if (drag) return; const { x, y } = cpCell(ev, $('cpRoll')), pat = cpPat(), rows = cpRows(), row = rows[Math.floor(y / RH)], hit = cpNoteHit(pat, rows, x, y); $('cpRoll').style.cursor = hit && hit.edge ? 'ew-resize' : hit ? 'grab' : 'default'; if (row && x >= KW) CP.hov.roll = { s: Math.floor((x - KW) / RW), p: row.p }; };
+      $('cpRoll').onmousemove = ev => { if (drag) return; const { x, y } = cpCell(ev, $('cpRoll')), pat = cpPat(), rows = cpRows(), row = rows[Math.floor(y / RH)], hit = cpNoteHit(pat, rows, x, y); $('cpRoll').style.cursor = hit && hit.edge ? 'ew-resize' : hit ? 'grab' : 'default'; if (row && x >= KW) CP.hov.roll = { s: snapFloor((x - KW) / RW, snapOf()), p: row.p }; };
       // ---- playlist ----
       $('cpPl').oncontextmenu = ev => ev.preventDefault();
       const cpPlHit = (x, y) => { const c = cpClipAt(CP.pr, Math.floor(y / PH), Math.floor((x - PLW) / PS)); return c ? { c, edge: x >= PLW + cpClipEnd(CP.pr, c) * PS - EDGE } : null; };
       $('cpPl').onmousedown = ev => {
-        const { x, y } = cpCell(ev, $('cpPl')), pr = CP.pr, t = Math.floor(y / PH), step = Math.floor((x - PLW) / PS), at = Math.floor(step / CP_BEAT) * CP_BEAT; CP.focus = 'pl'; if (t < 0 || t >= pr.tracks || x < PLW) return;
+        const { x, y } = cpCell(ev, $('cpPl')), pr = CP.pr, t = Math.floor(y / PH), at = snapFloor((x - PLW) / PS, plSnap()); CP.focus = 'pl'; if (t < 0 || t >= pr.tracks || x < PLW) return;
         const hit = cpPlHit(x, y);
         if (ev.button === 2) { if (hit) { const del = CP.selClips.has(hit.c) ? [...CP.selClips] : [hit.c]; pr.clips = pr.clips.filter(c => !del.includes(c)); del.forEach(c => CP.selClips.delete(c)); cpDrawPl(); cpDirty(); } return; }
         if (ev.button !== 0) return;
@@ -3780,25 +3800,27 @@ camera.zoom(${zm}, ${n})` : '') + `
           const c = cpPlaceClip(pr, CP.sel, t, at); if (!c) return; CP.selClips.clear(); drag = { kind: 'rsz', cv: 'pl', clips: [c], orig: [cpClipLen(pr, c)], x0: x }; cpDrawPl(); cpDirty();
         }
       };
-      $('cpPl').onmousemove = ev => { if (drag) return; const { x, y } = cpCell(ev, $('cpPl')), hit = cpPlHit(x, y); $('cpPl').style.cursor = hit && hit.edge ? 'ew-resize' : hit ? 'grab' : 'default'; const t = Math.floor(y / PH); if (x >= PLW && t >= 0 && t < CP.pr.tracks) CP.hov.pl = { at: Math.floor((x - PLW) / PS / CP_BEAT) * CP_BEAT, track: t }; };
+      $('cpPl').onmousemove = ev => { if (drag) return; const { x, y } = cpCell(ev, $('cpPl')), hit = cpPlHit(x, y); $('cpPl').style.cursor = hit && hit.edge ? 'ew-resize' : hit ? 'grab' : 'default'; const t = Math.floor(y / PH); if (x >= PLW && t >= 0 && t < CP.pr.tracks) CP.hov.pl = { at: snapFloor((x - PLW) / PS, plSnap()), track: t }; };
       // ---- dragging (both) ----
       window.addEventListener('mousemove', ev => {
         if (!drag) return; const pat = cpPat(), pr = CP.pr, { x, y } = cpCell(ev, $(drag.cv === 'roll' ? 'cpRoll' : 'cpPl'));
+        if (drag.kind === 'start') { CP.start[drag.cv] = drag.cv === 'roll' ? snapRound(Math.max(0, (x - KW) / RW), snapOf()) : snapRound(Math.max(0, (x - PLW) / PS), plSnap()); return drag.cv === 'roll' ? cpDrawRoll() : cpDrawPl(); }
         if (drag.kind === 'rect') { drag.x1 = x; drag.y1 = y; return drag.cv === 'roll' ? cpDrawRoll() : cpDrawPl(); }
         if (drag.cv === 'roll') {
-          const s = Math.floor((x - KW) / RW);
-          if (drag.kind === 'rsz') { cpResizeNotes(drag.notes, drag.orig, s - drag.s0); cpDrawRoll(); if (s !== drag.s0) drag.dragged = true; }
-          else { const rows = cpRows(), ri = Math.max(0, Math.min(rows.length - 1, Math.floor(y / RH))), ds = s - drag.s0, dp = rows[ri].p - rows[drag.r0].p; if (ds || dp) { if (cpMoveNotes(drag.notes, drag.orig, ds, dp)) { drag.moved = true; if (dp !== drag.lastDp) { drag.lastDp = dp; cpAudition(pat.inst, drag.hit.p); } } cpDrawRoll(); } }
+          const gr = snapOf(), ds = snapRound((x - drag.x0) / RW, gr);
+          if (drag.kind === 'rsz') { cpResizeNotes(drag.notes, drag.orig, ds, gr); cpDrawRoll(); if (ds) drag.dragged = true; }
+          else { const rows = cpRows(), ri = Math.max(0, Math.min(rows.length - 1, Math.floor(y / RH))), dp = rows[ri].p - rows[drag.r0].p; if (ds || dp) { if (cpMoveNotes(drag.notes, drag.orig, ds, dp)) { drag.moved = true; if (dp !== drag.lastDp) { drag.lastDp = dp; cpAudition(pat.inst, drag.hit.p); } } cpDrawRoll(); } }
         } else if (drag.kind === 'multi') { // the pattern again, end to end, as far as the mouse has gone
-          const w = cpPatLen(cpPat()), n = Math.max(1, Math.floor((x - drag.x0) / PS / w) + 1);
+          const w = cpPatLen(cpPat()), n = Math.max(1, Math.floor((x - drag.x0) / PS / w + 1e-6) + 1);
           if (n !== drag.n) { drag.n = n; pr.clips = drag.snap.slice(); for (let i = 0; i < n; i++) cpPlaceClip(pr, CP.sel, drag.t, drag.at + i * w); cpDrawPl(); }
         } else {
-          if (drag.kind === 'rsz') { const d = Math.round((x - drag.x0) / PS / CP_BEAT) * CP_BEAT; if (d || drag.dragged) { cpResizeClips(pr, drag.clips, drag.orig, d); cpDrawPl(); } if (d) drag.dragged = true; }
-          else { const dAt = Math.round((x - drag.x0) / PS / CP_BEAT) * CP_BEAT, dT = Math.floor(y / PH) - drag.t0; if (dAt || dT) { if (cpMoveClips(pr, drag.clips, drag.orig, dAt, dT)) drag.moved = true; cpDrawPl(); } }
+          if (drag.kind === 'rsz') { const d = snapRound((x - drag.x0) / PS, plSnap()); if (d || drag.dragged) { cpResizeClips(pr, drag.clips, drag.orig, d, plSnap()); cpDrawPl(); } if (d) drag.dragged = true; }
+          else { const dAt = snapRound((x - drag.x0) / PS, plSnap()), dT = Math.floor(y / PH) - drag.t0; if (dAt || dT) { if (cpMoveClips(pr, drag.clips, drag.orig, dAt, dT)) drag.moved = true; cpDrawPl(); } }
         }
       });
       window.addEventListener('mouseup', () => {
         if (!drag) return; const d = drag, pat = cpPat(); drag = null;
+        if (d.kind === 'start') { const m = d.cv === 'roll' ? 'pattern' : 'song'; if (CP.snd && CP.mode === m) { cpStop(); cpStart(m); } else cpRedraw(); return; } // (playing: carry on from the marker)
         if (d.kind === 'rect') {
           const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1), tiny = x1 - x0 < 3 && y1 - y0 < 3;
           if (d.cv === 'roll') { const idx = cpRowIdx(cpRows()); CP.selNotes = new Set(tiny ? [] : pat.notes.filter(n => { const i = idx.get(n.p); return i !== undefined && KW + n.s * RW < x1 && KW + (n.s + n.l) * RW > x0 && i * RH < y1 && (i + 1) * RH > y0; })); cpDrawRoll(); }
@@ -3832,7 +3854,10 @@ camera.zoom(${zm}, ${n})` : '') + `
         else if (ev.target.id === 'cpPI') { const was = cpIsDrums(pat); pat.inst = ev.target.value; if (was !== cpIsDrums(pat)) { pat.notes = []; CP.selNotes.clear(); } }
         cpRender(); cpDirty();
       };
-      $('cpLen').onchange = ev => { CP.len = Math.max(1, Math.min(64, Math.round(+ev.target.value) || 4)); ev.target.value = CP.len; };
+      $('cpLen').onchange = ev => { CP.len = Math.max(0.1, Math.min(64, cpQ(+ev.target.value) || 4)); ev.target.value = CP.len; };
+      $('cpSnap').onchange = ev => { CP.snapKey = ev.target.value; cpRedraw(); };
+      $('cpRollRuler').onmousedown = ev => { if (ev.button !== 0) return; CP.focus = 'roll'; drag = { kind: 'start', cv: 'roll' }; const { x } = cpCell(ev, $('cpRoll')); CP.start.roll = snapRound(Math.max(0, (x - KW) / RW), snapOf()); cpDrawRoll(); };
+      $('cpPlRuler').onmousedown = ev => { if (ev.button !== 0) return; CP.focus = 'pl'; drag = { kind: 'start', cv: 'pl' }; const { x } = cpCell(ev, $('cpPl')); CP.start.pl = snapRound(Math.max(0, (x - PLW) / PS), plSnap()); cpDrawPl(); };
       $('cpName').onchange = ev => { CP.pr.name = ev.target.value.trim() || 'my_song'; cpDirty(); };
       $('cpBpm').onchange = ev => { CP.pr.bpm = Math.max(40, Math.min(300, +ev.target.value || 120)); ev.target.value = CP.pr.bpm; cpDirty(); };
       $('cpLoop').onchange = ev => { CP.pr.loop = ev.target.checked; cpDirty(); };
@@ -3841,27 +3866,32 @@ camera.zoom(${zm}, ${n})` : '') + `
       $('cpTrAdd').onclick = () => { if (CP.pr.tracks < 12) { CP.pr.tracks++; cpDrawPl(); cpDirty(); } };
       const cpLoad = pr => { CP.pr = cpFix(pr); CP.sel = 0; CP.selNotes.clear(); CP.selClips.clear(); CP.dirty = false; $('cpStat').textContent = ''; cpStop(); cpRender(); };
       $('cpNew').onclick = () => { if (CP.dirty && !confirm('Start a new song? What you changed since saving is lost.')) return; cpLoad(cpNew('my_song')); };
-      function cpStop() { if (CP.snd) { try { CP.snd.stop(); } catch (e) { /* over */ } CP.snd = null; } $('cpPlay').textContent = '▶ Play'; cpDrawPl(); }
-      async function cpPlayNow() {
-        if (CP.snd) return cpStop(); const pr = CP.pr, r = cpMidi(pr); if (r.error) return toast(r.error);
-        $('cpStat').textContent = 'making the sound…'; $('cpPlay').disabled = true;
+      const cpHeads = () => [$('cpRollHead'), $('cpPlHead')];
+      function cpStop() { if (CP.snd) { try { CP.snd.stop(); } catch (e) { /* over */ } CP.snd = null; } $('cpPlay').textContent = '▶ Song'; $('cpPlayPat').textContent = '▶ Pattern'; cpHeads().forEach(h => { h.style.display = 'none'; }); }
+      // play the song (the playlist), or only the pattern being edited, from the orange marker of that ruler
+      function cpToggle(mode) { if (CP.snd) { const was = CP.mode; cpStop(); if (was === mode) return; } cpStart(mode); }
+      async function cpStart(mode) {
+        const pat = mode === 'pattern', pr = pat ? cpPatternSong(CP.pr, CP.sel) : CP.pr, r = cpMidi(pr); if (r.error) return toast(r.error);
+        const btn = $(pat ? 'cpPlayPat' : 'cpPlay'), other = $(pat ? 'cpPlay' : 'cpPlayPat'); $('cpStat').textContent = 'making the sound…'; btn.disabled = other.disabled = true;
         try {
           const resp = await fetch('api/render', { method: 'POST', body: r.bytes }); if (!resp.ok) throw new Error(await resp.text());
           const buf = await audioCtx().decodeAudioData(await resp.arrayBuffer()), c = audioCtx(); if (c.state === 'suspended') c.resume();
-          const s = c.createBufferSource(), secBar = 60 / pr.bpm * 4; s.buffer = buf; if (pr.loop) { s.loop = true; s.loopStart = 0; s.loopEnd = Math.min(buf.duration, r.bars * secBar); }
-          s.connect(c.destination); s.start(); CP.snd = s; CP.t0 = c.currentTime; s.onended = () => { if (CP.snd === s) { CP.snd = null; $('cpPlay').textContent = '▶ Play'; cpDrawPl(); } };
-          $('cpPlay').textContent = '⏸ Stop'; $('cpStat').textContent = CP.dirty ? 'not saved to the mod yet' : '';
-          const tick = () => { if (CP.snd !== s) return; const t = c.currentTime - CP.t0, bars = r.bars, pos = (pr.loop ? (t / secBar) % bars : Math.min(bars, t / secBar)) * 1; if (!drag) cpDrawPl(pos); requestAnimationFrame(tick); }; tick();
+          const secStep = 60 / pr.bpm / 4, total = r.bars * CP_STEPS; let from = CP.start[pat ? 'roll' : 'pl'] || 0; if (from >= total) from = 0;
+          cpStop(); const s = c.createBufferSource(); s.buffer = buf; if (pr.loop) { s.loop = true; s.loopStart = 0; s.loopEnd = Math.min(buf.duration, total * secStep); }
+          s.connect(c.destination); s.start(0, from * secStep); CP.snd = s; CP.mode = mode; CP.t0 = c.currentTime; s.onended = () => { if (CP.snd === s) cpStop(); };
+          btn.textContent = '⏸ Stop'; $('cpStat').textContent = CP.dirty ? 'not saved to the mod yet' : '';
+          const head = $(pat ? 'cpRollHead' : 'cpPlHead'), cv = $(pat ? 'cpRoll' : 'cpPl'), x0 = pat ? KW : PLW, px = pat ? RW : PS; head.style.display = ''; head.style.height = cv.height + 'px';
+          const tick = () => { if (CP.snd !== s) return; let p = from + (c.currentTime - CP.t0) / secStep; p = pr.loop ? (p < total ? p : (p - total) % total) : Math.min(total, p); head.style.left = (x0 + p * px) + 'px'; requestAnimationFrame(tick); }; tick();
         } catch (e) { toast('Could not play: ' + e.message + (S.server ? '' : ' (the composer sound needs the editor started from the exe)')); $('cpStat').textContent = ''; }
-        $('cpPlay').disabled = false;
+        btn.disabled = other.disabled = false;
       }
-      $('cpPlay').onclick = cpPlayNow; $('cpStop').onclick = cpStop;
+      $('cpPlay').onclick = () => cpToggle('song'); $('cpPlayPat').onclick = () => cpToggle('pattern'); $('cpStop').onclick = cpStop;
       $('cpClose').onclick = () => { cpStop(); $('cp').hidden = true; };
       document.addEventListener('keydown', ev => {
         if ($('cp').hidden) return; const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(ev.target.tagName), mod = ev.ctrlKey || ev.metaKey;
         if (ev.key === 'Escape') { if (CP.selNotes.size || CP.selClips.size) { CP.selNotes.clear(); CP.selClips.clear(); cpRedraw(); } else $('cpClose').click(); ev.preventDefault(); ev.stopPropagation(); return; }
         if (typing) return;
-        if (ev.code === 'Space') { ev.preventDefault(); ev.stopPropagation(); cpPlayNow(); }
+        if (ev.code === 'Space') { ev.preventDefault(); ev.stopPropagation(); cpToggle(CP.focus === 'roll' ? 'pattern' : 'song'); }
         else if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); ev.stopPropagation(); cpSelDelete(); }
         else if (mod && ev.key.toLowerCase() === 'c') { ev.preventDefault(); ev.stopPropagation(); cpCopy(); }
         else if (mod && ev.key.toLowerCase() === 'v') { ev.preventDefault(); ev.stopPropagation(); cpPaste(); }
