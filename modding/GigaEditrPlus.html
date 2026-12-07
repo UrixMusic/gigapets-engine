@@ -114,6 +114,7 @@
         <label class="chip"><input type="radio" name="tool" value="move"><span>Move<kbd>M</kbd></span></label>
         <label class="chip"><input type="radio" name="tool" value="paint"><span>Paint<kbd>P</kbd></span></label>
         <label class="chip"><input type="radio" name="tool" value="place"><span>Place<kbd>A</kbd></span></label>
+        <label class="chip"><input type="radio" name="tool" value="dig"><span>Dig<kbd>D</kbd></span></label>
       </div>
       <div class="hg seg" data-l="Show">
         <label class="chip"><input type="checkbox" id="lCol"><span>Collision<kbd>C</kbd></span></label>
@@ -123,7 +124,7 @@
         <label class="chip" title="Play the NPCs' idle animations"><input type="checkbox" id="lAnim"><span>Animate</span></label>
         <label class="chip"><input type="checkbox" id="lIds"><span>Tile IDs</span></label>
         <label class="chip"><input type="checkbox" id="lGrid"><span>Grid</span></label>
-        <label class="chip"><input type="checkbox" id="lSp"><span>Spawn pts</span></label>
+        <label class="chip"><input type="checkbox" id="lSp"><span>Spawn / dig</span></label>
         <label class="chip"><input type="checkbox" id="lMod" checked><span>Mod changes</span></label>
       </div>
       <span class="legend hint"><i style="background:var(--add)"></i>added<i style="background:var(--patch)"></i>changed<i style="background:var(--rem)"></i>removed<i style="background:var(--conf)"></i>changed by 2+ mods</span>
@@ -195,6 +196,18 @@
         <div class="row"><label><input type="checkbox" id="arResume"> remember where the pet is when the game is saved here</label></div>
         <div class="hint">Off by default, like the base game: a save made here starts at home next time. On, a save made here starts here, at the same spot. It is an area setting, so it works on any area, mod or base.</div>
         <div class="row"><label>Music <select id="arMusic"><option value="">keep current / the zone's own</option><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label></div>
+      </div>
+    </details>
+    <details id="dgPanel">
+      <summary>Dig tool <span class="hint">spots and random finds on the map</span></summary>
+      <div class="body">
+        <div class="row"><label class="sel">Click the map to <select id="dgMode"><option value="spot">place a dig spot</option><option value="spawn">add / remove a random-find spot</option></select></label></div>
+        <div id="dgSpotForm">
+          <div class="row"><label>Item <select id="dgItem" style="width:220px"></select></label></div>
+          <div class="row"><label class="sel">It is <select id="dgState"><option value="buried">buried (dig it up)</option><option value="ground">lying there</option></select></label><label><input type="checkbox" id="dgOnce" checked> only once (not again once the pet holds it)</label></div>
+          <div class="hint">Choose the Dig tool (D). Click empty ground to place the item there; click a spot to select it, drag to move it, Del removes it. A spot is placed again every time the pet enters the area.</div>
+        </div>
+        <div id="dgSpawnHint" class="hint" style="display:none">Choose the Dig tool (D). Click to add a spot where a random dig can turn something up; click an existing one to take it away; drag to paint a trail of them. The weights of the finds are in Game tables.</div>
       </div>
     </details>
     <details id="tbPanel">
@@ -824,6 +837,20 @@
       if (!had) recs.push({ type: kind, mode: 'remove', id: row.id });
     }
     function edRowRestore(recs, kind, id) { const i = recs.findIndex(r => r.type === kind && r.mode === 'remove' && r.id === id); if (i >= 0) recs.splice(i, 1); }
+    // Move a dig spot. A spot of this mod's own is changed in place; any other is taken away and a new one made at the new place (a spot cannot be patched).
+    function edMoveSpot(recs, W, modId, row, x, y) {
+      x = Math.round(x); y = Math.round(y);
+      if (find(recs, 'spot', 'add', row.id)) { edRowPatch(recs, 'spot', row, { x, y }); return row.id; }
+      const f = {}; for (const k of TABLES.spot.fields) if (row[k] !== undefined) f[k] = row[k];
+      f.x = x; f.y = y; edRowRemove(recs, 'spot', row); return edRowAdd(recs, W, modId, 'spot', f);
+    }
+    // Click on a random-find spot of an area: one within `radius` is taken away, otherwise one is added. Returns 'added' or 'removed'.
+    function edSpawnPoint(recs, W, areaId, x, y, radius) {
+      const list = ((W.areas[areaId] || {}).spawn_points || []).map(p => [p[0], p[1]]);
+      let bi = -1, bd = radius * radius; list.forEach((p, i) => { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d <= bd) { bd = d; bi = i; } });
+      if (bi >= 0) list.splice(bi, 1); else { if (list.length >= 500) throw new Error('an area takes at most 500 random-find spots'); list.push([Math.round(x), Math.round(y)]); }
+      edSetAreaField(recs, areaId, 'spawn_points', list); return bi >= 0 ? 'removed' : 'added';
+    }
     // ---- sounds, songs, instruments and drums (AUDIO_FIELDS) ----
     const audioSlug = name => String(name || '').toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
     // a new id of the mod's own: "mymod:sound/<name>", with a number added if that is taken
@@ -1188,7 +1215,7 @@
       for (const it of W.items || []) if (JSON.stringify([it.name, it.plural, it.description]).includes('"' + id + '"')) out.push('Item ' + nm(it.name));
       return out;
     }
-    if (typeof module !== 'undefined') module.exports = { edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
+    if (typeof module !== 'undefined') module.exports = { edMoveSpot, edSpawnPoint, edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -1801,7 +1828,7 @@
         if (!S.base) return;
         S.W = buildWorld(S.base, modList());
         if (S.area && !S.W.areas[S.area]) S.area = null;
-        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); renderQuests(); renderSpecies(); renderPetNew(); renderTextPreview(); if (S.cur !== S.scMod) { S.scMod = S.cur; scList(); miRender(); } S.needDraw = true;
+        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); renderQuests(); renderSpecies(); renderPetNew(); renderDig(); renderTextPreview(); if (S.cur !== S.scMod) { S.scMod = S.cur; scList(); miRender(); } S.needDraw = true;
       }
       function refreshAreaList() {
         const sel = $('area'), keep = S.area || sel.value;
@@ -1981,7 +2008,15 @@
           ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.strokeRect(X(r.l), Y(r.t), r.w * z, r.h * z); ctx.setLineDash([]);
         }
         if (S.marq) { ctx.strokeStyle = '#7df'; ctx.lineWidth = 1; ctx.strokeRect(X(Math.min(S.marq.x0, S.marq.x1)), Y(Math.min(S.marq.y0, S.marq.y1)), Math.abs(S.marq.x1 - S.marq.x0) * z, Math.abs(S.marq.y1 - S.marq.y0) * z); }
-        if ($('lSp').checked) { ctx.fillStyle = '#7df'; for (const p of a.spawn_points || []) ctx.fillRect(X(p[0]) - 2, Y(p[1]) - 2, 4, 4); }
+        if ($('lSp').checked || S.tool === 'dig') {
+          ctx.fillStyle = '#7df'; for (const p of a.spawn_points || []) ctx.fillRect(X(p[0]) - 2, Y(p[1]) - 2, 4, 4);
+          for (const r of S.W.tables.spot) {
+            if (r.area !== a.id) continue; const d = S.drag && S.drag.spot === r ? S.drag : r, it = S.W.items.find(i => i.id === r.item), ic = it && itIcon(it), im = ic && getImg(ic.src, ic.path);
+            if (im) { const k = Math.min(1, z); ctx.globalAlpha = r.state === 'ground' ? 1 : .6; ctx.drawImage(im, X(d.x) - im.width * k / 2, Y(d.y) - im.height * k, im.width * k, im.height * k); ctx.globalAlpha = 1; }
+            ctx.fillStyle = r.state === 'ground' ? '#7fe07f' : '#e8a33d'; ctx.beginPath(); ctx.arc(X(d.x), Y(d.y), 4, 0, 7); ctx.fill();
+            if (S.spotSel === r.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X(d.x), Y(d.y), 9, 0, 7); ctx.stroke(); }
+          }
+        }
         // selection
         if (S.msel && S.msel.length > 1) {
           const dx = S.drag && S.drag.group ? S.drag.o2.x - S.drag.o.x : 0, dy = S.drag && S.drag.group ? S.drag.o2.y - S.drag.o.y : 0;
@@ -2133,6 +2168,7 @@
         const o = S.sel && S.sel.kind === 'obj' ? a.objects.find(o => o.id === S.sel.id) : null; return o ? [o] : [];
       }
       function deleteSelected() {
+        if (S.tool === 'dig' && S.spotSel) { const r = S.W.tables.spot.find(x => x.id === S.spotSel); S.spotSel = null; if (r && canEdit()) { snap(); edRowRemove(S.recs, 'spot', r); changed(); toast('Dig spot removed.'); } return; }
         if (S.msel && S.msel.length > 1) { if (!canEdit()) return; const os = selObjs(); snap(); os.forEach(o => edDeleteObject(S.recs, o)); S.msel = []; S.sel = null; changed(); toast(os.length + ' objects removed.'); return; }
         if (S.sel && S.sel.kind === 'npc') {
           if (!canEdit()) return; const n = S.W.npcs.find(n => n.id === S.sel.id); if (!n) return;
@@ -2213,6 +2249,15 @@
           return;
         }
         if (ev.button !== 0) return;
+        if (S.tool === 'dig') {
+          const a = curArea(), rad = 12 / S.cam.z;
+          if ($('dgMode').value === 'spawn') { if (!canEdit()) return; try { snap(); edSpawnPoint(S.recs, S.W, a.id, Math.round(w.x), Math.round(w.y), rad); S.digLast = { x: w.x, y: w.y }; changed(); } catch (err) { toast(err.message); } return; }
+          const hit = S.W.tables.spot.find(r => r.area === a.id && Math.hypot(r.x - w.x, r.y - w.y) <= rad);
+          if (hit) { S.spotSel = hit.id; if (canEdit()) S.drag = { spot: hit, x: hit.x, y: hit.y, ox: w.x - hit.x, oy: w.y - hit.y, moved: false }; S.needDraw = true; return; }
+          if (!canEdit()) return; if (!$('dgItem').value) return toast('Choose the item first.');
+          snap(); const id = edRowAdd(S.recs, S.W, S.cur, 'spot', { area: a.id, item: $('dgItem').value, x: Math.round(w.x), y: Math.round(w.y), state: $('dgState').value, not_while_held: $('dgOnce').checked || undefined });
+          S.spotSel = id; changed(); return;
+        }
         if (S.route) { const n = S.W.npcs.find(n => n.id === S.route.id); if (n) { S.route.pts.push([Math.round(w.x - n.x), Math.round(w.y - n.y)]); const c = $('nrCount'); if (c) c.textContent = S.route.pts.length + ' points'; S.needDraw = true; } return; }
         if (S.tool === 'paint') { if (canEdit()) paintAt(w); return; }
         if (S.tool === 'place' && S.npcArm) {
@@ -2252,6 +2297,10 @@
         else if (S.pan) { S.cam.x = S.pan.cx - (px - S.pan.px) / S.cam.z; S.cam.y = S.pan.cy - (py - S.pan.py) / S.cam.z; }
         else if (S.drag && S.drag.o) { S.drag.o2.x = Math.round(w.x - S.drag.ox); S.drag.o2.y = Math.round(w.y - S.drag.oy); S.drag.moved = true; }
         else if (S.drag && S.drag.n) { S.drag.n2.x = Math.round(w.x - S.drag.ox); S.drag.n2.y = Math.round(w.y - S.drag.oy); S.drag.moved = true; }
+        else if (S.drag && S.drag.spot) { S.drag.x = Math.round(w.x - S.drag.ox); S.drag.y = Math.round(w.y - S.drag.oy); S.drag.moved = true; }
+        else if (S.tool === 'dig' && $('dgMode').value === 'spawn' && (ev.buttons & 1) && S.cur && S.digLast && Math.hypot(w.x - S.digLast.x, w.y - S.digLast.y) >= 24) {
+          const list = (curArea().spawn_points || []); if (!list.some(p => Math.hypot(p[0] - w.x, p[1] - w.y) < 20)) { try { snap(); edSpawnPoint(S.recs, S.W, curArea().id, Math.round(w.x), Math.round(w.y), 0); changed(); } catch (err) { } } S.digLast = { x: w.x, y: w.y };
+        }
         else if (S.tool === 'paint' && (ev.buttons & 1) && S.cur) paintAt(w);
         const a = curArea(); if (a) { const c = Math.floor(w.x / 32), r = Math.floor(w.y / 32); $('fPos').textContent = `x ${Math.round(w.x)}  y ${Math.round(w.y)}  tile ${c},${r}` + (c >= 0 && r >= 0 && c < a.width && r < a.height ? '  id ' + a.map[r][c] : ''); }
         S.needDraw = true;
@@ -2266,6 +2315,7 @@
         if (S.drag && S.drag.o && S.drag.moved && S.drag.group) { const dx = S.drag.o2.x - S.drag.o.x, dy = S.drag.o2.y - S.drag.o.y, os = selObjs(); snap(); os.forEach(o => edMoveObject(S.recs, o, o.x + dx, o.y + dy)); S.drag = null; changed(); }
         else if (S.drag && S.drag.o && S.drag.moved) { snap(); edMoveObject(S.recs, S.drag.o, S.drag.o2.x, S.drag.o2.y); S.drag = null; changed(); }
         else if (S.drag && S.drag.n && S.drag.moved) { snap(); edMoveNpc(S.recs, S.drag.n, S.drag.n2.x, S.drag.n2.y); S.drag = null; changed(); }
+        else if (S.drag && S.drag.spot) { const d = S.drag; S.drag = null; if (d.moved) { snap(); S.spotSel = edMoveSpot(S.recs, S.W, S.cur, d.spot, d.x, d.y); changed(); } }
         else if (S.drag && S.drag.paint) { S.drag = null; changed(); }
         else S.drag = null;
         S.pan = null; S.needDraw = true;
@@ -2281,7 +2331,7 @@
         if (ev.code === 'Space') { S.space = true; ev.preventDefault(); return; }
         if (ev.ctrlKey && ev.key.toLowerCase() === 'z') { ev.preventDefault(); return undo(); }
         if (ev.ctrlKey && ev.key.toLowerCase() === 's') { ev.preventDefault(); return save(); }
-        const tools = { s: 'select', m: 'move', p: 'paint', a: 'place' }, lay = { c: 'lCol', o: 'lObj', n: 'lNpc' }, k = ev.key.toLowerCase();
+        const tools = { s: 'select', m: 'move', p: 'paint', a: 'place', d: 'dig' }, lay = { c: 'lCol', o: 'lObj', n: 'lNpc' }, k = ev.key.toLowerCase();
         if (!ev.ctrlKey && tools[k]) document.querySelector(`input[name=tool][value=${tools[k]}]`).click();
         else if (!ev.ctrlKey && lay[k]) { $(lay[k]).click(); }
         else if (!ev.ctrlKey && k === 'r' && S.W && curArea() && $('bRunHere').style.display !== 'none') playHere();
@@ -2323,7 +2373,7 @@
       $('bBase').onclick = openBase; $('bMods').onclick = openMods; $('bNew').onclick = newMod; $('bUndo').onclick = undo; $('bSave').onclick = save;
       $('modSel').onchange = e => { if (S.dirty && !confirm('Discard unsaved changes in ' + S.cur + '?')) { e.target.value = S.cur; return; } setEditing(e.target.value); };
       $('area').onchange = e => selectArea(e.target.value, true);
-      document.querySelectorAll('input[name=tool]').forEach(r => r.onchange = () => { S.tool = r.value; if (r.value !== 'place') S.npcArm = null; cv.style.cursor = S.tool === 'paint' || S.tool === 'place' ? 'crosshair' : S.tool === 'move' ? 'move' : 'default'; S.needDraw = true; });
+      document.querySelectorAll('input[name=tool]').forEach(r => r.onchange = () => { S.tool = r.value; if (r.value !== 'place') S.npcArm = null; cv.style.cursor = S.tool === 'paint' || S.tool === 'place' || S.tool === 'dig' ? 'crosshair' : S.tool === 'move' ? 'move' : 'default'; S.needDraw = true; });
       ['lCol', 'lObj', 'lBox', 'lNpc', 'lAnim', 'lIds', 'lGrid', 'lSp', 'lMod'].forEach(id => $(id).onchange = () => S.needDraw = true);
       $('chMod').onchange = renderChanges; $('chHere').onchange = renderChanges;
       $('brush').onchange = e => { S.brush = Math.max(0, +e.target.value | 0); renderPalette(); };
@@ -2473,7 +2523,7 @@
       // game tables: random finds, dig spots, quest rewards, barriers (the list-like records)
       const TBL = {
         find: { label: 'Random finds', hint: 'What a random dig turns up (after the 15% chance of nothing). The chance of a row is its weight out of all the weights. Only areas with spawn points have random finds.' },
-        spot: { label: 'Dig spots', hint: 'Something placed in an area every time the pet enters it: buried (dig it up) or lying there. A spot cannot be edited, only removed; make a new one instead.' },
+        spot: { label: 'Dig spots', hint: 'Something placed in an area every time the pet enters it: buried (dig it up) or lying there. Easiest with the Dig tool (D): click the map to place one, drag to move it.' },
         quest_spawn: { label: 'Quest rewards', hint: 'Placed when a quest number is handed in, and kept until picked up. Fixed place, or a number of random free spots of the area. The game counts quests from 1.' },
         gate: { label: 'Barriers', hint: 'An object that goes for good once the pet meets a condition. The guard\'s words are an ordinary object message.' },
         shop: { label: 'Shops', hint: 'What a shop can stock. When the game starts every shop rolls 10 picks from its list (the chance of an item is its weight out of all the weights), and about every 50 seconds it rolls one more. Cap: the most of an item the shop offers at once. A shop is an area: the stock stands on the area\'s spawn points. Changing a base game shop saves its whole list in your mod.' },
@@ -2952,6 +3002,13 @@
       $('itFind').oninput = $('itCat').onchange = () => renderItems();
       $('itNew').onclick = () => { S.itNew = !S.itNew; S.itSel = null; renderItems(); };
       $('itList').onclick = ev => { const r = ev.target.closest('.itrow'); if (!r) return; S.itSel = r.dataset.id; S.itNew = false; renderItems(); };
+      // ---- dig tool ----
+      function renderDig() {
+        const W = S.W; if (!W) return; const cur = $('dgItem').value;
+        $('dgItem').innerHTML = itemOpts(cur || ''); if (cur) $('dgItem').value = cur;
+        const sp = $('dgMode').value === 'spawn'; $('dgSpotForm').style.display = sp ? 'none' : ''; $('dgSpawnHint').style.display = sp ? '' : 'none';
+      }
+      $('dgMode').onchange = () => { renderDig(); S.needDraw = true; };
       // ---- pet NPCs: drawn with their species' art, route shown for the selected one ----
       function petImgFor(n) {
         const P = S.pets, sp = P && S.W.species[n.species]; if (!sp) return null;

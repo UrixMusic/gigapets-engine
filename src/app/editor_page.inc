@@ -115,6 +115,7 @@ R"GPE(<!DOCTYPE html>
         <label class="chip"><input type="radio" name="tool" value="move"><span>Move<kbd>M</kbd></span></label>
         <label class="chip"><input type="radio" name="tool" value="paint"><span>Paint<kbd>P</kbd></span></label>
         <label class="chip"><input type="radio" name="tool" value="place"><span>Place<kbd>A</kbd></span></label>
+        <label class="chip"><input type="radio" name="tool" value="dig"><span>Dig<kbd>D</kbd></span></label>
       </div>
       <div class="hg seg" data-l="Show">
         <label class="chip"><input type="checkbox" id="lCol"><span>Collision<kbd>C</kbd></span></label>
@@ -124,7 +125,7 @@ R"GPE(<!DOCTYPE html>
         <label class="chip" title="Play the NPCs' idle animations"><input type="checkbox" id="lAnim"><span>Animate</span></label>
         <label class="chip"><input type="checkbox" id="lIds"><span>Tile IDs</span></label>
         <label class="chip"><input type="checkbox" id="lGrid"><span>Grid</span></label>
-        <label class="chip"><input type="checkbox" id="lSp"><span>Spawn pts</span></label>
+        <label class="chip"><input type="checkbox" id="lSp"><span>Spawn / dig</span></label>
         <label class="chip"><input type="checkbox" id="lMod" checked><span>Mod changes</span></label>
       </div>
       <span class="legend hint"><i style="background:var(--add)"></i>added<i style="background:var(--patch)"></i>changed<i style="background:var(--rem)"></i>removed<i style="background:var(--conf)"></i>changed by 2+ mods</span>
@@ -169,9 +170,9 @@ R"GPE(<!DOCTYPE html>
     <details>
       <summary>New NPC</summary>
       <div class="body">
-        <div class="row"><label>Name <input id="nnName" size="14" placeholder="Cave Keeper"></label><label><input type="checkbox" id="nnStat" checked> stationary</label></div>
-        <div class="row"><label>What they say (one line each, up to 3)GPE",
-R"GPE()<br><textarea id="nnLines" rows="3" style="width:340px"></textarea></label></div>
+        <div class="row"><label>Name <input id="nnName" size="14" placeholder="Cave Keeper"></label><label><input type="checkbox" id=")GPE",
+R"GPE(nnStat" checked> stationary</label></div>
+        <div class="row"><label>What they say (one line each, up to 3)<br><textarea id="nnLines" rows="3" style="width:340px"></textarea></label></div>
         <div class="row"><button id="nnPng">Choose picture…</button><button id="nnDraw">Draw one…</button><span id="nnFile" class="hint">no picture</span><input type="file" id="nnPngF" accept="image/png" hidden></div>
         <div class="row"><button id="nnGo" class="primary">Place on map</button></div>
         <div class="hint">A single PNG, feet at the bottom middle. Click the map to put them down. NPCs drawn from a PNG show their picture; base-game NPCs show as dots. Move and delete work on every NPC.</div>
@@ -197,6 +198,18 @@ R"GPE()<br><textarea id="nnLines" rows="3" style="width:340px"></textarea></labe
         <div class="row"><label><input type="checkbox" id="arResume"> remember where the pet is when the game is saved here</label></div>
         <div class="hint">Off by default, like the base game: a save made here starts at home next time. On, a save made here starts here, at the same spot. It is an area setting, so it works on any area, mod or base.</div>
         <div class="row"><label>Music <select id="arMusic"><option value="">keep current / the zone's own</option><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label></div>
+      </div>
+    </details>
+    <details id="dgPanel">
+      <summary>Dig tool <span class="hint">spots and random finds on the map</span></summary>
+      <div class="body">
+        <div class="row"><label class="sel">Click the map to <select id="dgMode"><option value="spot">place a dig spot</option><option value="spawn">add / remove a random-find spot</option></select></label></div>
+        <div id="dgSpotForm">
+          <div class="row"><label>Item <select id="dgItem" style="width:220px"></select></label></div>
+          <div class="row"><label class="sel">It is <select id="dgState"><option value="buried">buried (dig it up)</option><option value="ground">lying there</option></select></label><label><input type="checkbox" id="dgOnce" checked> only once (not again once the pet holds it)</label></div>
+          <div class="hint">Choose the Dig tool (D). Click empty ground to place the item there; click a spot to select it, drag to move it, Del removes it. A spot is placed again every time the pet enters the area.</div>
+        </div>
+        <div id="dgSpawnHint" class="hint" style="display:none">Choose the Dig tool (D). Click to add a spot where a random dig can turn something up; click an existing one to take it away; drag to paint a trail of them. The weights of the finds are in Game tables.</div>
       </div>
     </details>
     <details id="tbPanel">
@@ -312,7 +325,8 @@ R"GPE()<br><textarea id="nnLines" rows="3" style="width:340px"></textarea></labe
   <script id="core">
     // ===== core: pure data logic (no DOM). Mirrors how the game's mod loader applies records, so the editor shows the same world. =====
     const EDFILE = 'zz_gigaeditr.json';
-    const PASS0 = ['text', 'anim', 'tileset', 'collision', 'objtype', 'palette', 'sound', 'music', 'instrument', 'drum'];
+    const PASS0 = ['text', 'anim', 'tileset', 'collision', 'objtype', 'palette', 'sound', 'music', ')GPE",
+R"GPE(instrument', 'drum'];
     // sounds and music: a record per sound / song / instrument / drum (ids "mymod:sound/meow"; the ROM's are "base:sound/84", "base:music/4", "base:instrument/3",
     // "base:drum/5" and a mod `replace`s them). The fields each takes besides type / mode / id (the loader checks the rest).
     const AUDIO_KINDS = ['sound', 'music', 'instrument', 'drum'];
@@ -328,8 +342,7 @@ R"GPE()<br><textarea id="nnLines" rows="3" style="width:340px"></textarea></labe
     const TABLES = {
       find: { base: 'finds', fields: ['item', 'weight'], patch: true },
       spot: { base: 'spots', fields: ['area', 'item', 'x', 'y', 'state', 'requires_item', 'not_while_held', 'not_offered'], patch: false },
-      quest_spawn: { base: 'quest_spawns', fields: ['quest', 'area', ')GPE",
-R"GPE(item', 'x', 'y', 'state', 'random', 'times'], patch: true },
+      quest_spawn: { base: 'quest_spawns', fields: ['quest', 'area', 'item', 'x', 'y', 'state', 'random', 'times'], patch: true },
       gate: { base: 'gates', fields: ['barrier', 'kind', 'stats', 'need'], patch: true },
       // a shop: what it can stock (items with a weight and a cap); a patch carries `rolls`, a whole `items` list, or `add_items` / `remove_items`
       shop: { base: 'shops', fields: ['area', 'rolls', 'items', 'add_items', 'remove_items'], patch: true },
@@ -460,7 +473,8 @@ R"GPE(item', 'x', 'y', 'state', 'random', 'times'], patch: true },
           case 'minigame': {
             if (r.id !== FP_ID || !W.pools) break;
             for (const k of Object.keys(W.pools)) {
-              if (r.lists && Array.isArray(r.lists[k])) W.pools[k] = r.lists[k].filter(x => typeof x === 'string');
+              if (r.lists && Array.i)GPE",
+R"GPE(sArray(r.lists[k])) W.pools[k] = r.lists[k].filter(x => typeof x === 'string');
               if (r.list_add && Array.isArray(r.list_add[k])) W.pools[k] = W.pools[k].concat(r.list_add[k].filter(x => typeof x === 'string'));
               if (r.list_remove && Array.isArray(r.list_remove[k])) W.pools[k] = W.pools[k].filter(x => !r.list_remove[k].includes(x));
             }
@@ -475,8 +489,7 @@ R"GPE(item', 'x', 'y', 'state', 'random', 'times'], patch: true },
               note('n:' + r.id, m.id, f.name, 'add', r);
             } else {
               const i = W.npcs.findIndex(n => n.id === r.id);
-              if (i < 0) )GPE",
-R"GPE({ note('n:' + r.id, m.id, f.name, 'skipped', r); break; }
+              if (i < 0) { note('n:' + r.id, m.id, f.name, 'skipped', r); break; }
               const n = W.npcs[i];
               if (mode === 'remove') { W.npcs.splice(i, 1); note('n:' + r.id, m.id, f.name, 'remove', r, [['npc', '@' + n.x + ',' + n.y, 'removed']]); }
               else {
@@ -610,7 +623,8 @@ R"GPE({ note('n:' + r.id, m.id, f.name, 'skipped', r); break; }
       for (let i = recs.length - 1; i >= 0; i--) { const r = recs[i]; if (r.id === o.id && r.type === 'object') recs.splice(i, 1); else if (r.type === 'exit' && had && r.object === o.id) recs.splice(i, 1); }
       if (!had) recs.push({ type: 'object', mode: 'remove', id: o.id, area: o.areaId });
     }
-    function edAddObject(recs, W, modId, areaId, objtype, x, y) {
+    function edAddObject(recs,)GPE",
+R"GPE( W, modId, areaId, objtype, x, y) {
       const id = nextId(recs, W, modId, 'obj');
       recs.push({ type: 'object', mode: 'add', id, area: areaId, objtype, x: Math.round(x), y: Math.round(y) });
       return id;
@@ -626,8 +640,7 @@ R"GPE({ note('n:' + r.id, m.id, f.name, 'skipped', r); break; }
       if (f.start) { const st = own ? clone(f.start) : Object.fromEntries(Object.entries(f.start).filter(([k, v]) => v !== ref.start[k])); if (Object.keys(st).length) next.start = st; }
       if (own && f.starter) next.starter = clone(f.starter);
       let r = own || find(recs, 'species', 'patch', id);
-      if (!Object.keys(next).leng)GPE",
-R"GPE(th) { if (r && !own) recs.splice(recs.indexOf(r), 1); return !!r && !own; }
+      if (!Object.keys(next).length) { if (r && !own) recs.splice(recs.indexOf(r), 1); return !!r && !own; }
       if (!r) { r = { type: 'species', mode: 'patch', id }; recs.push(r); }
       for (const k of SPECIES_KEYS) delete r[k];
       Object.assign(r, next); return true;
@@ -762,7 +775,8 @@ R"GPE(th) { if (r && !own) recs.splice(recs.indexOf(r), 1); return !!r && !own; 
     function paletteWords(rec, basePalettes) {
       if (!rec || rec.colors || !basePalettes || !basePalettes[rec.based_on]) return null;
       const w = basePalettes[rec.based_on].slice();
-      for (const [i, c] of Object.entries(rec.set || {})) { const k = +i; if (k >= 0) { while (w.length <= k) w.push(0x8000); w[k] = rgbToWord(c); } }
+      for (const [i, c] of Object.entries(rec.set || {})) { const k = +i; if (k >= 0) { while (w.length <= k) w.push(0x8000); w[k] = rgbToWo)GPE",
+R"GPE(rd(c); } }
       return w;
     }
     const FP_ID = 'base:minigame/friend_pools';
@@ -787,8 +801,7 @@ R"GPE(th) { if (r && !own) recs.splice(recs.indexOf(r), 1); return !!r && !own; 
     function setOffered(recs, id, on) {
       let r = machineRec(recs);
       if (on) {
-        if (!r) )GPE",
-R"GPE({ r = { type: 'minigame', mode: 'patch', id: CM_ID, list_add: { presets: [] } }; recs.push(r); }
+        if (!r) { r = { type: 'minigame', mode: 'patch', id: CM_ID, list_add: { presets: [] } }; recs.push(r); }
         if (!r.list_add.presets.includes(id)) r.list_add.presets.push(id);
       } else if (r) {
         r.list_add.presets = r.list_add.presets.filter(x => x !== id);
@@ -830,6 +843,20 @@ R"GPE({ r = { type: 'minigame', mode: 'patch', id: CM_ID, list_add: { presets: [
       if (!had) recs.push({ type: kind, mode: 'remove', id: row.id });
     }
     function edRowRestore(recs, kind, id) { const i = recs.findIndex(r => r.type === kind && r.mode === 'remove' && r.id === id); if (i >= 0) recs.splice(i, 1); }
+    // Move a dig spot. A spot of this mod's own is changed in place; any other is taken away and a new one made at the new place (a spot cannot be patched).
+    function edMoveSpot(recs, W, modId, row, x, y) {
+      x = Math.round(x); y = Math.round(y);
+      if (find(recs, 'spot', 'add', row.id)) { edRowPatch(recs, 'spot', row, { x, y }); return row.id; }
+      const f = {}; for (const k of TABLES.spot.fields) if (row[k] !== undefined) f[k] = row[k];
+      f.x = x; f.y = y; edRowRemove(recs, 'spot', row); return edRowAdd(recs, W, modId, 'spot', f);
+    }
+    // Click on a random-find spot of an area: one within `radius` is taken away, otherwise one is added. Returns 'added' or 'removed'.
+    function edSpawnPoint(recs, W, areaId, x, y, radius) {
+      const list = ((W.areas[areaId] || {}).spawn_points || []).map(p => [p[0], p[1]]);
+      let bi = -1, bd = radius * radius; list.forEach((p, i) => { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d <= bd) { bd = d; bi = i; } });
+      if (bi >= 0) list.splice(bi, 1); else { if (list.length >= 500) throw new Error('an area takes at most 500 random-find spots'); list.push([Math.round(x), Math.round(y)]); }
+      edSetAreaField(recs, areaId, 'spawn_points', list); return bi >= 0 ? 'removed' : 'added';
+    }
     // ---- sounds, songs, instruments and drums (AUDIO_FIELDS) ----
     const audioSlug = name => String(name || '').toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
     // a new id of the mod's own: "mymod:sound/<name>", with a number added if that is taken
@@ -915,7 +942,8 @@ R"GPE({ r = { type: 'minigame', mode: 'patch', id: CM_ID, list_add: { presets: [
     }
     // o = { name, category: 'food' | 'medicine' | 'quest', price, maxQty, png, hunger?, happiness?, health?, illness? }
     function edAddItem(recs, W, modId, o) {
-      const id = nextId(recs, W, modId, 'item'), aid = nextId(recs, W, modId, 'anim'), tid = nextId(recs, W, modId, 'str');
+      const id = nextId(recs, W, modId, 'item'), aid = n)GPE",
+R"GPE(extId(recs, W, modId, 'anim'), tid = nextId(recs, W, modId, 'str');
       recs.push({ type: 'text', mode: 'add', id: tid, text: o.name || 'Item' });
       recs.push({ type: 'anim', mode: 'add', id: aid, frames: [{ png: o.png, anchorX: 0, anchorY: 0 }] });
       const r = { type: 'item', mode: 'add', id, name: tid, category: o.category, price: Math.max(0, Math.min(9999, +o.price | 0)), maxQty: Math.max(1, Math.min(99, +o.maxQty || 9)), icon: aid };
@@ -944,8 +972,7 @@ R"GPE({ r = { type: 'minigame', mode: 'patch', id: CM_ID, list_add: { presets: [
       const turnIn = q.turnIn || 'npc';
       if (turnIn === 'npc' && !(q.complete || '').trim()) throw new Error('write what the receiver says when it is handed in');
       const objs = q.objectives || [];
-   )GPE",
-R"GPE(   if (objs.length > 4) throw new Error('a quest has at most 4 objectives');
+      if (objs.length > 4) throw new Error('a quest has at most 4 objectives');
       const seen = new Set();
       for (const o of objs) {
         const k = o.kind + ':' + (o.item || o.flag || o.counter || ''); if (seen.has(k)) throw new Error('an objective is listed twice');
@@ -1058,7 +1085,8 @@ R"GPE(   if (objs.length > 4) throw new Error('a quest has at most 4 objectives'
     }
     function brushCells(x, y, size, round) {
       const i0 = -Math.floor((size - 1) / 2), c = (size - 1) / 2, r = size / 2 - .1, out = [];
-      for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) { if (round && ((i - c) ** 2 + (j - c) ** 2) > r * r) continue; out.push([x + i0 + i, y + i0 + j]); }
+      for (let j = 0; )GPE",
+R"GPE(j < size; j++) for (let i = 0; i < size; i++) { if (round && ((i - c) ** 2 + (j - c) ** 2) > r * r) continue; out.push([x + i0 + i, y + i0 + j]); }
       return out;
     }
     function rectCells(x0, y0, x1, y1, filled) {
@@ -1095,8 +1123,7 @@ R"GPE(   if (objs.length > 4) throw new Error('a quest has at most 4 objectives'
           let b = 0;
           if (t >= ccount) b = 1;
           else if (col.png) {
-            const x0 = Math.floor(x * ct / cell)GPE",
-R"GPE(), x1 = Math.max(x0 + 1, Math.floor((x + 1) * ct / cell)), y0 = Math.floor(y * ct / cell), y1 = Math.max(y0 + 1, Math.floor((y + 1) * ct / cell));
+            const x0 = Math.floor(x * ct / cell), x1 = Math.max(x0 + 1, Math.floor((x + 1) * ct / cell)), y0 = Math.floor(y * ct / cell), y1 = Math.max(y0 + 1, Math.floor((y + 1) * ct / cell));
             const bx = (t % ccols) * ct, by = Math.floor(t / ccols) * ct;
             for (let sy = y0; sy < y1 && !b; sy++) for (let sx = x0; sx < x1 && !b; sx++) b = col.png.rgba[((by + sy) * col.png.w + bx + sx) * 4 + 3] >= 128 ? 1 : 0;
           } else b = blockedSet.has(t) ? 1 : 0;
@@ -1196,7 +1223,7 @@ R"GPE(), x1 = Math.max(x0 + 1, Math.floor((x + 1) * ct / cell)), y0 = Math.floor
       for (const it of W.items || []) if (JSON.stringify([it.name, it.plural, it.description]).includes('"' + id + '"')) out.push('Item ' + nm(it.name));
       return out;
     }
-    if (typeof module !== 'undefined') module.exports = { edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
+    if (typeof module !== 'undefined') module.exports = { edMoveSpot, edSpawnPoint, edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -1214,7 +1241,8 @@ R"GPE(), x1 = Math.max(x0 + 1, Math.floor((x + 1) * ct / cell)), y0 = Math.floor
         + '#se #sew{position:relative;border:2px solid var(--bd);width:min(62vw,820px);height:min(72vh,680px);background:#0b0f22;flex:none;overflow:hidden}'
         + '#se #sec{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}'
         + '#se .side{width:290px;display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:74vh}'
-        + '#se .tb button.on,#se .lay button.on{background:var(--ac);color:#241a00;border-color:#b98a12}'
+       )GPE",
+R"GPE( + '#se .tb button.on,#se .lay button.on{background:var(--ac);color:#241a00;border-color:#b98a12}'
         + '#se .sw{display:flex;flex-wrap:wrap;gap:2px;max-height:96px;overflow:auto;width:100%}'
         + '#se .sw i{width:16px;height:16px;border:1px solid #000;cursor:pointer;display:block;background-image:conic-gradient(#888 25%,#bbb 0 50%,#888 0 75%,#bbb 0);background-size:8px 8px}'
         + '#se .sw i b{display:block;width:100%;height:100%}'
@@ -1229,8 +1257,7 @@ R"GPE(), x1 = Math.max(x0 + 1, Math.floor((x + 1) * ct / cell)), y0 = Math.floor
         + '<button data-t="fill" title="Fill the connected area of the same colour">Fill<kbd>G</kbd></button><button data-t="replace" title="Replace every pixel of the clicked colour">Replace all<kbd>R</kbd></button><button data-t="pick" title="Take a colour from the picture">Pick<kbd>I</kbd></button></div>'
         + '<div class="row"><label>Brush <select id="sebs"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>12</option><option>16</option></select></label><label><input type="checkbox" id="sebr"> round</label><label><input type="checkbox" id="sefill"> filled box</label><span class="hint">[ ] resize</span></div>'
         + '<div class="row"><b>Colour</b><input type="color" id="secc" style="width:44px;height:28px;padding:0"><label>alpha <input type="range" id="sea" min="0" max="255" value="255" style="width:90px"><span id="seav" class="hint">255</span></label><span id="secl" class="hint"></span></div>'
-        + '<div class="row"><b>Recent</b><div class="s)GPE",
-R"GPE(w" id="serec"></div></div>'
+        + '<div class="row"><b>Recent</b><div class="sw" id="serec"></div></div>'
         + '<div class="row"><b>In this picture</b><div class="sw" id="sepic"></div></div>'
         + '<div class="row"><label>Zoom <select id="sez"><option>1</option><option>2</option><option>4</option><option>6</option><option>8</option><option>12</option><option>16</option><option>24</option><option>32</option></select></label><label><input type="checkbox" id="seg" checked> pixel grid</label><label><input type="checkbox" id="setg" checked> tile grid</label><span class="hint" style="width:100%">wheel zooms, middle-drag or Space+drag pans</span></div>'
         + '<div class="row"><button id="seimp">Import PNG…</button><input type="file" id="sef" accept="image/png,image/*" hidden><button id="seu">Undo</button><button id="ser">Redo</button><button id="sefh">Flip ↔</button><button id="sefv">Flip ↕</button></div>'
@@ -1338,7 +1365,8 @@ R"GPE(w" id="serec"></div></div>'
       cv.addEventListener('pointerleave', () => { E.hover = null; need(); });
       cv.addEventListener('wheel', e => {
         e.preventDefault(); const [sx, sy] = px(e), bx = sx / E.cam.z + E.cam.x, by = sy / E.cam.z + E.cam.y;
-        E.cam.z = Math.max(1, Math.min(48, Math.round(E.cam.z * (e.deltaY < 0 ? 1.25 : 0.8) * 10) / 10 || 1)); E.cam.z = Math.max(1, E.cam.z);
+        E.cam.z = Math.max(1, Math.min(48, Math.round(E.cam.z * (e.deltaY < 0 ? 1.25 : 0.8) * 10) / 10 || 1))GPE",
+R"GPE(); E.cam.z = Math.max(1, E.cam.z);
         E.cam.x = bx - sx / E.cam.z; E.cam.y = by - sy / E.cam.z; $('sez').value = [...$('sez').options].some(o => +o.value === Math.round(E.cam.z)) ? Math.round(E.cam.z) : $('sez').value; need();
       }, { passive: false });
 
@@ -1360,8 +1388,7 @@ R"GPE(w" id="serec"></div></div>'
           if (z * E.cell >= 28) { g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 3; g.font = '11px monospace'; const cols = Math.floor(E.w / E.cell); for (let t = 0; t < cols * Math.floor(E.h / E.cell); t++) { const tx = X((t % cols) * E.cell) + 3, ty = Y(Math.floor(t / cols) * E.cell) + 12; if (tx > w || ty > h + 12 || tx < -E.cell * z || ty < 0) continue; g.strokeText(t, tx, ty); g.fillText(t, tx, ty); } }
         }
         g.strokeStyle = '#ffffff66'; g.lineWidth = 1; g.strokeRect(x0 + .5, y0 + .5, x1 - x0, y1 - y0);
-        // what the tool wou)GPE",
-R"GPE(ld touch
+        // what the tool would touch
         if (E.hover) {
           const [hx, hy] = E.hover, t = E.tool; let pts = [];
           if (E.down && (t === 'line' || t === 'rect')) { const s = E.down.start; pts = (t === 'line' ? lineCells(s[0], s[1], hx, hy).flatMap(([a, b]) => brushCells(a, b, +$('sebs').value, $('sebr').checked)) : rectCells(s[0], s[1], hx, hy, $('sefill').checked).flatMap(([a, b]) => brushCells(a, b, +$('sebs').value, $('sebr').checked))); }
@@ -1440,7 +1467,8 @@ R"GPE(ld touch
         if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.key === '[' || e.key === ']') { const s = $('sebs'); s.selectedIndex = Math.max(0, Math.min(s.options.length - 1, s.selectedIndex + (e.key === ']' ? 1 : -1))); need(); return; }
         const t = { b: 'pencil', e: 'eraser', g: 'fill', r: 'replace', i: 'pick', l: 'line', u: 'rect' }[e.key.toLowerCase()]; if (t) tool(t);
-      }, true);
+      }, true))GPE",
+R"GPE(;
       document.addEventListener('keyup', e => { if (e.code === 'Space') E.space = false; }, true);
       new ResizeObserver(need).observe($('sew'));
     })();
@@ -1470,8 +1498,7 @@ R"GPE(ld touch
       document.head.append(st);
       const o = document.createElement('div'); o.id = 'ce';
       o.innerHTML = '<div class="pn"><div class="hd"><span>Pet colour maker</span><span style="flex:1"></span><button id="cesave" class="primary">Save to mod</button><button id="cex">Close (Esc)</button></div>'
-        + '<div class="bd"><div class="pv"><canvas id="cec)GPE",
-R"GPE(" width="640" height="520"></canvas>'
+        + '<div class="bd"><div class="pv"><canvas id="cec" width="640" height="520"></canvas>'
         + '<div class="row"><label>Pet <select id="cesp"></select></label><label>Animation <select id="ceanim"></select></label><label><input type="checkbox" id="ceplay" checked> play</label>'
         + '<label>Speed <select id="cefps"><option value="4">slow</option><option value="8" selected>normal</option><option value="14">fast</option></select></label></div>'
         + '<div class="row"><label>Zoom <select id="cez"><option>3</option><option selected>5</option><option>7</option><option>9</option></select></label>'
@@ -1565,7 +1592,8 @@ R"GPE(" width="640" height="520"></canvas>'
         g.fillStyle = '#000a'; g.font = '12px ui-monospace,Consolas,monospace'; g.fillText(`${anim().name}  ${idx + 1}/${fs.length}` + (cmp ? '   original | yours' : ''), 8, 16);
       }
       $('cec').addEventListener('pointerdown', e => { // pick the colour under the pointer
-        const cvs = $('cec'), r = cvs.getBoundingClientRect(), x = (e.clientX - r.left) * cvs.width / r.width, y = (e.clientY - r.top) * cvs.height / r.height;
+        const cvs)GPE",
+R"GPE( = $('cec'), r = cvs.getBoundingClientRect(), x = (e.clientX - r.left) * cvs.width / r.width, y = (e.clientY - r.top) * cvs.height / r.height;
         const z = +$('cez').value, fl = $('ceflip').checked, fs = frames(anim()), fr = fs[(P.frozen || 0) % fs.length], cmp = $('cecmp').checked, cx = cmp ? cvs.width * 0.73 : cvs.width / 2, cy = cvs.height * 0.72;
         let px = (x - cx) / z + fr.ax - fr.dx; if (fl) px = (-(x - cx)) / z + fr.ax - fr.dx; const py = (y - cy) / z + fr.ay - fr.dy;
         const ix = Math.floor(px), iy = Math.floor(py); if (ix < 0 || iy < 0 || ix >= fr.w || iy >= fr.h) return;
@@ -1588,8 +1616,7 @@ R"GPE(" width="640" height="520"></canvas>'
         $(id).addEventListener('change', () => { P.snap = null; for (const k of ['cehue', 'cesat', 'celig']) $(k).value = 0; });
       }
       $('cename').oninput = () => { const slug = $('cename').value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, ''); $('ceid').textContent = P.id ? P.id : (slug ? '→ pal/' + slug : ''); };
-      function close() { P.open = false; o.style.display = 'none'; )GPE",
-R"GPE(cancelAnimationFrame(P.raf); }
+      function close() { P.open = false; o.style.display = 'none'; cancelAnimationFrame(P.raf); }
       $('cex').onclick = close;
       addEventListener('keydown', e => { if (P.open && e.key === 'Escape') { e.preventDefault(); close(); } });
       $('cesave').onclick = async () => {
@@ -1727,7 +1754,8 @@ R"GPE(cancelAnimationFrame(P.raf); }
           if (!(o && o.create)) { const r = await fetch(f.url(), { method: 'HEAD' }); if (!r.ok) throw new DOMException('no such file', 'NotFoundError'); }
           return f;
         }
-        async *entries() { for (const e of await this.list()) yield [e.n, e.d ? new SDir(this.root, [this.path, e.n].filter(Boolean).join('/')) : new SFile(this.root, [this.path, e.n].filter(Boolean).join('/'))]; }
+        async *entries() { for (const e of await this.list()) yield [e.n, e.d ? new SDir(this.root, [this.path, e.n].filter(Boolean).join('/')) : new SFile(this.root, [this.path, e.n].filter(Boolean).join('/'))];)GPE",
+R"GPE( }
       }
       class SFile {
         constructor(root, path) { this.root = root; this.path = path; this.kind = 'file'; this.name = path.split('/').pop(); }
@@ -1761,8 +1789,7 @@ R"GPE(cancelAnimationFrame(P.raf); }
       let logTimer = 0;
       async function pollLog() {
         clearTimeout(logTimer); const g = $('glog'); if (g.style.display === 'none') return;
-        try { const t = await (await fetch('api/log')).text(); const stick = g.scrollTop + g.clientHeight >= g.scrollHeig)GPE",
-R"GPE(ht - 8; if (g.textContent !== t) { g.textContent = t; if (stick) g.scrollTop = g.scrollHeight; } } catch (e) { }
+        try { const t = await (await fetch('api/log')).text(); const stick = g.scrollTop + g.clientHeight >= g.scrollHeight - 8; if (g.textContent !== t) { g.textContent = t; if (stick) g.scrollTop = g.scrollHeight; } } catch (e) { }
         logTimer = setTimeout(pollLog, 1000);
       }
       $('fLog').onclick = () => { const g = $('glog'); g.style.display = g.style.display === 'block' ? 'none' : 'block'; pollLog(); };
@@ -1814,7 +1841,7 @@ R"GPE(ht - 8; if (g.textContent !== t) { g.textContent = t; if (stick) g.scrollT
         if (!S.base) return;
         S.W = buildWorld(S.base, modList());
         if (S.area && !S.W.areas[S.area]) S.area = null;
-        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); renderQuests(); renderSpecies(); renderPetNew(); renderTextPreview(); if (S.cur !== S.scMod) { S.scMod = S.cur; scList(); miRender(); } S.needDraw = true;
+        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); renderQuests(); renderSpecies(); renderPetNew(); renderDig(); renderTextPreview(); if (S.cur !== S.scMod) { S.scMod = S.cur; scList(); miRender(); } S.needDraw = true;
       }
       function refreshAreaList() {
         const sel = $('area'), keep = S.area || sel.value;
@@ -1891,7 +1918,8 @@ R"GPE(ht - 8; if (g.textContent !== t) { g.textContent = t; if (stick) g.scrollT
             const r = objRect(o); if (!(wx >= r.l && wx <= r.l + r.w && wy >= r.t && wy <= r.t + r.h)) continue;
             let solid = !r.img;
             if (r.img) { const px = Math.floor(wx - r.l), py = Math.floor(wy - r.t); for (let dy = -2; dy <= 2 && !solid; dy++) for (let dx = -2; dx <= 2 && !solid; dx++) if (px + dx >= 0 && py + dy >= 0 && px + dx < r.img.width && py + dy < r.img.height && opaqueAt(r.img, px + dx, py + dy)) solid = true; }
-            if (solid) { if (!best || o.y >= best.y) best = { kind: 'obj', id: o.id, y: o.y, ref: o }; }
+            if (solid) { if (!best )GPE",
+R"GPE(|| o.y >= best.y) best = { kind: 'obj', id: o.id, y: o.y, ref: o }; }
             else { const area = r.w * r.h; if (!loose || area < loose.area || (area === loose.area && o.y >= loose.y)) loose = { kind: 'obj', id: o.id, y: o.y, ref: o, area }; }
           }
           // 2nd choice: inside an object's picture but on a transparent part (a doodle with gaps): the smallest such picture wins
@@ -1930,8 +1958,7 @@ R"GPE(ht - 8; if (g.textContent !== t) { g.textContent = t; if (stick) g.scrollT
         ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0b0f22'; ctx.fillRect(0, 0, w, h); ctx.imageSmoothingEnabled = false;
         const a = curArea(); if (!a) return;
         const z = S.cam.z, cx = S.cam.x, cy = S.cam.y, X = wx => Math.round((wx - cx) * z), Y = wy => Math.round((wy - cy) * z);
-        const c0 = Math.max(0, Math.floor(cx / 32)), c1 = Math.min(a.width - 1, Math.floor((cx + w / z) / 32)),)GPE",
-R"GPE( r0 = Math.max(0, Math.floor(cy / 32)), r1 = Math.min(a.height - 1, Math.floor((cy + h / z) / 32));
+        const c0 = Math.max(0, Math.floor(cx / 32)), c1 = Math.min(a.width - 1, Math.floor((cx + w / z) / 32)), r0 = Math.max(0, Math.floor(cy / 32)), r1 = Math.min(a.height - 1, Math.floor((cy + h / z) / 32));
         const ts = S.W.tilesets[a.tileset], timg = ts ? getImg(ts.src, ts.png) : null, tt = ts ? ts.tile || 32 : 32;
         const tcols = timg ? Math.max(1, Math.floor(timg.width / tt)) : 1, tcount = timg ? tcols * Math.floor(timg.height / tt) : 0;
         const tint = $('lCol').checked ? tintOf(a.collision) : null;
@@ -1995,7 +2022,15 @@ R"GPE( r0 = Math.max(0, Math.floor(cy / 32)), r1 = Math.min(a.height - 1, Math.f
           ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.strokeRect(X(r.l), Y(r.t), r.w * z, r.h * z); ctx.setLineDash([]);
         }
         if (S.marq) { ctx.strokeStyle = '#7df'; ctx.lineWidth = 1; ctx.strokeRect(X(Math.min(S.marq.x0, S.marq.x1)), Y(Math.min(S.marq.y0, S.marq.y1)), Math.abs(S.marq.x1 - S.marq.x0) * z, Math.abs(S.marq.y1 - S.marq.y0) * z); }
-        if ($('lSp').checked) { ctx.fillStyle = '#7df'; for (const p of a.spawn_points || []) ctx.fillRect(X(p[0]) - 2, Y(p[1]) - 2, 4, 4); }
+        if ($('lSp').checked || S.tool === 'dig') {
+          ctx.fillStyle = '#7df'; for (const p of a.spawn_points || []) ctx.fillRect(X(p[0]) - 2, Y(p[1]) - 2, 4, 4);
+          for (const r of S.W.tables.spot) {
+            if (r.area !== a.id) continue; const d = S.drag && S.drag.spot === r ? S.drag : r, it = S.W.items.find(i => i.id === r.item), ic = it && itIcon(it), im = ic && getImg(ic.src, ic.path);
+            if (im) { const k = Math.min(1, z); ctx.globalAlpha = r.state === 'ground' ? 1 : .6; ctx.drawImage(im, X(d.x) - im.width * k / 2, Y(d.y) - im.height * k, im.width * k, im.height * k); ctx.globalAlpha = 1; }
+            ctx.fillStyle = r.state === 'ground' ? '#7fe07f' : '#e8a33d'; ctx.beginPath(); ctx.arc(X(d.x), Y(d.y), 4, 0, 7); ctx.fill();
+            if (S.spotSel === r.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X(d.x), Y(d.y), 9, 0, 7); ctx.stroke(); }
+          }
+        }
         // selection
         if (S.msel && S.msel.length > 1) {
           const dx = S.drag && S.drag.group ? S.drag.o2.x - S.drag.o.x : 0, dy = S.drag && S.drag.group ? S.drag.o2.y - S.drag.o.y : 0;
@@ -2022,7 +2057,8 @@ R"GPE( r0 = Math.max(0, Math.floor(cy / 32)), r1 = Math.min(a.height - 1, Math.f
             const c = Math.floor(S.hover.x / 32), r = Math.floor(S.hover.y / 32);
             if (c >= 0 && r >= 0 && c < a.width && r < a.height) {
               const x0 = X(c * 32), y0 = Y(r * 32), dw = X((c + 1) * 32) - x0, dh = Y((r + 1) * 32) - y0;
-              if (timg && S.brush < tcount) { ctx.globalAlpha = .7; ctx.drawImage(timg, (S.brush % tcols) * tt, Math.floor(S.brush / tcols) * tt, tt, tt, x0, y0, dw, dh); ctx.globalAlpha = 1; }
+    )GPE",
+R"GPE(          if (timg && S.brush < tcount) { ctx.globalAlpha = .7; ctx.drawImage(timg, (S.brush % tcols) * tt, Math.floor(S.brush / tcols) * tt, tt, tt, x0, y0, dw, dh); ctx.globalAlpha = 1; }
               ctx.strokeStyle = '#ffcc4d'; ctx.lineWidth = 2; ctx.strokeRect(x0 + 1, y0 + 1, dw - 2, dh - 2);
             }
           } else if (S.tool === 'place' && S.type) {
@@ -2054,8 +2090,7 @@ R"GPE( r0 = Math.max(0, Math.floor(cy / 32)), r1 = Math.min(a.height - 1, Math.f
             <div class="row"><label>Name <input id="nname" value="${esc(S.W.texts[n.name] || '')}" size="28" ${ed}></label></div>
             ${(n.lines || []).length ? `<div class="hint" style="margin-top:6px">What they say, one line each time the pet talks to them:</div>` + n.lines.map((id, i) => `<div class="row"><textarea class="nline" data-i="${i}" data-tid="${esc(id)}" rows="2" style="width:340px" ${ed}>${esc(S.W.texts[id] !== undefined ? S.W.texts[id] : '')}</textarea></div>`).join('')
               : `<div class="hint" style="margin-top:6px">${n.stationary ? 'This NPC has no lines of its own.' : 'A wandering pet has no lines of its own: when you talk to it, it greets, gives advice and gifts from the game&#39;s shared pools (a mod&#39;s <code>text</code> records change those).'}</div>`}
-            ${n.stationary ? '' : (() => { const pv = n.personality || {}, num = (id, v, mx) => `<input id="${id}" type="number" min="0" max="${mx}" value="${v || 0}" style="width:4.5em" )GPE",
-R"GPE(${ed}>`, rt = S.route && S.route.id === n.id;
+            ${n.stationary ? '' : (() => { const pv = n.personality || {}, num = (id, v, mx) => `<input id="${id}" type="number" min="0" max="${mx}" value="${v || 0}" style="width:4.5em" ${ed}>`, rt = S.route && S.route.id === n.id;
               return `<div class="hint" style="margin-top:6px">Pet: ${n.species ? esc((S.W.species[n.species] || { name: n.species }).name) : 'a base-game pet'}. Personality:</div>
               <div class="row"><label>halos ${num('npH', pv.halos, 9999)}</label><label>pitchforks ${num('npP', pv.pitchforks, 9999)}</label><label>stars ${num('npS', pv.stars, 9999)}</label><label>lightbulbs ${num('npL', pv.lightbulbs, 9999)}</label></div>
               <div class="row"><label>Befriend odds ${num('npO', n.befriend_odds, 255)}</label><label><input type="checkbox" id="npPP" ${n.ping_pong ? 'checked' : ''} ${ed}> back and forth</label></div>
@@ -2107,7 +2142,8 @@ R"GPE(${ed}>`, rt = S.route && S.route.id === n.id;
           <div class="row"><b>Shadow</b><select id="shm" ${ed}>${[['default', "the game's own"], ['none', 'none'], ['auto', 'auto (blob to fit)'], ['picture', 'my picture']].map(([v, t]) => `<option value="${v}"${v === shMode ? ' selected' : ''}>${t}</option>`).join('')}</select><button id="shd" ${ed}>Draw / edit shadow…</button></div>
           <div class="hint">This is a property of the object type, so every object of type ${esc(o.objtype)} changes. Shadows are drawn about 70% opaque. The game's own shadow is the base game's; mod types have none until you choose.</div>
           <div class="row"><b>Door</b>${S.W.exits.filter(e => e.object === o.id).map(e => `<span class="hint">→ ${esc(e.to)} at ${e.spawn} (${e.on_touch === false ? 'press Z' : 'on touch'}, ${esc(e.src)}) ${e.src === S.cur ? `<button data-rx="${esc(e.id)}">remove</button>` : ''}</span>`).join('') || '<span class="hint">no exit from this object</span>'}</div>
-          <div class="row"><label>Leads to <select id="dto">${Object.keys(S.W.areas).map(id => `<option value="${esc(id)}">${esc(S.W.areas[id].src === 'base' ? S.W.areas[id].legacyId + ': ' : '[' + S.W.areas[id].src + '] ')}${esc(S.W.texts[S.W.areas[id].name] || id)}</option>`).join('')}</select></label></div>
+          <div class="row"><label>Leads to <select id="dto">${Object.keys(S.W.areas).map(id => `<option value="${esc(id)}">${esc(S.W.areas[id].src === 'base' ? S.W.areas[id].legacyId + ': ' : '[' + S.W.areas[id].src + '] ')}${esc(S.W.texts[S.W.areas[id].name] || id)}</option>`).join(')GPE",
+R"GPE(')}</select></label></div>
           <div class="row"><label>land at x <input id="dsx" type="number" style="width:5.5em"></label><label>y <input id="dsy" type="number" style="width:5.5em"></label><label><input type="checkbox" id="dtouch" checked> on touch</label><label><input type="checkbox" id="dback"> add a way back</label></div>
           <div class="row"><button id="dgo" ${ed}>Make door</button><span class="hint">Without "on touch" the pet presses Z at the door. Click the map with the Select tool to read x, y for the landing spot.</span></div>`;
         $('fSel').textContent = `${o.id} @ ${o.x},${o.y}`;
@@ -2144,11 +2180,11 @@ R"GPE(${ed}>`, rt = S.route && S.route.id === n.id;
       // the objects that are selected: the group when there is one, else the single selected object
       function selObjs() {
         const a = curArea(); if (!a) return [];
-        if (S.msel && S.msel.length > 1) return a.objects.filter(o => S.msel.i)GPE",
-R"GPE(ncludes(o.id));
+        if (S.msel && S.msel.length > 1) return a.objects.filter(o => S.msel.includes(o.id));
         const o = S.sel && S.sel.kind === 'obj' ? a.objects.find(o => o.id === S.sel.id) : null; return o ? [o] : [];
       }
       function deleteSelected() {
+        if (S.tool === 'dig' && S.spotSel) { const r = S.W.tables.spot.find(x => x.id === S.spotSel); S.spotSel = null; if (r && canEdit()) { snap(); edRowRemove(S.recs, 'spot', r); changed(); toast('Dig spot removed.'); } return; }
         if (S.msel && S.msel.length > 1) { if (!canEdit()) return; const os = selObjs(); snap(); os.forEach(o => edDeleteObject(S.recs, o)); S.msel = []; S.sel = null; changed(); toast(os.length + ' objects removed.'); return; }
         if (S.sel && S.sel.kind === 'npc') {
           if (!canEdit()) return; const n = S.W.npcs.find(n => n.id === S.sel.id); if (!n) return;
@@ -2229,6 +2265,16 @@ R"GPE(ncludes(o.id));
           return;
         }
         if (ev.button !== 0) return;
+        if (S.tool === 'dig') {
+          const a = curArea(), rad = 12 / S.cam.z;
+          if ($('dgMode').value === 'spawn') { if (!canEdit()) return; try { snap(); edSpawnPoint(S.recs, S.W, a.id, Math.round(w.x), Math.round(w.y), rad); S.digLast = { x: w.x, y: w.y }; changed(); } catch (err) { toast(err.message); } return; }
+          const hit = S.W.tables.spot.find(r => r.area === a.id && Math.hypot(r.x - w.x, r.y - w.y) <= rad);
+          if (hit) { S.spotSel = hit.id; if (canEdit()) S.drag = { spot: hit, x: hit.x, y: hit.y, ox: w.x - hit.x, oy: w.y - hit.y, moved: false }; S.needDraw = true; return; }
+          if (!canEdit()) return; if (!$('dgItem').value) return toast('Choose the item first.');
+          snap(); const id = edRowAdd(S.recs, S.W, S.cur, 'spot', { area: a.id)GPE",
+R"GPE(, item: $('dgItem').value, x: Math.round(w.x), y: Math.round(w.y), state: $('dgState').value, not_while_held: $('dgOnce').checked || undefined });
+          S.spotSel = id; changed(); return;
+        }
         if (S.route) { const n = S.W.npcs.find(n => n.id === S.route.id); if (n) { S.route.pts.push([Math.round(w.x - n.x), Math.round(w.y - n.y)]); const c = $('nrCount'); if (c) c.textContent = S.route.pts.length + ' points'; S.needDraw = true; } return; }
         if (S.tool === 'paint') { if (canEdit()) paintAt(w); return; }
         if (S.tool === 'place' && S.npcArm) {
@@ -2268,6 +2314,10 @@ R"GPE(ncludes(o.id));
         else if (S.pan) { S.cam.x = S.pan.cx - (px - S.pan.px) / S.cam.z; S.cam.y = S.pan.cy - (py - S.pan.py) / S.cam.z; }
         else if (S.drag && S.drag.o) { S.drag.o2.x = Math.round(w.x - S.drag.ox); S.drag.o2.y = Math.round(w.y - S.drag.oy); S.drag.moved = true; }
         else if (S.drag && S.drag.n) { S.drag.n2.x = Math.round(w.x - S.drag.ox); S.drag.n2.y = Math.round(w.y - S.drag.oy); S.drag.moved = true; }
+        else if (S.drag && S.drag.spot) { S.drag.x = Math.round(w.x - S.drag.ox); S.drag.y = Math.round(w.y - S.drag.oy); S.drag.moved = true; }
+        else if (S.tool === 'dig' && $('dgMode').value === 'spawn' && (ev.buttons & 1) && S.cur && S.digLast && Math.hypot(w.x - S.digLast.x, w.y - S.digLast.y) >= 24) {
+          const list = (curArea().spawn_points || []); if (!list.some(p => Math.hypot(p[0] - w.x, p[1] - w.y) < 20)) { try { snap(); edSpawnPoint(S.recs, S.W, curArea().id, Math.round(w.x), Math.round(w.y), 0); changed(); } catch (err) { } } S.digLast = { x: w.x, y: w.y };
+        }
         else if (S.tool === 'paint' && (ev.buttons & 1) && S.cur) paintAt(w);
         const a = curArea(); if (a) { const c = Math.floor(w.x / 32), r = Math.floor(w.y / 32); $('fPos').textContent = `x ${Math.round(w.x)}  y ${Math.round(w.y)}  tile ${c},${r}` + (c >= 0 && r >= 0 && c < a.width && r < a.height ? '  id ' + a.map[r][c] : ''); }
         S.needDraw = true;
@@ -2275,14 +2325,14 @@ R"GPE(ncludes(o.id));
       window.addEventListener('mouseup', () => {
         if (S.marq) {
           const m = S.marq, l = Math.min(m.x0, m.x1), r = Math.max(m.x0, m.x1), t = Math.min(m.y0, m.y1), b = Math.max(m.y0, m.y1); S.marq = null;
-          if (r - l > 3 || b - t > 3) { const ids = new Set(m.add); for (const o of curArea().objects) { const q = objRect(o); if (q.l < r &&)GPE",
-R"GPE( q.l + q.w > l && q.t < b && q.t + q.h > t) ids.add(o.id); }
+          if (r - l > 3 || b - t > 3) { const ids = new Set(m.add); for (const o of curArea().objects) { const q = objRect(o); if (q.l < r && q.l + q.w > l && q.t < b && q.t + q.h > t) ids.add(o.id); }
             S.msel = [...ids]; S.sel = S.msel.length ? { kind: 'obj', id: S.msel[S.msel.length - 1] } : null; renderSelected(); toast(S.msel.length + ' selected (Ctrl+C copies, Del removes, arrows nudge).'); }
           S.needDraw = true; return;
         }
         if (S.drag && S.drag.o && S.drag.moved && S.drag.group) { const dx = S.drag.o2.x - S.drag.o.x, dy = S.drag.o2.y - S.drag.o.y, os = selObjs(); snap(); os.forEach(o => edMoveObject(S.recs, o, o.x + dx, o.y + dy)); S.drag = null; changed(); }
         else if (S.drag && S.drag.o && S.drag.moved) { snap(); edMoveObject(S.recs, S.drag.o, S.drag.o2.x, S.drag.o2.y); S.drag = null; changed(); }
         else if (S.drag && S.drag.n && S.drag.moved) { snap(); edMoveNpc(S.recs, S.drag.n, S.drag.n2.x, S.drag.n2.y); S.drag = null; changed(); }
+        else if (S.drag && S.drag.spot) { const d = S.drag; S.drag = null; if (d.moved) { snap(); S.spotSel = edMoveSpot(S.recs, S.W, S.cur, d.spot, d.x, d.y); changed(); } }
         else if (S.drag && S.drag.paint) { S.drag = null; changed(); }
         else S.drag = null;
         S.pan = null; S.needDraw = true;
@@ -2298,7 +2348,7 @@ R"GPE( q.l + q.w > l && q.t < b && q.t + q.h > t) ids.add(o.id); }
         if (ev.code === 'Space') { S.space = true; ev.preventDefault(); return; }
         if (ev.ctrlKey && ev.key.toLowerCase() === 'z') { ev.preventDefault(); return undo(); }
         if (ev.ctrlKey && ev.key.toLowerCase() === 's') { ev.preventDefault(); return save(); }
-        const tools = { s: 'select', m: 'move', p: 'paint', a: 'place' }, lay = { c: 'lCol', o: 'lObj', n: 'lNpc' }, k = ev.key.toLowerCase();
+        const tools = { s: 'select', m: 'move', p: 'paint', a: 'place', d: 'dig' }, lay = { c: 'lCol', o: 'lObj', n: 'lNpc' }, k = ev.key.toLowerCase();
         if (!ev.ctrlKey && tools[k]) document.querySelector(`input[name=tool][value=${tools[k]}]`).click();
         else if (!ev.ctrlKey && lay[k]) { $(lay[k]).click(); }
         else if (!ev.ctrlKey && k === 'r' && S.W && curArea() && $('bRunHere').style.display !== 'none') playHere();
@@ -2340,12 +2390,13 @@ R"GPE( q.l + q.w > l && q.t < b && q.t + q.h > t) ids.add(o.id); }
       $('bBase').onclick = openBase; $('bMods').onclick = openMods; $('bNew').onclick = newMod; $('bUndo').onclick = undo; $('bSave').onclick = save;
       $('modSel').onchange = e => { if (S.dirty && !confirm('Discard unsaved changes in ' + S.cur + '?')) { e.target.value = S.cur; return; } setEditing(e.target.value); };
       $('area').onchange = e => selectArea(e.target.value, true);
-      document.querySelectorAll('input[name=tool]').forEach(r => r.onchange = () => { S.tool = r.value; if (r.value !== 'place') S.npcArm = null; cv.style.cursor = S.tool === 'paint' || S.tool === 'place' ? 'crosshair' : S.tool === 'move' ? 'move' : 'default'; S.needDraw = true; });
+      document.querySelectorAll('input[name=tool]').forEach(r => r.onchange = () => { S.tool = r.value; if (r.value !== 'place') S.npcArm = null; cv.style.cursor = S.tool === 'paint' || S.tool === 'place' || S.tool === 'dig' ? 'crosshair' : S.tool === 'move' ? 'move' : 'default'; S.needDraw = true; });
       ['lCol', 'lObj', 'lBox', 'lNpc', 'lAnim', 'lIds', 'lGrid', 'lSp', 'lMod'].forEach(id => $(id).onchange = () => S.needDraw = true);
       $('chMod').onchange = renderChanges; $('chHere').onchange = renderChanges;
       $('brush').onchange = e => { S.brush = Math.max(0, +e.target.value | 0); renderPalette(); };
       $('pal').addEventListener('click', ev => {
-        const p = $('pal'), tt = +p.dataset.tt, cols = +p.dataset.cols, count = +p.dataset.count; if (!tt) return;
+        const p = $('pal'), tt = +p.dataset.tt, cols = +p.dat)GPE",
+R"GPE(aset.cols, count = +p.dataset.count; if (!tt) return;
         const r = p.getBoundingClientRect(), x = (ev.clientX - r.left) * p.width / r.width, y = (ev.clientY - r.top) * p.height / r.height;
         const t = Math.floor(y / tt) * cols + Math.floor(x / tt); if (t >= 0 && t < count) { S.brush = t; $('brush').value = t; renderPalette(); S.needDraw = true; }
       });
@@ -2403,8 +2454,7 @@ R"GPE( q.l + q.w > l && q.t < b && q.t + q.h > t) ids.add(o.id); }
             if (!S.cur) throw new Error('no mod selected'); snap();
             if (ot.src === S.cur && ot.png && !res.colAny) writeAsset(ot.png, res.artBlob);
             else {
-      )GPE",
-R"GPE(        const n = nextSlot(S.recs, S.W, S.cur, 'objtype'), path = `assets/obj_e${n}.png`; writeAsset(path, res.artBlob);
+              const n = nextSlot(S.recs, S.W, S.cur, 'objtype'), path = `assets/obj_e${n}.png`; writeAsset(path, res.artBlob);
               let cp = null; if (res.colAny) { cp = `assets/obj_e${n}_walk.png`; writeAsset(cp, res.colBlob); }
               const id = edAddObjTypeFull(S.recs, S.W, S.cur, 'e' + n, path, { anchorX: ot.anchorX, anchorY: ot.anchorY, dx: ot.dx, dy: ot.dy, ground: ot.ground, collision_png: cp });
               edPatchObject(S.recs, o, { objtype: id });
@@ -2483,7 +2533,8 @@ R"GPE(        const n = nextSlot(S.recs, S.W, S.cur, 'objtype'), path = `assets/
       }
       $('bColour').onclick = () => openColour(null);
       $('pcList').onclick = ev => {
-        const row = ev.target.closest('[data-id]'); if (!row) return; const id = row.dataset.id;
+        const)GPE",
+R"GPE( row = ev.target.closest('[data-id]'); if (!row) return; const id = row.dataset.id;
         if (ev.target.classList.contains('pcE')) openColour(id);
         else if (ev.target.classList.contains('pcD') && confirm(`Delete ${id}? Pet NPCs that use it go back to the game's colours.`)) { snap(); edDeletePalette(S.recs, id); finishEdit('Colour deleted.'); }
       };
@@ -2491,7 +2542,7 @@ R"GPE(        const n = nextSlot(S.recs, S.W, S.cur, 'objtype'), path = `assets/
       // game tables: random finds, dig spots, quest rewards, barriers (the list-like records)
       const TBL = {
         find: { label: 'Random finds', hint: 'What a random dig turns up (after the 15% chance of nothing). The chance of a row is its weight out of all the weights. Only areas with spawn points have random finds.' },
-        spot: { label: 'Dig spots', hint: 'Something placed in an area every time the pet enters it: buried (dig it up) or lying there. A spot cannot be edited, only removed; make a new one instead.' },
+        spot: { label: 'Dig spots', hint: 'Something placed in an area every time the pet enters it: buried (dig it up) or lying there. Easiest with the Dig tool (D): click the map to place one, drag to move it.' },
         quest_spawn: { label: 'Quest rewards', hint: 'Placed when a quest number is handed in, and kept until picked up. Fixed place, or a number of random free spots of the area. The game counts quests from 1.' },
         gate: { label: 'Barriers', hint: 'An object that goes for good once the pet meets a condition. The guard\'s words are an ordinary object message.' },
         shop: { label: 'Shops', hint: 'What a shop can stock. When the game starts every shop rolls 10 picks from its list (the chance of an item is its weight out of all the weights), and about every 50 seconds it rolls one more. Cap: the most of an item the shop offers at once. A shop is an area: the stock stands on the area\'s spawn points. Changing a base game shop saves its whole list in your mod.' },
@@ -2523,8 +2574,7 @@ R"GPE(        const n = nextSlot(S.recs, S.W, S.cur, 'objtype'), path = `assets/
         const a = S.W.areas[areaId]; if (!a) return '';
         return a.objects.map(o => `<option value="${esc(o.id)}"${o.id === sel ? ' selected' : ''}>${esc(o.id.split('/').slice(-1)[0])} · ${esc(o.objtype.split('/').slice(-1)[0])} @${o.x},${o.y}</option>`).join('');
       }
-      const itemOpts = (sel, none) => (none ? `<option value="">${none}</option>` : '') + S.W.items.)GPE",
-R"GPE(map(i => `<option value="${esc(i.id)}"${i.id === sel ? ' selected' : ''}>${esc(S.W.texts[i.name] || i.id)} (${esc(i.id.replace(/^base:item\//, '#'))})</option>`).join('');
+      const itemOpts = (sel, none) => (none ? `<option value="">${none}</option>` : '') + S.W.items.map(i => `<option value="${esc(i.id)}"${i.id === sel ? ' selected' : ''}>${esc(S.W.texts[i.name] || i.id)} (${esc(i.id.replace(/^base:item\//, '#'))})</option>`).join('');
       const areaOpts = sel => Object.keys(S.W.areas).map(id => `<option value="${esc(id)}"${id === sel ? ' selected' : ''}>${esc(S.W.areas[id].src === 'base' ? S.W.areas[id].legacyId + ': ' : '[' + S.W.areas[id].src + '] ')}${esc(areaLabel(id))}</option>`).join('');
       function tbFormHtml(kind, r) {
         r = r || {};
@@ -2568,7 +2618,8 @@ R"GPE(map(i => `<option value="${esc(i.id)}"${i.id === sel ? ' selected' : ''}>$
           <div class="row" id="tf_statrow">${STATS.map(t => `<label><input type="checkbox" data-st="${t}"${(r.stats || []).includes(t) ? ' checked' : ''}> ${t}</label>`).join(' ')} <span class="hint">any one is enough</span></div>`;
       }
       function tbValues(kind) {
-        const v = k => $('tf_' + k).value, n = (k, lo, hi, label) => { const x = Number(v(k)); if (v(k) === '' || !Number.isInteger(x) || x < lo || x > hi) throw new Error(label + ' must be a whole number from ' + lo + ' to ' + hi + '.'); return x; };
+        const v = k => )GPE",
+R"GPE($('tf_' + k).value, n = (k, lo, hi, label) => { const x = Number(v(k)); if (v(k) === '' || !Number.isInteger(x) || x < lo || x > hi) throw new Error(label + ' must be a whole number from ' + lo + ' to ' + hi + '.'); return x; };
         if (kind === 'shop') {
           readShopItems();
           if (!S.tbItems.length) throw new Error('Add at least one item the shop can stock.');
@@ -2629,8 +2680,7 @@ R"GPE(map(i => `<option value="${esc(i.id)}"${i.id === sel ? ' selected' : ''}>$
         }
         if (kind === 'shop_stock') {
           const show = () => {
-            const on = $('tf_on').value, from = $('tf_from').value, vis = (id, b) => { $(id).style.di)GPE",
-R"GPE(splay = b ? '' : 'none'; };
+            const on = $('tf_on').value, from = $('tf_from').value, vis = (id, b) => { $(id).style.display = b ? '' : 'none'; };
             vis('tf_rowArea', on === 'area'); vis('tf_rowQuest', on === 'quest'); vis('tf_rowModes', on === 'type');
             vis('tf_rowItem', from === 'item'); vis('tf_rowOnly', from === 'each_objective'); vis('tf_rowUnless', on === 'area');
           };
@@ -2690,7 +2740,8 @@ R"GPE(splay = b ? '' : 'none'; };
         instrument: { label: 'Instruments', rom: 'instrument', exts: '.ogg,.wav', hint: 'What a MIDI song is played with. A sample (Ogg or WAV) at a root note: a note speeds it up or slows it down from there. With a loop a held note repeats that stretch; without one the sample plays once. Several samples (zones) can each cover the notes up to their top note.' },
         drum: { label: 'Drums', rom: 'drum', exts: '.ogg,.wav', hint: 'A drum: played from its start whichever note triggers it (the pitch only shifts the whole sample). Replace one of the game\'s 12 or add your own (numbers 12 and up, in the order they load).' },
       };
-      S.au = 'sound'; S.auEdit = null; S.auZones = []; S.auZ = 0; S.auFile = null; S.auBufs = new Map();
+      S.au = 'sound'; S.auEdit = null; S.auZones = []; )GPE",
+R"GPE(S.auZ = 0; S.auFile = null; S.auBufs = new Map();
       let actx = null, asrc = null;
       const audioCtx = () => actx || (actx = new (window.AudioContext || window.webkitAudioContext)());
       const extOf = n => ((/\.[A-Za-z0-9]+$/.exec(n || '') || [''])[0] || '').toLowerCase();
@@ -2745,8 +2796,7 @@ R"GPE(splay = b ? '' : 'none'; };
           c.setUint32(16, crc, true); c.setUint32(20, e.data.length, true); c.setUint32(24, e.data.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
           central.push(c.buffer, nm); off += 30 + nm.length + e.data.length;
         }
-        const csize = central.reduce((a, b) => a + (b.byteLength !== undefined ? b.byteLength : b.length), 0), end = new DataView(ne)GPE",
-R"GPE(w ArrayBuffer(22));
+        const csize = central.reduce((a, b) => a + (b.byteLength !== undefined ? b.byteLength : b.length), 0), end = new DataView(new ArrayBuffer(22));
         end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true); end.setUint32(12, csize, true); end.setUint32(16, off, true);
         return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
       }
@@ -2811,7 +2861,8 @@ R"GPE(w ArrayBuffer(22));
         const t = $('scText').value, hooks = [];
         for (const m of t.matchAll(/(\w+)\s*=\s*(Game|Area|Npc|Item|Scene|System)\.hooks\(([^)]*)\)/g)) hooks.push([m[1], m[2] + '.hooks(' + m[3].trim() + ')']);
         const names = new Map(hooks), found = [];
-        for (const m of t.matchAll(/function\s+(\w+)[:.](on\w+|before|after|replace)\b/g)) found.push((names.get(m[1]) || m[1]) + ' → ' + m[2]);
+        for (const m of t.matchAll(/function\s+(\w+)[:.](on\w+|before|after|repla)GPE",
+R"GPE(ce)\b/g)) found.push((names.get(m[1]) || m[1]) + ' → ' + m[2]);
         $('scOutline').innerHTML = found.length ? '<b>Hooks in this file:</b><br>' + found.map(esc).join('<br>') : 'No hooks yet in this file.';
       }
       async function scCheck(show) {
@@ -2855,8 +2906,7 @@ R"GPE(w ArrayBuffer(22));
         $('sqForm').innerHTML = `<div style="margin-top:8px"><b>${S.sqNew ? 'New quest' : esc(rec.id)}</b>${rec && !mine ? ' <span class="hint">(another mod\'s: view only)</span>' : ''}</div>
           <div class="row"><label>Given by <select id="sqGiver" ${dis}>${npcOpts(q.giver)}</select></label></div>
           <div class="row"><label>Handed in to <select id="sqRecv" ${dis}>${npcOpts(q.receiver || '', 'the same NPC')}</select></label></div>
-          <div)GPE",
-R"GPE( class="row"><label>They say when they offer it<br><textarea id="sqOffer" rows="2" style="width:330px" ${dis}>${esc(q.offer || '')}</textarea></label></div>
+          <div class="row"><label>They say when they offer it<br><textarea id="sqOffer" rows="2" style="width:330px" ${dis}>${esc(q.offer || '')}</textarea></label></div>
           <div class="row"><label>…when you accept (optional)<br><textarea id="sqAccept" rows="1" style="width:330px" ${dis}>${esc(q.accept || '')}</textarea></label></div>
           <div class="row"><label>…when you ask again before it is done (optional)<br><textarea id="sqRemind" rows="1" style="width:330px" ${dis}>${esc(q.remind || '')}</textarea></label></div>
           <div class="row"><label>…when it is handed in<br><textarea id="sqComplete" rows="2" style="width:330px" ${dis}>${esc(q.complete || '')}</textarea></label></div>
@@ -2899,7 +2949,8 @@ R"GPE( class="row"><label>They say when they offer it<br><textarea id="sqOffer" 
         }
       };
       $('sqForm').onchange = ev => { if (ev.target.classList.contains('sqok')) { sqRead(); sqDraftKeep(); renderQuests(true); } };
-      const sqForm = () => ({ giver: $('sqGiver').value, receiver: $('sqRecv').value, offer: $('sqOffer').value, accept: $('sqAccept').value, remind: $('sqRemind').value, complete: $('sqComplete').value, fail: $('sqFail').value,
+      const sqForm = () => ({ giver: $('sqGiver').value, receiver: $('sqRecv').value, offer: $('sqOffer').value, accept: $('sqAccept').value, remind: $('sqRemind').value, complete: $('sqComplete').val)GPE",
+R"GPE(ue, fail: $('sqFail').value,
         objectives: S.sqObjs, turnIn: $('sqTurn').value, rewardMoney: $('sqMoney').value, rewardItems: S.sqRew, questMin: $('sqMin').value, questMax: $('sqMax').value, requires: $('sqReq').value, repeatable: $('sqRep').checked, timeLimit: $('sqTime').value });
       // keep what is typed while rows are added or removed (for a new quest the form is rebuilt from the draft; for an existing one from the record plus the rows)
       function sqDraftKeep() { if ($('sqGiver')) S.sqDraft = sqForm(); }
@@ -2941,8 +2992,7 @@ R"GPE( class="row"><label>They say when they offer it<br><textarea id="sqOffer" 
           if (!canEdit()) return; snap();
           if (edSetItem(S.recs, S.W, S.cur, it, { name: $('itName').value, plural: $('itPlural') ? $('itPlural').value : undefined, price: $('itPrice').value, maxQty: $('itMax').value })) changed(); else S.undo.pop();
         };
-        $('itDel').onclick = () => { if (!canEdit()) return; snap(); if (it.removed) edRestoreItem(S.recs, it); else { edRemoveItem(S.re)GPE",
-R"GPE(cs, S.W, it); if (own) S.itSel = null; } changed(); };
+        $('itDel').onclick = () => { if (!canEdit()) return; snap(); if (it.removed) edRestoreItem(S.recs, it); else { edRemoveItem(S.recs, S.W, it); if (own) S.itSel = null; } changed(); };
         $('itPic').onclick = () => itPick(f => {
           if (!canEdit()) return; snap(); const slug = it.id.replace(/[^a-z0-9]+/gi, '_'), path = 'assets/items/' + slug + '.png', key = S.cur + '|' + path;
           S.pending[key] = f; S.pendList = S.pendList.filter(p => p.path !== path); S.pendList.push({ path, file: f }); S.imgs.delete(key); itIconUrls.delete(key);
@@ -2975,6 +3025,13 @@ R"GPE(cs, S.W, it); if (own) S.itSel = null; } changed(); };
       $('itFind').oninput = $('itCat').onchange = () => renderItems();
       $('itNew').onclick = () => { S.itNew = !S.itNew; S.itSel = null; renderItems(); };
       $('itList').onclick = ev => { const r = ev.target.closest('.itrow'); if (!r) return; S.itSel = r.dataset.id; S.itNew = false; renderItems(); };
+      // ---- dig tool ----
+      function renderDig() {
+        const W = S.W; if (!W) return; const cur = $('dgItem').value;
+        $('dgItem').innerHTML = itemOpts(cur || ''); if (cur) $('dgItem').value = cur;
+        const sp = $('dgMode').value === 'spawn'; $('dgSpotForm').style.display = sp ? 'none' : ''; $('dgSpawnHint').style.display = sp ? '' : 'none';
+      }
+      $('dgMode').onchange = () => { renderDig(); S.needDraw = true; };
       // ---- pet NPCs: drawn with their species' art, route shown for the selected one ----
       function petImgFor(n) {
         const P = S.pets, sp = P && S.W.species[n.species]; if (!sp) return null;
@@ -2995,7 +3052,8 @@ R"GPE(cs, S.W, it); if (own) S.itSel = null; } changed(); };
       function renderPetNew() {
         const W = S.W; if (!W) return; const sp = $('pnSp').value, pal = $('pnPal').value;
         $('pnSp').innerHTML = Object.keys(W.species).map(i => `<option value="${esc(i)}">${esc(W.species[i].name)}</option>`).join(''); if (sp) $('pnSp').value = sp;
-        $('pnPal').innerHTML = '<option value="">the species\' own</option>' + Object.keys(W.palettes || {}).map(i => `<option value="${esc(i)}">${esc(i.split('/').pop())}</option>`).join(''); if (pal) $('pnPal').value = pal;
+        $('pnPal').innerHTML = '<option value="">)GPE",
+R"GPE(the species\' own</option>' + Object.keys(W.palettes || {}).map(i => `<option value="${esc(i)}">${esc(i.split('/').pop())}</option>`).join(''); if (pal) $('pnPal').value = pal;
       }
       $('pnGo').onclick = () => {
         if (!canEdit()) return; if (!$('pnSp').value) return toast('Pick a species.');
@@ -3040,8 +3098,7 @@ R"GPE(cs, S.W, it); if (own) S.itSel = null; } changed(); };
       $('spNew').onclick = () => { const b = $('spNewBox'); b.style.display = b.style.display === 'none' ? '' : 'none'; };
       $('spMake').onclick = () => {
         if (!canEdit()) return; if (!$('spSlug').value.trim()) return toast('Give the species a name.');
-        try { snap(); S.spSel = edAddSpecies(S.recs, S.W, S.cur, $('spSlug').value, $('spBase').value); $('spSlug').value = ''; $('spNewBox').style.display = 'none';)GPE",
-R"GPE( changed(); toast('Species added (it copies the art of the one it is like).'); } catch (err) { toast(err.message); }
+        try { snap(); S.spSel = edAddSpecies(S.recs, S.W, S.cur, $('spSlug').value, $('spBase').value); $('spSlug').value = ''; $('spNewBox').style.display = 'none'; changed(); toast('Species added (it copies the art of the one it is like).'); } catch (err) { toast(err.message); }
       };
       $('spForm').onclick = ev => {
         if (!S.W || !S.cur) return; const id = ev.target.id;
@@ -3087,7 +3144,8 @@ R"GPE( changed(); toast('Species added (it copies the art of the one it is like)
           for (const ln of lines) { let pen = 0; for (const ch of ln.text) { const c = ch.charCodeAt(0), k = c - 0x21;
             if (k >= 0 && k < 0x5e && k < f.adv.length) { if (f.w[k] > 0) g.drawImage(img, (k % f.cols) * f.cw, Math.floor(k / f.cols) * f.ch, f.w[k], f.h[k], ln.x + pen + f.dx[k], ln.y + f.dy[k] + 1, f.w[k], f.h[k]); pen += f.adv[k]; } else pen += f.space; } }
         }, adv = fn => c => { const f = font(fn), k = c - 0x21; return k >= 0 && k < 0x5e && k < f.adv.length ? f.adv[k] : f.space; };
-        const ui = (id, x, y) => { const u = F.ui[id], im = u && tpImg(u.png); if (im) g.drawImage(im, x + u.dx, y + u.dy); };
+        const ui = ()GPE",
+R"GPE(id, x, y) => { const u = F.ui[id], im = u && tpImg(u.png); if (im) g.drawImage(im, x + u.dx, y + u.dy); };
         const kind = $('tpKind').value, raw = $('tpText').value.replace(/%s/g, 'Pip');
         if (kind === 'fonts') {
           let y = 4; for (const fn of ['0', '1', '2']) { const f = font(fn); if (!f) continue;
@@ -3143,8 +3201,7 @@ R"GPE( changed(); toast('Species added (it copies the art of the one it is like)
         } else h += `<div class="row"><b>${esc(f.id)}</b></div>`;
         const keep = kind === 'music' && isRom;
         if (keep) h += `<div class="row"><label><input type="checkbox" id="au_keep"${f.keep ? ' checked' : ''}> keep the game's notes (only change instruments, no file)</label></div>`;
-        if (kind !== 'instrument') h += `<div )GPE",
-R"GPE(class="row" id="au_filerow"><label>File <input type="file" id="au_file" accept="${AU[kind].exts}"></label> <span id="au_fname" class="hint">${esc(S.auFile ? S.auFile.name : r.file ? r.file.split('/').pop() : 'none chosen')}</span></div>`;
+        if (kind !== 'instrument') h += `<div class="row" id="au_filerow"><label>File <input type="file" id="au_file" accept="${AU[kind].exts}"></label> <span id="au_fname" class="hint">${esc(S.auFile ? S.auFile.name : r.file ? r.file.split('/').pop() : 'none chosen')}</span></div>`;
         if (kind === 'sound' || kind === 'drum') h += `<div class="row">${num('volume', 'Volume %', r.volume === undefined ? 100 : r.volume, 5)}${num('pitch', 'Pitch (semitones)', r.pitch || 0, 5)}<button class="auP2">▶ Hear it</button></div>`;
         if (kind === 'music') {
           h += `<div id="au_audio"><div class="row">${num('volume', 'Volume %', r.volume === undefined ? 100 : r.volume, 5)}${num('pitch', 'Pitch (semitones)', r.pitch || 0, 5)}</div>
@@ -3185,7 +3242,8 @@ R"GPE(class="row" id="au_filerow"><label>File <input type="file" id="au_file" ac
         const d = c.buf.getChannelData(0), n = d.length, dur = c.buf.duration; g.fillStyle = '#5fe08a';
         for (let x = 0; x < w; x++) { let lo = 1, hi = -1; const a = Math.floor(x / w * n), b = Math.max(a + 1, Math.floor((x + 1) / w * n)); for (let i = a; i < b; i += Math.max(1, (b - a) >> 6)) { if (d[i] < lo) lo = d[i]; if (d[i] > hi) hi = d[i]; } g.fillRect(x, h / 2 - hi * h / 2, 1, Math.max(1, (hi - lo) * h / 2)); }
         const ls = Number($('au_ls').value), le = Number($('au_le').value);
-        if ($('au_ls').value !== '' || $('au_le').value !== '') {
+    )GPE",
+R"GPE(    if ($('au_ls').value !== '' || $('au_le').value !== '') {
           const x0 = ($('au_ls').value === '' ? 0 : ls) / dur * w, x1 = ($('au_le').value === '' ? dur : le) / dur * w;
           g.fillStyle = 'rgba(255,204,77,.18)'; g.fillRect(x0, 0, Math.max(1, x1 - x0), h); g.fillStyle = '#ffcc4d'; g.fillRect(x0, 0, 1, h); g.fillRect(x1 - 1, 0, 1, h);
         }
@@ -3237,8 +3295,7 @@ R"GPE(class="row" id="au_filerow"><label>File <input type="file" id="au_file" ac
         const src = row ? (row.base ? S.cur : row.src) : S.cur;
         const load = async p => { const file = p ? await auFileOf(src, p) : null; return file ? { file, name: file.name, midi: isMidi(file.name), buf: isMidi(file.name) ? null : await auDecode(file).catch(() => null), fresh: foreign } : null; };
         if (kind === 'instrument') {
-          const zs = rec.zones ? rec.zones : [{ file: rec.fil)GPE",
-R"GPE(e, root: rec.root, top: rec.top, volume: rec.volume, loop_start: rec.loop_start, loop_end: rec.loop_end }];
+          const zs = rec.zones ? rec.zones : [{ file: rec.file, root: rec.root, top: rec.top, volume: rec.volume, loop_start: rec.loop_start, loop_end: rec.loop_end }];
           for (const z of zs) {
             const cur = await load(z.file), lp = z.loop_start !== undefined || z.loop_end !== undefined;
             S.auZones.push({ name: z.file ? z.file.split('/').pop() : '', cur, path: z.file || null, root: z.root === undefined ? 60 : z.root, top: z.top === undefined ? 127 : z.top, volume: z.volume === undefined ? 100 : z.volume, loop: lp, ls: z.loop_start === undefined ? '' : z.loop_start, le: z.loop_end === undefined ? '' : z.loop_end });
@@ -3301,7 +3358,8 @@ R"GPE(e, root: rec.root, top: rec.top, volume: rec.volume, loop_start: rec.loop_
                 if (!t) fields[k] = undefined;
                 else { let o; try { o = JSON.parse(t); } catch (e) { o = null; } if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error(k + ' must look like {"40": "base:instrument/6"}.'); fields[k] = o; }
               }
-              if (keep && !fields.channels && !fields.programs && !fields.drums) throw new Error('Set at least one channel, program or drum to change.');
+              if (keep && !fields.cha)GPE",
+R"GPE(nnels && !fields.programs && !fields.drums) throw new Error('Set at least one channel, program or drum to change.');
             }
             if (kind === 'music' && !midiNow) fields.channels = fields.slide_channels = fields.numbers = fields.programs = fields.drums = undefined;
           }
@@ -3369,8 +3427,7 @@ R"GPE(e, root: rec.root, top: rec.top, volume: rec.volume, loop_start: rec.loop_
       $('nnPngF').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; S.npcFile = f; $('nnFile').textContent = f.name; };
       $('nnGo').onclick = () => {
         if (!canEdit()) return; if (!S.npcFile) return toast('Choose a picture (PNG) for the NPC first.');
-        const lines = $('nnLines').value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 3), stat = $('nnStat'))GPE",
-R"GPE(.checked;
+        const lines = $('nnLines').value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 3), stat = $('nnStat').checked;
         if (stat && !lines.length) return toast('A stationary NPC needs something to say.');
         S.npcArm = { name: $('nnName').value.trim() || 'Visitor', lines, stationary: stat, file: S.npcFile };
         document.querySelector('input[name=tool][value=place]').click(); toast('Click the map to put ' + S.npcArm.name + ' down.');

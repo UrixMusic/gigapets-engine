@@ -129,4 +129,14 @@ G.edSetNpcFields(recs, pn, { personality: { halos: 1, pitchforks: 1, stars: 1, l
 const roam = W.npcs.find(n => !n.stationary && n.personality); assert(roam && roam.personality, 'base pets carry their personality in the export');
 G.edSetNpcFields(recs, roam, { befriend_odds: 7 }); W = world(recs); assert.strictEqual(W.npcs.find(n => n.id === roam.id).befriend_odds, 7);
 assert.throws(() => G.edAddPetNpc(recs, W, 'm', { areaId: 'x', x: 0, y: 0, species: 'nope' }), /species/);
+// dig tool: moving spots, spawn points
+recs = []; W = world(recs);
+const spot0 = W.tables.spot[0]; assert(spot0, 'the game has dig spots');
+const spid = G.edMoveSpot(recs, W, 'm', spot0, 111.6, 222); assert.notStrictEqual(spid, spot0.id);
+assert(recs.some(r => r.type === 'spot' && r.mode === 'remove' && r.id === spot0.id) && recs.some(r => r.type === 'spot' && r.mode === 'add' && r.x === 112 && r.y === 222 && r.item === spot0.item && r.area === spot0.area));
+W = world(recs); assert(!W.tables.spot.some(r => r.id === spot0.id)); const mine = W.tables.spot.find(r => r.id === spid);
+assert.strictEqual(G.edMoveSpot(recs, W, 'm', mine, 5, 6), spid); assert.strictEqual(recs.filter(r => r.type === 'spot' && r.mode === 'add').length, 1, 'own spot moves in place');
+recs = []; W = world(recs); const spA = Object.keys(W.areas).find(a => (W.areas[a].spawn_points || []).length); const p0 = W.areas[spA].spawn_points[0], n0 = W.areas[spA].spawn_points.length;
+assert.strictEqual(G.edSpawnPoint(recs, W, spA, p0[0] + 3, p0[1], 8), 'removed'); W = world(recs); assert.strictEqual(W.areas[spA].spawn_points.length, n0 - 1);
+assert.strictEqual(G.edSpawnPoint(recs, W, spA, 1, 1, 8), 'added'); W = world(recs); assert.strictEqual(W.areas[spA].spawn_points.length, n0);
 console.log('gigaeditr_npc_dialogue_test: all passed');
