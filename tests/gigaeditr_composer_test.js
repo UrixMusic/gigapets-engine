@@ -107,6 +107,14 @@ check('velocity is written, and a slide goes on a channel of its own with the be
   assert(/\[i4\]$/.test(lane.name)); assert(plain.notes[0][2] !== lane.notes[0][2]);
   const ons = lane.notes.filter(n => n[1]).map(n => [n[0], n[3], n[4]]); assert.deepStrictEqual(ons, [[0, 60, 40], [960, 62, 90]]);
 });
+check('vibrato: a note with vibrato gets a channel of its own with pitch bends that wobble both ways after its delay; it copies and pastes', () => {
+  const pr = G.cpNew('v'); pr.clips = []; const pat = pr.patterns[0]; pat.inst = 'i4'; const n = G.cpAddNote(pat, 0, 60, 16, 100); n.vib = { d: 1, r: 5, dl: 0.25 }; G.cpAddNote(pat, 16, 64, 4);
+  G.cpPlaceClip(pr, 0, 0, 0); const f = readMidi(G.cpMidi(pr).bytes); assert.strictEqual(f.tracks.length, 3);
+  const bends = f.tracks[2].notes.filter(e => e[5] === 0xe0).map(e => [e[0], (e[4] << 7 | e[3]) - 8192]); assert(bends.length > 20, 'bends ' + bends.length);
+  assert(bends.filter(b => b[0] < 470).every(b => b[1] === 0)); assert(Math.max(...bends.map(b => b[1])) > 300 && Math.min(...bends.map(b => b[1])) < -300); // 1 semitone of 24 = 341
+  assert.strictEqual(G.cpVibAt({}, 1, 1), 0); assert.strictEqual(G.cpVibAt(n, 0.1, 2), 0);
+  const cb = G.cpCopyNotes([n]); const q = G.cpPasteNotes(pat, cb, 32, 60); assert.deepStrictEqual(q[0].vib, n.vib); assert.notStrictEqual(q[0].vib, n.vib);
+});
 check('panning: every note of a panned instrument says where it is (64 = centre), the others say nothing', () => {
   const pr = G.cpNew(); pr.clips = []; const l = pr.patterns[0], d = pr.patterns[G.cpAddPattern(pr, 'drums')]; l.inst = 'i4';
   G.cpAddNote(l, 0, 60, 4); const r = G.cpAddNote(l, 4, 62, 4); r.pan = 63; const lf = G.cpAddNote(l, 4, 64, 4); lf.pan = -64; G.cpAddNote(d, 0, 1, 1);
