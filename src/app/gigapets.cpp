@@ -17,6 +17,7 @@
 extern bool smoothCam; // walk.cpp
 #endif
 #include "../mods/export_base.hpp"
+#include "editor_server.hpp"
 #include "../mods/export_frames.hpp"
 #include "../engine/audio/instrument_export.hpp"
 #include "../engine/audio/midi_export.hpp"
@@ -27,8 +28,12 @@ int main(int argc, char **argv)
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     // Packaged game: no arguments. Everything is looked up next to the exe: rom/ (the user's ROM), data/ (saves, settings),
     // mods/. With a ROM path on the command line it behaves as before (development).
+    bool editorMode = false; // `--editor`: GigaEditr+ in the browser (editor_server.cpp), no game
+    for (int i = 1; i < argc; ++i)
+        if (!std::strcmp(argv[i], "--editor"))
+            editorMode = true;
     std::string romPath;
-    if (argc >= 2)
+    if (argc >= 2 && std::strncmp(argv[1], "--", 2) != 0)
         romPath = argv[1];
     else
     {
@@ -60,6 +65,8 @@ int main(int argc, char **argv)
             return 1;
         }
     }
+    if (editorMode)
+        return runEditorServer(romPath);
     int slot = -1, area = 0; // area 0 = what `walk rom.u7 0` used
     bool collision = false;
     for (int i = 2; i < argc; ++i)

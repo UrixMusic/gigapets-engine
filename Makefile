@@ -12,13 +12,19 @@ RELOPT ?= -fno-inline
 VARIANT := $(if $(RELEASE),-release)$(if $(NATIVE),-native)
 FLAGS  := -std=c++17 -w -DGP_NO_MAIN -DGP_SPLIT $(if $(GPDEBUG),-g) $(if $(NATIVE),-fpatchable-function-entry=16) \
           $(if $(RELEASE),-O2 -DNDEBUG $(RELOPT)) -Isrc/engine -Isrc/loaders -Isrc/game -Ithird_party -I$(SDL)/include
-LIBS   := third_party/lua/liblua.a -L$(SDL)/lib -lmingw32 -lopengl32 -lSDL2main -lSDL2 -lmincore
+LIBS   := third_party/lua/liblua.a -L$(SDL)/lib -lmingw32 -lopengl32 -lSDL2main -lSDL2 -lmincore -lws2_32 -lshell32
 # NATIVE=1: every function starts with padding a native mod (manifest "native") can replace it through, and the exe exports its symbols
 LINK   := $(if $(NATIVE),-Wl$(comma)--export-all-symbols) $(if $(RELEASE),-mwindows -static-libgcc -static-libstdc++)
 OBJ    := build/obj$(VARIANT)
-OBJS   := $(OBJ)/gigapets.o $(OBJ)/walk.o $(OBJ)/frontend_demo.o
+OBJS   := $(OBJ)/gigapets.o $(OBJ)/walk.o $(OBJ)/frontend_demo.o $(OBJ)/editor_server.o
 EXE    := build/$(if $(RELEASE),GigaPets$(if $(NATIVE),,-plain),gigapets$(if $(NATIVE),-native)).exe
 
+# the editor page is carried inside the exe (gigapets --editor): src/app/editor_page.inc is made from it
+src/app/editor_page.inc: modding/GigaEditrPlus.html tools/embed_editor.py
+	python tools/embed_editor.py
+$(OBJ)/editor_server.o: src/app/editor_page.inc
+
+.DEFAULT_GOAL := all
 all: $(EXE)
 $(EXE): $(OBJS)
 	$(CXX) $(OBJS) $(LIBS) $(LINK) -o $@

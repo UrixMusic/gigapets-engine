@@ -125,7 +125,7 @@
   </header>
   <main id="stage">
     <canvas id="c"></canvas>
-    <div id="empty">Open the folder written by <b>&nbsp;gigapets.exe rom.u7 --export-base &lt;folder&gt;&nbsp;</b>, then your <b>&nbsp;mods&nbsp;</b> folder<br>(or a single mod folder). Needs Chrome or Edge.</div>
+    <div id="empty">Easiest: run <b>&nbsp;GigaPets.exe --editor&nbsp;</b> (it opens this editor with the game's data and your mods already loaded). Or open the folder written by <b>&nbsp;gigapets.exe rom.u7 --export-base &lt;folder&gt;&nbsp;</b>, then your <b>&nbsp;mods&nbsp;</b> folder<br>(or a single mod folder). Needs Chrome or Edge.</div>
     <div id="msg"></div>
   </main>
   <aside id="side">
@@ -1255,8 +1255,11 @@
       // ---- load ----
       async function openBase() {
         if (!hasFS) return toast('This browser has no folder access. Use Chrome or Edge.');
-        try {
-          const d = await showDirectoryPicker({ id: 'ge-base' });
+        try { await useBase(await showDirectoryPicker({ id: 'ge-base' })); }
+        catch (e) { if (e.name !== 'AbortError') toast('Could not open: ' + e.message + ' (pick the folder made by --export-base)'); }
+      }
+      async function useBase(d) {
+        {
           const txt = await (await getFile(d, 'base.json')).text();
           S.baseDir = d; S.base = JSON.parse(txt); S.baseStr = txt; S.imgs.clear(); S.tint.clear();
           try { S.pets = JSON.parse(await (await getFile(d, 'pets.json')).text()); } catch (e) { S.pets = null; } // (older exports have none)
@@ -1264,7 +1267,7 @@
           sel.innerHTML = Object.entries(S.base.areas).sort((a, b) => a[1].legacyId - b[1].legacyId).map(([id, a]) => `<option value="${id}">${a.legacyId}: ${esc(S.base.texts[a.name] || id)}</option>`).join('');
           rebuild(); selectArea(S.base.areas['base:area/0'] ? 'base:area/0' : sel.value, true);
           $('empty').style.display = 'none';
-        } catch (e) { if (e.name !== 'AbortError') toast('Could not open: ' + e.message + ' (pick the folder made by --export-base)'); }
+        }
       }
       async function readMod(h) {
         const manifest = JSON.parse(await (await h.getFileHandle('manifest.json').then(x => x.getFile())).text());
@@ -1291,13 +1294,56 @@
       }
       async function openMods() {
         if (!hasFS) return toast('This browser has no folder access. Use Chrome or Edge.');
+        try { await useMods(await showDirectoryPicker({ id: 'ge-mods', mode: 'readwrite' })); }
+        catch (e) { if (e.name !== 'AbortError') toast('Could not open: ' + e.message); }
+      }
+      async function useMods(d) {
+        S.modsDir = d; await loadMods(d); fillModSelects();
+        const first = S.mods.find(m => m.id !== 'testmod') || S.mods[0];
+        setEditing(S.mods.length === 1 && first ? first.id : '');
+        rebuild();
+      }
+
+      // ---- server mode: `gigapets --editor` serves this page, makes the base data from the ROM and keeps the mods folder; the same calls as a folder handle, over http ----
+      class SDir {
+        constructor(root, path) { this.root = root; this.path = path; this.kind = 'directory'; this.name = path.split('/').pop() || root; }
+        url(kind, n) { const p = [this.path, n].filter(Boolean).join('/'); return kind + '/' + this.root + (p ? '/' + p.split('/').map(encodeURIComponent).join('/') : ''); }
+        async list() { const r = await fetch(this.url('api/list')); if (!r.ok) throw new DOMException('not a folder', 'NotFoundError'); return r.json(); }
+        async getDirectoryHandle(n, o) {
+          const d = new SDir(this.root, [this.path, n].filter(Boolean).join('/'));
+          try { await d.list(); } catch (e) {
+            if (!(o && o.create)) throw e;
+            const r = await fetch(this.url('api/mkdir', n), { method: 'POST' }); if (!r.ok) throw new Error('could not create ' + n);
+          }
+          return d;
+        }
+        async getFileHandle(n, o) {
+          const f = new SFile(this.root, [this.path, n].filter(Boolean).join('/'));
+          if (!(o && o.create)) { const r = await fetch(f.url(), { method: 'HEAD' }); if (!r.ok) throw new DOMException('no such file', 'NotFoundError'); }
+          return f;
+        }
+        async *entries() { for (const e of await this.list()) yield [e.n, e.d ? new SDir(this.root, [this.path, e.n].filter(Boolean).join('/')) : new SFile(this.root, [this.path, e.n].filter(Boolean).join('/'))]; }
+      }
+      class SFile {
+        constructor(root, path) { this.root = root; this.path = path; this.kind = 'file'; this.name = path.split('/').pop(); }
+        url() { return 'f/' + this.root + '/' + this.path.split('/').map(encodeURIComponent).join('/'); }
+        async getFile() { const r = await fetch(this.url()); if (!r.ok) throw new DOMException('no such file', 'NotFoundError'); return r.blob(); }
+        async createWritable() {
+          const parts = [], url = this.url();
+          return { write: async d => { parts.push(d); }, close: async () => { const r = await fetch(url, { method: 'PUT', body: new Blob(parts) }); if (!r.ok) throw new Error('the editor server could not write ' + url); } };
+        }
+      }
+      async function connectServer() {
+        if (!/^https?:$/.test(location.protocol)) return false;
         try {
-          const d = await showDirectoryPicker({ id: 'ge-mods', mode: 'readwrite' });
-          S.modsDir = d; await loadMods(d); fillModSelects();
-          const first = S.mods.find(m => m.id !== 'testmod') || S.mods[0];
-          setEditing(S.mods.length === 1 && first ? first.id : '');
-          rebuild();
-        } catch (e) { if (e.name !== 'AbortError') toast('Could not open: ' + e.message); }
+          const r = await fetch('api/ping'); if (!r.ok) return false;
+          const info = await r.json(); S.server = info;
+          await useBase(new SDir('base', ''));
+          await useMods(new SDir('mods', ''));
+          $('bBase').style.display = $('bMods').style.display = 'none'; // (nothing to pick: the game's exe supplies both)
+          toast('Connected to the game: ' + info.rom + ', mods in ' + info.mods);
+          return true;
+        } catch (e) { toast('The editor server did not answer: ' + e.message); return false; }
       }
       function fillModSelects() {
         $('modSel').innerHTML = '<option value="">(view only)</option>' + S.mods.map(m => `<option value="${m.id}">${m.id}</option>`).join('');
@@ -1764,6 +1810,7 @@
       new ResizeObserver(() => { S.needDraw = true; }).observe(cv);
 
       // ---- wiring ----
+      connectServer();
       $('bBase').onclick = openBase; $('bMods').onclick = openMods; $('bNew').onclick = newMod; $('bUndo').onclick = undo; $('bSave').onclick = save;
       $('modSel').onchange = e => { if (S.dirty && !confirm('Discard unsaved changes in ' + S.cur + '?')) { e.target.value = S.cur; return; } setEditing(e.target.value); };
       $('area').onchange = e => selectArea(e.target.value, true);

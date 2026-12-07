@@ -1,0 +1,424 @@
+// editor_server.cpp - see editor_server.hpp
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <shellapi.h>
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <random>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+#include "editor_server.hpp"
+#include "../loaders/import.hpp"
+#include "../engine/audio/audio_registry.hpp"
+#include "../mods/mod_loader.hpp"
+#include "../mods/export_base.hpp"
+
+namespace
+{
+    namespace fs = std::filesystem;
+
+    const std::string &editorPage()
+    {
+        static const std::string page = []
+        {
+            static const char *const chunks[] = {
+#include "editor_page.inc"
+            };
+            std::string s;
+            for (const char *c : chunks)
+                s += c;
+            return s;
+        }();
+        return page;
+    }
+
+    std::string jsonStr(const std::string &s)
+    {
+        std::string o = "\"";
+        for (unsigned char c : s)
+        {
+            if (c == '"' || c == '\\')
+                o += '\\', o += char(c);
+            else if (c < 0x20)
+            {
+                char b[8];
+                std::snprintf(b, sizeof b, "\\u%04x", c);
+                o += b;
+            }
+            else
+                o += char(c);
+        }
+        return o + "\"";
+    }
+
+    std::string urlDecode(const std::string &s)
+    {
+        std::string o;
+        for (size_t i = 0; i < s.size(); ++i)
+        {
+            if (s[i] == '%' && i + 2 < s.size() + 0 && std::isxdigit((unsigned char)s[i + 1]) && std::isxdigit((unsigned char)s[i + 2]))
+            {
+                o += char(std::strtol(s.substr(i + 1, 2).c_str(), nullptr, 16));
+                i += 2;
+            }
+            else
+                o += s[i];
+        }
+        return o;
+    }
+
+    // "a/b/c" -> root / a / b / c, or an empty path when any part could leave the folder
+    fs::path safeJoin(const fs::path &root, const std::string &rel)
+    {
+        fs::path p = root;
+        std::stringstream ss(rel);
+        std::string seg;
+        while (std::getline(ss, seg, '/'))
+        {
+            if (seg.empty())
+                continue;
+            if (seg == "." || seg == ".." || seg.find_first_of("\\:*?\"<>|") != std::string::npos)
+                return {};
+            for (unsigned char c : seg)
+                if (c < 0x20)
+                    return {};
+            p /= fs::u8path(seg);
+        }
+        return p;
+    }
+
+    const char *mime(const fs::path &p)
+    {
+        std::string e = p.extension().string();
+        for (char &c : e)
+            c = char(std::tolower((unsigned char)c));
+        if (e == ".png")
+            return "image/png";
+        if (e == ".json")
+            return "application/json";
+        if (e == ".html")
+            return "text/html; charset=utf-8";
+        if (e == ".txt" || e == ".md" || e == ".lua")
+            return "text/plain; charset=utf-8";
+        if (e == ".ogg")
+            return "audio/ogg";
+        if (e == ".wav")
+            return "audio/wav";
+        return "application/octet-stream";
+    }
+
+    struct Req
+    {
+        std::string method, target, host, origin, body;
+    };
+
+    bool readReq(SOCKET c, Req &r)
+    {
+        std::string buf;
+        char tmp[8192];
+        size_t headEnd = std::string::npos;
+        while (headEnd == std::string::npos)
+        {
+            const int n = recv(c, tmp, sizeof tmp, 0);
+            if (n <= 0)
+                return false;
+            buf.append(tmp, size_t(n));
+            headEnd = buf.find("\r\n\r\n");
+            if (buf.size() > 65536 && headEnd == std::string::npos)
+                return false;
+        }
+        std::istringstream hs(buf.substr(0, headEnd));
+        std::string line, version;
+        std::getline(hs, line);
+        std::istringstream rl(line);
+        rl >> r.method >> r.target >> version;
+        size_t len = 0;
+        while (std::getline(hs, line))
+        {
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            const size_t colon = line.find(':');
+            if (colon == std::string::npos)
+                continue;
+            std::string k = line.substr(0, colon), v = line.substr(colon + 1);
+            while (!v.empty() && v.front() == ' ')
+                v.erase(v.begin());
+            for (char &ch : k)
+                ch = char(std::tolower((unsigned char)ch));
+            if (k == "host")
+                r.host = v;
+            else if (k == "origin")
+                r.origin = v;
+            else if (k == "content-length")
+                len = size_t(std::strtoull(v.c_str(), nullptr, 10));
+        }
+        if (len > (64u << 20))
+            return false;
+        r.body = buf.substr(headEnd + 4);
+        while (r.body.size() < len)
+        {
+            const int n = recv(c, tmp, sizeof tmp, 0);
+            if (n <= 0)
+                return false;
+            r.body.append(tmp, size_t(n));
+        }
+        r.body.resize(len);
+        return true;
+    }
+
+    void reply(SOCKET c, int code, const char *type, const std::string &body, bool head = false)
+    {
+        const char *what = code == 200 ? "OK" : code == 204 ? "No Content" : code == 400 ? "Bad Request" : code == 403 ? "Forbidden" : code == 404 ? "Not Found" : "Error";
+        std::string h = "HTTP/1.1 " + std::to_string(code) + " " + what + "\r\nContent-Type: " + type + "\r\nContent-Length: " + std::to_string(body.size()) +
+                        "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n";
+        if (!head)
+            h += body;
+        size_t off = 0;
+        while (off < h.size())
+        {
+            const int n = send(c, h.data() + off, int(h.size() - off), 0);
+            if (n <= 0)
+                break;
+            off += size_t(n);
+        }
+    }
+
+    struct Server
+    {
+        std::string token, romName;
+        fs::path cacheDir, modsDir;
+        int port = 0;
+
+        // root name -> folder; only mods can be written
+        fs::path rootOf(const std::string &name) const { return name == "base" ? cacheDir : name == "mods" ? modsDir : fs::path(); }
+
+        void handle(SOCKET c)
+        {
+            DWORD tv = 15000;
+            setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char *>(&tv), sizeof tv);
+            Req r;
+            if (!readReq(c, r))
+            {
+                closesocket(c);
+                return;
+            }
+            serve(c, r);
+            closesocket(c);
+        }
+
+        void serve(SOCKET c, const Req &r)
+        {
+            const std::string h1 = "127.0.0.1:" + std::to_string(port), h2 = "localhost:" + std::to_string(port);
+            if (r.host != h1 && r.host != h2)
+                return reply(c, 403, "text/plain", "wrong host");
+            const bool write = r.method == "PUT" || r.method == "POST";
+            if (write && !r.origin.empty() && r.origin != "http://" + h1 && r.origin != "http://" + h2)
+                return reply(c, 403, "text/plain", "wrong origin");
+            std::string target = r.target;
+            if (const size_t q = target.find('?'); q != std::string::npos)
+                target.resize(q);
+            const std::string prefix = "/" + token + "/";
+            if (target.compare(0, prefix.size(), prefix) != 0)
+                return reply(c, 404, "text/plain", "not found");
+            const std::string rel = urlDecode(target.substr(prefix.size()));
+            const bool head = r.method == "HEAD";
+
+            if (rel.empty() || rel == "index.html")
+                return reply(c, 200, "text/html; charset=utf-8", editorPage(), head);
+            if (rel == "api/ping")
+                return reply(c, 200, "application/json", "{\"ok\":true,\"rom\":" + jsonStr(romName) + ",\"mods\":" + jsonStr(fs::absolute(modsDir).u8string()) + "}");
+
+            route(c, r, rel, head);
+        }
+
+        void route(SOCKET c, const Req &r, const std::string &rel, bool head)
+        {
+            // rel is "<call>/<root>/<path>": api/list, api/mkdir, f
+            std::string call, rootName, sub;
+            {
+                std::stringstream ss(rel);
+                std::string a, b;
+                std::getline(ss, a, '/');
+                std::getline(ss, b, '/');
+                if (a == "api")
+                {
+                    call = "api/" + b;
+                    std::getline(ss, rootName, '/');
+                }
+                else
+                {
+                    call = a;
+                    rootName = b;
+                }
+                std::getline(ss, sub, '\0');
+            }
+            const fs::path root = rootOf(rootName), p = safeJoin(root, sub);
+            if (root.empty() || (p.empty() && !sub.empty()))
+                return reply(c, 400, "text/plain", "bad path");
+            std::error_code ec;
+            if (call == "api/list")
+            {
+                if (!fs::is_directory(p, ec))
+                    return reply(c, 404, "text/plain", "not a folder");
+                std::string out = "[";
+                for (const auto &e : fs::directory_iterator(p, ec))
+                {
+                    if (out.size() > 1)
+                        out += ',';
+                    out += "{\"n\":" + jsonStr(e.path().filename().u8string()) + ",\"d\":" + (e.is_directory(ec) ? "true" : "false") + "}";
+                }
+                return reply(c, 200, "application/json", out + "]");
+            }
+            if (call == "api/mkdir" && r.method == "POST")
+            {
+                if (rootName != "mods")
+                    return reply(c, 403, "text/plain", "read only");
+                fs::create_directories(p, ec);
+                return reply(c, ec ? 400 : 200, "text/plain", ec ? "could not create" : "ok");
+            }
+            if (call == "f")
+            {
+                if (r.method == "PUT")
+                {
+                    if (rootName != "mods" || sub.empty())
+                        return reply(c, 403, "text/plain", "read only");
+                    fs::create_directories(p.parent_path(), ec);
+                    std::ofstream f(p, std::ios::binary | std::ios::trunc);
+                    if (!f)
+                        return reply(c, 400, "text/plain", "could not write");
+                    f.write(r.body.data(), std::streamsize(r.body.size()));
+                    f.close();
+                    return reply(c, 200, "text/plain", "ok");
+                }
+                if (r.method != "GET" && r.method != "HEAD")
+                    return reply(c, 400, "text/plain", "bad method");
+                if (!fs::is_regular_file(p, ec))
+                    return reply(c, 404, "text/plain", "not found");
+                std::ifstream f(p, std::ios::binary);
+                std::stringstream ss;
+                ss << f.rdbuf();
+                return reply(c, 200, mime(p), ss.str(), head);
+            }
+            reply(c, 404, "text/plain", "not found");
+        }
+    };
+
+    // the base game as files for the editor: made from the ROM, cached, and made again when the ROM or this exe changes
+    bool prepareBase(const std::string &romPath, const fs::path &dir)
+    {
+        std::error_code ec;
+        std::string stamp = std::string(__DATE__ " " __TIME__) + "|" + std::to_string(fs::file_size(romPath, ec)) + "|" +
+                            std::to_string(fs::last_write_time(romPath, ec).time_since_epoch().count());
+        {
+            std::ifstream f(dir / "stamp.txt");
+            std::string have;
+            std::getline(f, have);
+            if (f && have == stamp && fs::exists(dir / "base.json") && fs::exists(dir / "pets.json"))
+                return true;
+        }
+        std::printf("Reading the ROM and writing the base game for the editor (once; it is kept in %s) ...\n", dir.string().c_str());
+        fs::remove_all(dir, ec);
+        fs::create_directories(dir, ec);
+        try
+        {
+            gp::Rom rom(romPath);
+            gp::ContentDB db;
+            gp::importRom(rom, db, 0);
+            std::string why = gp::exportBase(db, dir);
+            if (why.empty())
+                why = gp::exportPets(db, rom, dir);
+            if (!why.empty())
+            {
+                std::fprintf(stderr, "export failed: %s\n", why.c_str());
+                return false;
+            }
+        }
+        catch (const std::exception &e)
+        {
+            std::fprintf(stderr, "export failed: %s\n", e.what());
+            return false;
+        }
+        std::ofstream(dir / "stamp.txt") << stamp << "\n";
+        return true;
+    }
+} // namespace
+
+int runEditorServer(const std::string &romPath)
+{
+#ifdef _WIN32
+    // the release has no console (it is a windowed program): the editor server gets one, to say where it is and to close it with
+    if (AllocConsole())
+    {
+        std::freopen("CONOUT$", "w", stdout);
+        std::freopen("CONOUT$", "w", stderr);
+        std::setvbuf(stdout, nullptr, _IONBF, 0);
+    }
+    SetConsoleTitleA("GigaEditr+ server");
+#endif
+    std::printf("GigaEditr+\n");
+    Server sv;
+    sv.cacheDir = "editor_cache";
+    sv.modsDir = "mods";
+    sv.romName = fs::path(romPath).filename().string();
+    std::error_code ec;
+    fs::create_directories(sv.modsDir, ec);
+    if (!prepareBase(romPath, sv.cacheDir))
+    {
+        std::printf("Could not read the ROM. Press Enter to close.\n");
+        std::getchar();
+        return 1;
+    }
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
+        return 1;
+    SOCKET ls = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK); // this computer only
+    bool bound = false;
+    for (int port : {47821, 0})
+    {
+        addr.sin_port = htons(u_short(port));
+        if (bind(ls, reinterpret_cast<sockaddr *>(&addr), sizeof addr) == 0)
+        {
+            bound = true;
+            break;
+        }
+    }
+    if (!bound || listen(ls, 32) != 0)
+    {
+        std::printf("Could not open a port. Press Enter to close.\n");
+        std::getchar();
+        return 1;
+    }
+    int alen = sizeof addr;
+    getsockname(ls, reinterpret_cast<sockaddr *>(&addr), &alen);
+    sv.port = ntohs(addr.sin_port);
+    {
+        std::random_device rd;
+        char b[40];
+        std::snprintf(b, sizeof b, "%08x%08x%08x%08x", rd(), rd(), rd(), rd());
+        sv.token = b;
+    }
+    const std::string url = "http://127.0.0.1:" + std::to_string(sv.port) + "/" + sv.token + "/";
+    std::printf("Editor: %s\nMods:   %s\nYour browser should open now. Close this window to stop the editor.\n", url.c_str(), fs::absolute(sv.modsDir).string().c_str());
+#ifdef _WIN32
+    if (!std::getenv("GP_EDITOR_NOBROWSER")) // (the tests)
+        ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+#endif
+    for (;;)
+    {
+        SOCKET c = accept(ls, nullptr, nullptr);
+        if (c == INVALID_SOCKET)
+            break;
+        std::thread([&sv, c] { sv.handle(c); }).detach();
+    }
+    return 0;
+}
