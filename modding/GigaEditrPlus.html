@@ -205,6 +205,12 @@
         <div class="row"><button id="auAdd" class="primary">Add…</button><button id="auRep">Replace one of the game's…</button></div>
       </div>
     </details>
+    <details id="miPanel">
+      <summary>Mod info &amp; sharing</summary>
+      <div class="body">
+        <div id="miBody" class="hint">Choose a mod to edit.</div>
+      </div>
+    </details>
     <details id="scPanel">
       <summary>Scripts <span id="scCount" class="hint"></span></summary>
       <div class="body">
@@ -1634,7 +1640,7 @@
         if (!S.base) return;
         S.W = buildWorld(S.base, modList());
         if (S.area && !S.W.areas[S.area]) S.area = null;
-        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); renderQuests(); if (S.cur !== S.scMod) { S.scMod = S.cur; scList(); } S.needDraw = true;
+        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); renderQuests(); if (S.cur !== S.scMod) { S.scMod = S.cur; scList(); miRender(); } S.needDraw = true;
       }
       function refreshAreaList() {
         const sel = $('area'), keep = S.area || sel.value;
@@ -2459,6 +2465,67 @@
         if (lp) bits.push('loops' + (r.loop_start !== undefined || r.loop_end !== undefined ? ' ' + (r.loop_start || 0) + '–' + (r.loop_end || 'end') + ' s' : ''));
         if (r.channels) bits.push(Object.keys(r.channels).length + ' channel(s) set');
         return bits.join(' · ');
+      }
+      // ---- mod info (manifest.json, icon.png) and a zip of the whole mod to share ----
+      const crcTable = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+      const crc32 = u8 => { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = crcTable[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+      // a zip with the files stored as they are (no compression: pictures and short text, so it stays small anyway); entries = [{ name, data: Uint8Array }]
+      function makeZip(entries) {
+        const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+        const d = new Date(), dosT = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), dosD = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+        for (const e of entries) {
+          const nm = enc.encode(e.name), crc = crc32(e.data), h = new DataView(new ArrayBuffer(30));
+          h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true); h.setUint16(10, dosT, true); h.setUint16(12, dosD, true);
+          h.setUint32(14, crc, true); h.setUint32(18, e.data.length, true); h.setUint32(22, e.data.length, true); h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
+          parts.push(h.buffer, nm, e.data);
+          const c = new DataView(new ArrayBuffer(46));
+          c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true); c.setUint16(12, dosT, true); c.setUint16(14, dosD, true);
+          c.setUint32(16, crc, true); c.setUint32(20, e.data.length, true); c.setUint32(24, e.data.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+          central.push(c.buffer, nm); off += 30 + nm.length + e.data.length;
+        }
+        const csize = central.reduce((a, b) => a + (b.byteLength !== undefined ? b.byteLength : b.length), 0), end = new DataView(new ArrayBuffer(22));
+        end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true); end.setUint32(12, csize, true); end.setUint32(16, off, true);
+        return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
+      }
+      async function walkDir(dir, prefix, out) {
+        for await (const [n, h] of dir.entries()) {
+          if (h.kind === 'directory') await walkDir(h, prefix + n + '/', out);
+          else out.push({ name: prefix + n, data: new Uint8Array(await (await h.getFile()).arrayBuffer()) });
+        }
+      }
+      async function miZip() {
+        const m = scMod(); if (!m) return;
+        if (S.dirty) await save();
+        try {
+          const files = []; await walkDir(m.dir, m.id + '/', files);
+          const a = document.createElement('a'); a.href = URL.createObjectURL(makeZip(files)); a.download = m.id + '.zip'; document.body.appendChild(a); a.click(); a.remove();
+          toast(`${m.id}.zip made: ${files.length} files. Players unzip it into their mods folder.`);
+        } catch (e) { toast('Could not make the zip: ' + e.message); }
+      }
+      async function miRender() {
+        const m = scMod(), b = $('miBody');
+        if (!m) { b.innerHTML = 'Choose a mod to edit.'; return; }
+        const mf = m.manifest || {};
+        b.innerHTML = `<div class="row"><label>Name <input id="miName" value="${esc(mf.name || '')}" size="26"></label></div>
+          <div class="row"><label>Version <input id="miVer" value="${esc(mf.version || '1.0')}" size="8"></label><label>Needs <input id="miReq" value="${esc((mf.requires || []).join(', '))}" placeholder="other mod ids" size="16"></label></div>
+          <div class="row"><label>Description (the Mods screen shows it)<br><textarea id="miDesc" rows="3" style="width:340px">${esc(mf.description || '')}</textarea></label></div>
+          <div class="row"><img id="miIcon" width="32" height="32" style="image-rendering:pixelated;background:#0003;border:1px solid var(--bd)"><button id="miPic">Icon…</button><span class="hint">32 x 32, shown on the Mods screen (any picture is scaled to fit)</span></div>
+          <div class="row"><button id="miSave" class="primary">Save info</button><button id="miZip">Download ${esc(m.id)}.zip</button></div>
+          <div class="hint">The zip holds the whole mod folder. A player unzips it into their <code>mods</code> folder.</div>`;
+        try { $('miIcon').src = URL.createObjectURL(await getFile(m.dir, 'icon.png')); } catch (e) { $('miIcon').style.visibility = 'hidden'; }
+        $('miSave').onclick = async () => {
+          const next = { ...m.manifest }, set = (k, v) => { if (v) next[k] = v; else delete next[k]; };
+          set('name', $('miName').value.trim()); set('version', $('miVer').value.trim() || '1.0'); set('description', $('miDesc').value.trim());
+          const req = $('miReq').value.split(',').map(x => x.trim()).filter(Boolean); if (req.length) next.requires = req; else delete next.requires;
+          try { await putFile(m.dir, 'manifest.json', JSON.stringify(next, null, 2)); m.manifest = next; toast('Saved manifest.json'); check(); } catch (e) { toast('Save failed: ' + e.message); }
+        };
+        $('miZip').onclick = miZip;
+        $('miPic').onclick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = async () => {
+          if (!i.files[0]) return; const bmp = await createImageBitmap(i.files[0]), c = document.createElement('canvas'); c.width = c.height = 32;
+          const g = c.getContext('2d'); g.imageSmoothingEnabled = bmp.width < 32 || bmp.height < 32 ? false : true; const sc = Math.min(32 / bmp.width, 32 / bmp.height), w = Math.round(bmp.width * sc), h = Math.round(bmp.height * sc);
+          g.drawImage(bmp, (32 - w) >> 1, (32 - h) >> 1, w, h);
+          const blob = await new Promise(r => c.toBlob(r, 'image/png')); try { await putFile(m.dir, 'icon.png', blob); toast('Icon saved.'); miRender(); check(); } catch (e) { toast('Save failed: ' + e.message); }
+        }; i.click(); };
       }
       // ---- scripts: a mod's Lua files (scripts/*.lua), saved straight to the mod (the game reloads by itself when it is running from the editor) ----
       const scTemplate = id => `-- ${id}: a script of this mod. Game.hooks() runs for the whole game; Area.hooks("base:area/0") for one place; Npc.hooks("base:npc/0") for one NPC.\nlocal G = Game.hooks()\n\nfunction G:onEnterArea(ctx)\n  -- ctx.area.id is where the pet just arrived\nend\n`;
