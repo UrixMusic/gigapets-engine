@@ -175,6 +175,18 @@
         <div class="hint">A single PNG, feet at the bottom middle. Click the map to put them down. NPCs drawn from a PNG show their picture; base-game NPCs show as dots. Move and delete work on every NPC.</div>
       </div>
     </details>
+    <details id="pnPanel">
+      <summary>New pet NPC</summary>
+      <div class="body">
+        <div class="row"><label>Name <input id="pnName" size="14" placeholder="Biscuit"></label><label>Species <select id="pnSp"></select></label></div>
+        <div class="row"><label>Colour <select id="pnPal"></select></label></div>
+        <div class="hint">Personality (what the stats box shows and befriending uses; the game's pets run up to a few hundred):</div>
+        <div class="row"><label>halos <input id="pnH" type="number" min="0" max="9999" value="100" style="width:4.5em"></label><label>pitchforks <input id="pnP" type="number" min="0" max="9999" value="100" style="width:4.5em"></label><label>stars <input id="pnS" type="number" min="0" max="9999" value="100" style="width:4.5em"></label><label>lightbulbs <input id="pnL" type="number" min="0" max="9999" value="100" style="width:4.5em"></label></div>
+        <div class="row"><label>Befriend odds (0 to 255) <input id="pnO" type="number" min="0" max="255" value="20" style="width:4.5em"></label><label><input type="checkbox" id="pnPP"> walk back and forth (not a loop)</label></div>
+        <div class="row"><button id="pnGo" class="primary">Place on map</button></div>
+        <div class="hint">Click the map to put the pet down, then use <b>Edit route</b> in the Selected panel to draw where it walks (without a route it stands still). It greets and gives gifts from the shared friend pools.</div>
+      </div>
+    </details>
     <details>
       <summary>This area</summary>
       <div class="body">
@@ -355,7 +367,7 @@
       W.pools = clone(B.pools || { advice: [], defaultLines: [] }); // the shared things pets say: lists of text ids
       W.basePools = clone(W.pools);
       W.species = {}; W.baseSpecies = {}; // the pet species: the game's three (from pets.json) and the ones mods add, with the numbers a species record can change
-      for (const sp of B.petDefs || []) { const e = { id: sp.id, name: sp.name, src: 'base', default_palette: sp.defaultPalette, ...clone(sp.def || {}), starter: null, mods: [] }; W.species[sp.id] = e; W.baseSpecies[sp.id] = clone(e); }
+      for (const sp of B.petDefs || []) { const e = { id: sp.id, name: sp.name, src: 'base', default_palette: sp.defaultPalette, ...clone(sp.def || {}), starter: null, mods: [] }; e.artFrom = sp.id; W.species[sp.id] = e; W.baseSpecies[sp.id] = clone(e); }
       W.sideQuests = []; // the quests mods add beside the story: { id, giver, receiver, objectives, ... src }
       W.audio = { sound: {}, music: {}, instrument: {}, drum: {} }; W.audioInfo = B.audio || { sounds: 96, songs: [], instruments: [], drums: [] };
       AUDIO_NAMES = { sound: {}, music: {} };
@@ -456,7 +468,7 @@
           case 'npc': {
             const aidOf = v => typeof v === 'string' ? v : legacy[v] || null;
             if (mode === 'add') {
-              W.npcs.push({ id: r.id, name: r.name, areaId: aidOf(r.area), x: r.x, y: r.y, stationary: !!r.stationary, anim: r.anim, lines: r.lines || [], quest_min: r.quest_min, quest_max: r.quest_max, palette: r.palette, src: m.id, added: true, mods: [{ mod: m.id, kind: 'add' }] });
+              W.npcs.push({ id: r.id, name: r.name, areaId: aidOf(r.area), x: r.x, y: r.y, stationary: !!r.stationary, anim: r.anim, lines: r.lines || [], quest_min: r.quest_min, quest_max: r.quest_max, palette: r.palette, species: r.species, personality: r.personality && clone(r.personality), befriend_odds: r.befriend_odds, ping_pong: !!r.ping_pong, path: r.path && clone(r.path), src: m.id, added: true, mods: [{ mod: m.id, kind: 'add' }] });
               note('n:' + r.id, m.id, f.name, 'add', r);
             } else {
               const i = W.npcs.findIndex(n => n.id === r.id);
@@ -465,7 +477,7 @@
               if (mode === 'remove') { W.npcs.splice(i, 1); note('n:' + r.id, m.id, f.name, 'remove', r, [['npc', '@' + n.x + ',' + n.y, 'removed']]); }
               else {
                 const diffs = [];
-                for (const k of ['x', 'y', 'name', 'anim', 'stationary', 'lines', 'quest_min', 'quest_max', 'palette']) if (r[k] !== undefined) { diffs.push([k, n[k], r[k]]); n[k] = clone(r[k]); }
+                for (const k of ['x', 'y', 'name', 'anim', 'stationary', 'lines', 'quest_min', 'quest_max', 'palette', 'personality', 'befriend_odds', 'ping_pong', 'path', 'species']) if (r[k] !== undefined) { diffs.push([k, n[k], r[k]]); n[k] = clone(r[k]); }
                 if (r.area !== undefined) { diffs.push(['area', n.areaId, aidOf(r.area)]); n.areaId = aidOf(r.area); }
                 n.mods.push({ mod: m.id, kind: 'patch' }); note('n:' + r.id, m.id, f.name, 'patch', r, diffs);
               }
@@ -480,7 +492,7 @@
             };
             if (mode === 'add') {
               const bs = W.species[r.based_on]; if (!bs || W.species[r.id]) { note('x:' + r.id, m.id, f.name, 'skipped', r); break; }
-              const e = { ...clone(bs), id: r.id, name: String(r.id).split('/').pop(), src: m.id, added: true, mods: [{ mod: m.id, kind: 'add' }], starter: { room: false, colors: [], rare_colors: [], requires: [] } };
+              const e = { ...clone(bs), artFrom: bs.artFrom || bs.id, id: r.id, name: String(r.id).split('/').pop(), src: m.id, added: true, mods: [{ mod: m.id, kind: 'add' }], starter: { room: false, colors: [], rare_colors: [], requires: [] } };
               apply(e); W.species[r.id] = e; note('x:' + r.id, m.id, f.name, 'add', r);
             } else if (mode === 'patch' && W.species[r.id]) { const e = W.species[r.id]; apply(e); e.mods.push({ mod: m.id, kind: 'patch' }); note('x:' + r.id, m.id, f.name, 'patch', r, Object.keys(r).filter(k => !['type', 'mode', 'id'].includes(k)).map(k => [k, '', ''])); }
             else note('x:' + r.id, m.id, f.name, 'skipped', r);
@@ -674,6 +686,19 @@
       if (lines.length) r.lines = lines;
       recs.push(r); return id;
     }
+    // A pet NPC: a wandering (or standing) pet of one of the species, with a personality. o = { areaId, x, y, name, species, palette, personality{halos,pitchforks,stars,lightbulbs}, befriendOdds, pingPong, path[[dx,dy]] }
+    function edAddPetNpc(recs, W, modId, o) {
+      if (!W.species[o.species]) throw new Error('pick a species');
+      const id = nextId(recs, W, modId, 'npc'), tid = nextId(recs, W, modId, 'str');
+      recs.push({ type: 'text', mode: 'add', id: tid, text: (o.name || '').trim() || 'Pet' });
+      const r = { type: 'npc', mode: 'add', id, name: tid, area: o.areaId, x: Math.round(o.x), y: Math.round(o.y), species: o.species };
+      if (o.palette) r.palette = o.palette;
+      const P = o.personality || {}; r.personality = { halos: P.halos | 0, pitchforks: P.pitchforks | 0, stars: P.stars | 0, lightbulbs: P.lightbulbs | 0 };
+      r.befriend_odds = Math.max(0, Math.min(255, o.befriendOdds | 0));
+      if (o.pingPong) r.ping_pong = true;
+      if (o.path && o.path.length) r.path = o.path.map(p => [Math.round(p[0]), Math.round(p[1])]);
+      recs.push(r); return id;
+    }
     // ---- areas and doors ----
     function mostCommonTile(map) {
       const c = new Map(); for (const row of map) for (const t of row) c.set(t, (c.get(t) || 0) + 1);
@@ -831,7 +856,7 @@
     function edSetNpcFields(recs, n, fields) {
       let r = find(recs, 'npc', 'add', n.id);
       if (!r) { r = find(recs, 'npc', 'replace', n.id); if (!r) { r = { type: 'npc', mode: 'replace', id: n.id }; recs.push(r); } }
-      for (const k of ['quest_min', 'quest_max', 'palette']) if (k in fields) { if (fields[k] === undefined) delete r[k]; else r[k] = fields[k]; }
+      for (const k of ['quest_min', 'quest_max', 'palette', 'personality', 'befriend_odds', 'ping_pong', 'path', 'species']) if (k in fields) { if (fields[k] === undefined) delete r[k]; else r[k] = fields[k]; }
       if (r.mode === 'replace' && Object.keys(r).length <= 3) recs.splice(recs.indexOf(r), 1);
     }
     // What an NPC is called and says. `name` is the new name, `lines` the new lines (strings, same count as the NPC's own; '' or unchanged keeps one). A text only this mod
@@ -1163,7 +1188,7 @@
       for (const it of W.items || []) if (JSON.stringify([it.name, it.plural, it.description]).includes('"' + id + '"')) out.push('Item ' + nm(it.name));
       return out;
     }
-    if (typeof module !== 'undefined') module.exports = { edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
+    if (typeof module !== 'undefined') module.exports = { edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -1776,7 +1801,7 @@
         if (!S.base) return;
         S.W = buildWorld(S.base, modList());
         if (S.area && !S.W.areas[S.area]) S.area = null;
-        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); renderQuests(); renderSpecies(); renderTextPreview(); if (S.cur !== S.scMod) { S.scMod = S.cur; scList(); miRender(); } S.needDraw = true;
+        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); renderQuests(); renderSpecies(); renderPetNew(); renderTextPreview(); if (S.cur !== S.scMod) { S.scMod = S.cur; scList(); miRender(); } S.needDraw = true;
       }
       function refreshAreaList() {
         const sel = $('area'), keep = S.area || sel.value;
@@ -1835,6 +1860,7 @@
       }
       // an NPC drawn from a mod's picture has a rectangle like an object; every other NPC is a dot with a small box
       function npcRect(n) {
+        if (n.species && !n.anim) { const pi = petImgFor(n); if (pi) return pi; }
         const an = n.anim && S.W.anims[n.anim], fr = an && an.frames[an.frames.length > 1 ? S.animFrame % an.frames.length : 0], img = fr && fr.png ? getImg(an.src, fr.png) : null;
         if (img) {
           const ax = fr.anchorX != null ? fr.anchorX : Math.floor(img.width / 2), ay = fr.anchorY != null ? fr.anchorY : img.height - 1;
@@ -1968,6 +1994,14 @@
           else { const n = S.W.npcs.find(n => n.id === S.sel.id); if (n) r = npcRect(S.drag && S.drag.n && S.drag.n.id === n.id ? S.drag.n2 : n); }
           if (r) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.setLineDash([6, 3]); ctx.strokeRect(X(r.l) - 2, Y(r.t) - 2, r.w * z + 4, r.h * z + 4); ctx.setLineDash([]); }
         }
+        if (S.sel && S.sel.kind === 'npc') {
+          const n = S.W.npcs.find(n => n.id === S.sel.id), pts = n ? routeOf(n) : [];
+          if (n && !n.stationary && pts.length) {
+            ctx.strokeStyle = S.route ? '#ffd24a' : '#7df'; ctx.fillStyle = ctx.strokeStyle; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(X(n.x), Y(n.y));
+            for (const p of pts) ctx.lineTo(X(n.x + p[0]), Y(n.y + p[1])); if (!n.ping_pong) ctx.lineTo(X(n.x), Y(n.y)); ctx.stroke(); ctx.setLineDash([]);
+            pts.forEach((p, i) => { ctx.beginPath(); ctx.arc(X(n.x + p[0]), Y(n.y + p[1]), 4, 0, 7); ctx.fill(); ctx.font = '11px sans-serif'; ctx.fillText(String(i + 1), X(n.x + p[0]) + 6, Y(n.y + p[1]) - 4); });
+          }
+        }
         // paint / place cursor
         if (S.hover) {
           if (S.tool === 'paint') {
@@ -2006,6 +2040,12 @@
             <div class="row"><label>Name <input id="nname" value="${esc(S.W.texts[n.name] || '')}" size="28" ${ed}></label></div>
             ${(n.lines || []).length ? `<div class="hint" style="margin-top:6px">What they say, one line each time the pet talks to them:</div>` + n.lines.map((id, i) => `<div class="row"><textarea class="nline" data-i="${i}" data-tid="${esc(id)}" rows="2" style="width:340px" ${ed}>${esc(S.W.texts[id] !== undefined ? S.W.texts[id] : '')}</textarea></div>`).join('')
               : `<div class="hint" style="margin-top:6px">${n.stationary ? 'This NPC has no lines of its own.' : 'A wandering pet has no lines of its own: when you talk to it, it greets, gives advice and gifts from the game&#39;s shared pools (a mod&#39;s <code>text</code> records change those).'}</div>`}
+            ${n.stationary ? '' : (() => { const pv = n.personality || {}, num = (id, v, mx) => `<input id="${id}" type="number" min="0" max="${mx}" value="${v || 0}" style="width:4.5em" ${ed}>`, rt = S.route && S.route.id === n.id;
+              return `<div class="hint" style="margin-top:6px">Pet: ${n.species ? esc((S.W.species[n.species] || { name: n.species }).name) : 'a base-game pet'}. Personality:</div>
+              <div class="row"><label>halos ${num('npH', pv.halos, 9999)}</label><label>pitchforks ${num('npP', pv.pitchforks, 9999)}</label><label>stars ${num('npS', pv.stars, 9999)}</label><label>lightbulbs ${num('npL', pv.lightbulbs, 9999)}</label></div>
+              <div class="row"><label>Befriend odds ${num('npO', n.befriend_odds, 255)}</label><label><input type="checkbox" id="npPP" ${n.ping_pong ? 'checked' : ''} ${ed}> back and forth</label></div>
+              ${n.added && n.species ? `<div class="row"><label>Species <select id="npSp" ${ed}>${Object.keys(S.W.species).map(i => `<option value="${esc(i)}"${i === n.species ? ' selected' : ''}>${esc(S.W.species[i].name)}</option>`).join('')}</select></label></div>` : ''}
+              <div class="row">${rt ? `<span id="nrCount" class="hint">${S.route.pts.length} points</span><button id="nrUndo">Undo point</button><button id="nrClear">Clear</button><button id="nrDone" class="primary">Done</button><span class="hint">click the map to add points</span>` : `<button id="nrEdit" ${ed}>Edit route</button><span class="hint">${(n.path || []).length ? n.path.length + ' points' : 'stands still'}</span>`}</div>`; })()}
             <div class="row"><label>In the world from quest <input id="nqmin" type="number" min="0" value="${n.quest_min > 0 ? n.quest_min : ''}" placeholder="always" style="width:6.5em" ${ed}></label><label>until <input id="nqmax" type="number" min="1" value="${n.quest_max !== undefined && n.quest_max < 2e9 ? n.quest_max : ''}" placeholder="never leaves" style="width:6em" ${ed}></label></div>
             <div class="hint">Quests done: a new game has done 1. "from 17" is how the base game keeps the Vacation Island pets away until then.</div>
             <div class="row"><label>Colour <select id="npal" ${ed}><option value="">the game's own</option>${Object.keys(S.W.palettes || {}).map(id => `<option value="${esc(id)}"${n.palette === id ? ' selected' : ''}>${esc(id)}</option>`).join('')}</select></label><span class="hint">only roaming pets (colours are made in Pet colours)</span></div>
@@ -2018,8 +2058,20 @@
             if (hi !== undefined && hi <= lo) return toast('"until" must be later than "from" (it is the first quest count they are gone).');
             const origLo = own ? 0 : orig.quest_min || 0, origHi = own ? undefined : orig.quest_max;
             const f = { quest_min: lo === origLo ? undefined : lo, quest_max: hi === origHi ? undefined : hi === undefined ? 2147483647 : hi, palette: $('npal').value || undefined };
+            if (!n.stationary) {
+              const num = id => Math.max(0, Math.round(+$(id).value || 0)), pv = { halos: num('npH'), pitchforks: num('npP'), stars: num('npS'), lightbulbs: num('npL') }, od = Math.min(255, num('npO')), pp = $('npPP').checked, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+              f.personality = !own && same(pv, orig.personality || { halos: 0, pitchforks: 0, stars: 0, lightbulbs: 0 }) ? undefined : pv; f.befriend_odds = !own && od === (orig.befriend_odds || 0) ? undefined : od; f.ping_pong = !own && pp === !!orig.ping_pong ? undefined : (own && !pp ? undefined : pp);
+              if ($('npSp')) f.species = $('npSp').value;
+            }
             snap(); edSetNpcDialogue(S.recs, S.W, S.cur, n, { name: $('nname').value, lines: [...b.querySelectorAll('.nline')].map(t => t.value) });
             if (+$('nx').value !== n.x || +$('ny').value !== n.y) edMoveNpc(S.recs, n, +$('nx').value, +$('ny').value); edSetNpcFields(S.recs, n, f); changed();
+          };
+          if ($('nrEdit')) $('nrEdit').onclick = () => { if (!canEdit()) return; S.route = { id: n.id, pts: clone(n.path || []) }; renderSelected(); S.needDraw = true; toast('Click the map to add points to the route. Done saves it.'); };
+          if ($('nrUndo')) $('nrUndo').onclick = () => { S.route.pts.pop(); renderSelected(); S.needDraw = true; };
+          if ($('nrClear')) $('nrClear').onclick = () => { S.route.pts = []; renderSelected(); S.needDraw = true; };
+          if ($('nrDone')) $('nrDone').onclick = () => {
+            const pts = S.route.pts, orig = (S.base.npcs || []).find(x => x.id === n.id) || {}, own = !!find(S.recs, 'npc', 'add', n.id); S.route = null;
+            snap(); edSetNpcFields(S.recs, n, { path: !own && JSON.stringify(pts) === JSON.stringify(orig.path || []) ? undefined : pts }); changed(); toast('Route saved in the mod.');
           };
           $('ndel').onclick = () => deleteSelected();
           $('nart').onclick = () => editNpcPicture(n);
@@ -2161,9 +2213,11 @@
           return;
         }
         if (ev.button !== 0) return;
+        if (S.route) { const n = S.W.npcs.find(n => n.id === S.route.id); if (n) { S.route.pts.push([Math.round(w.x - n.x), Math.round(w.y - n.y)]); const c = $('nrCount'); if (c) c.textContent = S.route.pts.length + ' points'; S.needDraw = true; } return; }
         if (S.tool === 'paint') { if (canEdit()) paintAt(w); return; }
         if (S.tool === 'place' && S.npcArm) {
           if (!canEdit()) return; const arm = S.npcArm; snap();
+          if (arm.pet) { const id = edAddPetNpc(S.recs, S.W, S.cur, { areaId: curArea().id, x: w.x, y: w.y, ...arm.pet }); S.npcArm = null; changed(); S.sel = { kind: 'npc', id }; renderSelected(); toast('Pet placed. Use "Edit route" in the Selected panel to draw where it walks.'); return; }
           const slug = arm.file.name.replace(/\.png$/i, '').toLowerCase().replace(/[^a-z0-9_]/g, '_') || 'npc', path = 'assets/' + slug + '.png', key = S.cur + '|' + path;
           S.pending[key] = arm.file; S.pendList = S.pendList.filter(p => p.path !== path); S.pendList.push({ path, file: arm.file }); S.imgs.delete(key);
           const id = edAddNpc(S.recs, S.W, S.cur, { areaId: curArea().id, x: w.x, y: w.y, name: arm.name, lines: arm.lines, png: path, stationary: arm.stationary });
@@ -2223,6 +2277,7 @@
       }, { passive: false });
       window.addEventListener('keydown', ev => {
         if (/INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
+        if (ev.key === 'Escape' && S.route) { S.route = null; renderSelected(); S.needDraw = true; toast('Route editing cancelled.'); return; }
         if (ev.code === 'Space') { S.space = true; ev.preventDefault(); return; }
         if (ev.ctrlKey && ev.key.toLowerCase() === 'z') { ev.preventDefault(); return undo(); }
         if (ev.ctrlKey && ev.key.toLowerCase() === 's') { ev.preventDefault(); return save(); }
@@ -2897,6 +2952,34 @@
       $('itFind').oninput = $('itCat').onchange = () => renderItems();
       $('itNew').onclick = () => { S.itNew = !S.itNew; S.itSel = null; renderItems(); };
       $('itList').onclick = ev => { const r = ev.target.closest('.itrow'); if (!r) return; S.itSel = r.dataset.id; S.itNew = false; renderItems(); };
+      // ---- pet NPCs: drawn with their species' art, route shown for the selected one ----
+      function petImgFor(n) {
+        const P = S.pets, sp = P && S.W.species[n.species]; if (!sp) return null;
+        const si = P.species.findIndex(x => x.id === (sp.artFrom || sp.id)); if (si < 0) return null;
+        const pal = n.palette && S.W.palettes[n.palette]; let words = null;
+        if (pal) { const bp = {}; P.species.forEach(x => Object.assign(bp, x.palettes)); words = pal.rec.colors ? pal.rec.colors.slice() : paletteWords(pal.rec, bp); }
+        const sd = P.species[si]; if (!words) words = sd.palettes[String(sp.default_palette)] || sd.palettes[String(sd.defaultPalette)]; if (!words) return null;
+        const an = sd.anims[0], fi = S.animFrame % an.frames.length, fr = an.frames[fi], key = si + '|' + (n.palette || sp.default_palette) + '|' + fi;
+        const cache = S.petImgs || (S.petImgs = {}); let cv = cache[key];
+        if (!cv) {
+          cv = document.createElement('canvas'); cv.width = fr.w; cv.height = fr.h; const g = cv.getContext('2d'), id = g.createImageData(fr.w, fr.h), px = Uint8Array.from(atob(fr.idx), c => c.charCodeAt(0));
+          for (let i = 0; i < px.length; i++) { const v = px[i]; if (!v || v >= words.length) continue; const c = wordToRgb(words[v]); if (!c) continue; id.data[i * 4] = c[0]; id.data[i * 4 + 1] = c[1]; id.data[i * 4 + 2] = c[2]; id.data[i * 4 + 3] = 255; }
+          g.putImageData(id, 0, 0); cache[key] = cv;
+        }
+        return { img: cv, l: n.x - fr.ax + (fr.dx || 0), t: n.y - fr.ay + (fr.dy || 0), w: fr.w, h: fr.h };
+      }
+      const routeOf = n => (S.route && S.route.id === n.id ? S.route.pts : n.path) || [];
+      function renderPetNew() {
+        const W = S.W; if (!W) return; const sp = $('pnSp').value, pal = $('pnPal').value;
+        $('pnSp').innerHTML = Object.keys(W.species).map(i => `<option value="${esc(i)}">${esc(W.species[i].name)}</option>`).join(''); if (sp) $('pnSp').value = sp;
+        $('pnPal').innerHTML = '<option value="">the species\' own</option>' + Object.keys(W.palettes || {}).map(i => `<option value="${esc(i)}">${esc(i.split('/').pop())}</option>`).join(''); if (pal) $('pnPal').value = pal;
+      }
+      $('pnGo').onclick = () => {
+        if (!canEdit()) return; if (!$('pnSp').value) return toast('Pick a species.');
+        const n = id => Math.max(0, Math.round(+$(id).value || 0));
+        S.npcArm = { pet: { name: $('pnName').value.trim() || 'Pet', species: $('pnSp').value, palette: $('pnPal').value || undefined, personality: { halos: n('pnH'), pitchforks: n('pnP'), stars: n('pnS'), lightbulbs: n('pnL') }, befriendOdds: Math.min(255, n('pnO')), pingPong: $('pnPP').checked } };
+        document.querySelector('input[name=tool][value=place]').click(); toast('Click the map to put ' + S.npcArm.pet.name + ' down.');
+      };
       // ---- species ----
       function renderSpecies() {
         const W = S.W; if (!W) { $('spForm').innerHTML = ''; return; }

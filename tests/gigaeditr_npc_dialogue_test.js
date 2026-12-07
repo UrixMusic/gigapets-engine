@@ -119,4 +119,14 @@ const sid = G.edAddSpecies(recs, W, 'm', 'Fox Kit!', dog.id); assert.strictEqual
 G.edSetSpecies(recs, W, 'm', sid, { own_illness: 5, starter: { room: true, colors: [3], rare_colors: [], requires: [] } });
 assert.strictEqual(recs[0].based_on, dog.id); assert.strictEqual(recs[0].own_illness, 5); assert.strictEqual(recs[0].starter.room, true);
 W = world(recs); assert(W.species[sid].added && W.species[sid].starter.room && W.species[sid].own_illness === 5);
+// pet NPCs
+recs = []; W = world(recs);
+const pid = G.edAddPetNpc(recs, W, 'm', { areaId: Object.keys(W.areas)[0], x: 100.4, y: 200, name: 'Biscuit', species: 'base:species/1', personality: { halos: 300, stars: 5 }, befriendOdds: 30, pingPong: true, path: [[0, 0], [-150, 20]] });
+const pr = recs.find(r => r.id === pid); assert.deepStrictEqual(pr.personality, { halos: 300, pitchforks: 0, stars: 5, lightbulbs: 0 }); assert.strictEqual(pr.species, 'base:species/1'); assert.strictEqual(pr.ping_pong, true); assert.deepStrictEqual(pr.path, [[0, 0], [-150, 20]]);
+assert.strictEqual(recs.find(r => r.type === 'text').text, 'Biscuit');
+W = world(recs); const pn = W.npcs.find(n => n.id === pid); assert(pn && pn.species === 'base:species/1' && pn.personality.halos === 300 && pn.path.length === 2 && pn.ping_pong);
+G.edSetNpcFields(recs, pn, { personality: { halos: 1, pitchforks: 1, stars: 1, lightbulbs: 1 }, path: [] }); assert.strictEqual(recs.find(r => r.id === pid).personality.halos, 1);
+const roam = W.npcs.find(n => !n.stationary && n.personality); assert(roam && roam.personality, 'base pets carry their personality in the export');
+G.edSetNpcFields(recs, roam, { befriend_odds: 7 }); W = world(recs); assert.strictEqual(W.npcs.find(n => n.id === roam.id).befriend_odds, 7);
+assert.throws(() => G.edAddPetNpc(recs, W, 'm', { areaId: 'x', x: 0, y: 0, species: 'nope' }), /species/);
 console.log('gigaeditr_npc_dialogue_test: all passed');

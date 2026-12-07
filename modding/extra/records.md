@@ -16,6 +16,8 @@ An NPC. Modes: `add`, `replace` (unlisted fields keep their values) and `remove`
 `species` (a species id) draws a *roaming pet* with that species' art; it cannot be stationary. `based_on` (add only) starts as a copy of another NPC.
 `quest_min` / `quest_max`: the NPC is there only while the pet's count of completed quests is from `quest_min` up to (not including) `quest_max`. `quest_pool` and `quest_tier` make it available to the generated quests (`quest_tier` is one of 0, 1, 2, 3, 5, 6, 7, 9: when quests may use it; 0 = always, 1 = after 3 quests, 2 / 3 = after 16, 9 = after 15, 6 = after 41, 7 = after 60, 5 = after 89).
 
+A pet NPC: give `species` (a species id, a mod's or `base:species/0..2`) instead of `anim`, and `palette` for its colour. `personality` is `{ halos, pitchforks, stars, lightbulbs }` (0 to 9999: what the stats box shows and befriending uses; the base pets run up to a few hundred), `befriend_odds` is 0 to 255, `path` is where it walks as offsets from its start (`[[dx, dy], ...]`, up to 64 steps; without one it stands still), and `ping_pong: true` makes it walk back and forth instead of in a loop. Talking to it uses the shared friend pools. `based_on` copies a base pet instead.
+
 ### rec:minigame
 Changes one of the game's minigames, only mode `patch`. `{ "type": "minigame", "mode": "patch", "id": "base:minigame/...", "num": { "cost": 30 } }`. `num` changes the minigame's numbers (an unknown name is an error that lists the ones it has), and `lists`, `list_add` and `list_remove` change its prize lists (entries are palette ids or offsets). At least one of the four is required.
 

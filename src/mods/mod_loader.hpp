@@ -102,7 +102,8 @@ namespace gp
         inline void applyNpc(ContentDB &db, const ModManifest &m, const fs::path &file, const json &rec, ModReport &rep)
         {
             static const std::set<std::string> allowed{"type", "mode", "id", "name", "area", "x", "y",
-                                                       "stationary", "anim", "lines", "palette", "based_on", "quest_min", "quest_max", "species", "quest_pool", "quest_tier"};
+                                                       "stationary", "anim", "lines", "palette", "based_on", "quest_min", "quest_max", "species", "quest_pool", "quest_tier",
+                                                       "personality", "befriend_odds", "path", "ping_pong"};
             for (auto it = rec.begin(); it != rec.end(); ++it)
                 if (!allowed.count(it.key()))
                     return err(rep, file, m.id, "unknown field '" + it.key() + "' in npc record");
@@ -208,6 +209,47 @@ namespace gp
                 if (!rec["quest_tier"].is_number_integer() || !tiers.count(rec["quest_tier"].get<int>()))
                     return err(rep, file, m.id, "'" + id + "': 'quest_tier' must be one of 0, 1, 2, 3, 5, 6, 7, 9 (when quests may use this npc: 0 = always, 1 = after 3 quests, 2 / 3 = after 16, 9 = after 15, 6 = after 41, 7 = after 60, 5 = after 89)");
                 n.questTier = rec["quest_tier"].get<int>();
+            }
+            if (rec.contains("personality")) // what the pet is like: the numbers the stats box shows and the befriending maths uses
+            {
+                const json &p = rec["personality"];
+                if (!p.is_object())
+                    return err(rep, file, m.id, "'" + id + "': 'personality' must be { halos, pitchforks, stars, lightbulbs }");
+                for (auto it = p.begin(); it != p.end(); ++it)
+                {
+                    int *dst = it.key() == "halos" ? &n.halos : it.key() == "pitchforks" ? &n.pitchforks : it.key() == "stars" ? &n.stars : it.key() == "lightbulbs" ? &n.lightbulbs : nullptr;
+                    if (!dst)
+                        return err(rep, file, m.id, "'" + id + "': unknown field '" + it.key() + "' in 'personality'");
+                    if (!it.value().is_number_integer() || it.value().get<int>() < 0 || it.value().get<int>() > 9999)
+                        return err(rep, file, m.id, "'" + id + "': personality " + it.key() + " must be 0 to 9999");
+                    *dst = it.value().get<int>();
+                }
+            }
+            if (!intField("befriend_odds", n.befriendOdds))
+                return;
+            if (n.befriendOdds < 0 || n.befriendOdds > 255)
+                return err(rep, file, m.id, "'" + id + "': 'befriend_odds' must be 0 to 255");
+            if (rec.contains("ping_pong"))
+            {
+                if (!rec["ping_pong"].is_boolean())
+                    return err(rep, file, m.id, "'" + id + "': 'ping_pong' must be true or false");
+                n.pingPong = rec["ping_pong"].get<bool>();
+            }
+            if (rec.contains("path")) // where a roaming pet walks: offsets from its start, [[dx, dy], ...]
+            {
+                const json &p = rec["path"];
+                if (!p.is_array() || p.size() > 64)
+                    return err(rep, file, m.id, "'" + id + "': 'path' must be a list of up to 64 [dx, dy] steps");
+                std::vector<IPoint> pts;
+                for (const json &e : p)
+                {
+                    if (!e.is_array() || e.size() != 2 || !e[0].is_number_integer() || !e[1].is_number_integer() || std::abs(e[0].get<int>()) > 4000 || std::abs(e[1].get<int>()) > 4000)
+                        return err(rep, file, m.id, "'" + id + "': every step of 'path' must be [dx, dy] (whole numbers)");
+                    pts.push_back({e[0].get<int>(), e[1].get<int>()});
+                }
+                n.path = std::move(pts);
+                if (!n.path.empty() && !n.stationary)
+                    n.behaviorFlags |= 0x800; // kNpcFollowsPath: without it the pet would stand still
             }
             if (n.questMin < 0 || n.questMax < 0)
                 return err(rep, file, m.id, "'" + id + "': 'quest_min' / 'quest_max' cannot be negative");

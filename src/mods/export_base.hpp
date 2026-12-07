@@ -174,6 +174,18 @@ namespace gp
                            {"stationary", n->stationary}, {"anim", n->anim}};
                 if (!n->lines.empty())
                     nj["lines"] = n->lines; // what a stationary NPC says, in turn: text ids
+                nj["personality"] = {{"halos", n->halos}, {"pitchforks", n->pitchforks}, {"stars", n->stars}, {"lightbulbs", n->lightbulbs}};
+                nj["befriend_odds"] = n->befriendOdds;
+                nj["ping_pong"] = n->pingPong;
+                if (!n->path.empty())
+                {
+                    json pj = json::array();
+                    for (const IPoint &p : n->path)
+                        pj.push_back({p.x, p.y});
+                    nj["path"] = pj;
+                }
+                if (!n->speciesId.empty())
+                    nj["species"] = n->speciesId;
                 if (n->questMin != 0)
                     nj["quest_min"] = n->questMin;
                 if (n->questMax != 0x7fffffff)
