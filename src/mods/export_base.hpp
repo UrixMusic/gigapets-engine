@@ -180,6 +180,33 @@ namespace gp
             }
         out["npcs"] = npcs;
 
+        // the pictures of the base NPCs' animations (what each stands and idles as), so the editor can draw them instead of a dot: anims/<id>/NN.png
+        // and `anims: { id: { frames: [{ png, anchorX, anchorY, dx, dy }] } }`, the same shape as a mod's `anim` record
+        json anims = json::object();
+        for (const NpcDef *n : db.allNpcs())
+        {
+            const Anim *a = n->id.rfind("base:", 0) == 0 ? db.anim(n->anim) : nullptr;
+            if (!a || anims.contains(n->anim))
+                continue;
+            json frames = json::array();
+            for (size_t i = 0; i < a->frames.size(); ++i)
+            {
+                const SpriteFrame &f = a->frames[i];
+                if (f.w <= 0 || f.h <= 0 || f.rgba.size() != size_t(f.w) * f.h * 4)
+                    continue;
+                char name[16];
+                std::snprintf(name, sizeof name, "/%02zu.png", i);
+                const std::string rel = "anims/" + fileStem(n->anim) + name;
+                std::error_code ec;
+                std::filesystem::create_directories((outDir / rel).parent_path(), ec);
+                if (!writePng((outDir / rel).string(), f.w, f.h, f.rgba))
+                    return "cannot write " + rel;
+                frames.push_back({{"png", rel}, {"anchorX", f.anchorX}, {"anchorY", f.anchorY}, {"dx", f.dx}, {"dy", f.dy}});
+            }
+            anims[n->anim] = {{"frames", frames}};
+        }
+        out["anims"] = anims;
+
         json gates = json::array(); // stat / money guards' barriers (the `gate` record type)
         for (const auto &[gid, area] : db.allAreas())
             for (const GateDef *g : db.gatesIn(area.legacyId))

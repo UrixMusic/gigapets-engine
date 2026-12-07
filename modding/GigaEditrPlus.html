@@ -115,6 +115,7 @@
         <label class="chip"><input type="checkbox" id="lObj" checked><span>Objects<kbd>O</kbd></span></label>
         <label class="chip"><input type="checkbox" id="lBox"><span>Boxes</span></label>
         <label class="chip"><input type="checkbox" id="lNpc" checked><span>NPCs<kbd>N</kbd></span></label>
+        <label class="chip" title="Play the NPCs' idle animations"><input type="checkbox" id="lAnim"><span>Animate</span></label>
         <label class="chip"><input type="checkbox" id="lIds"><span>Tile IDs</span></label>
         <label class="chip"><input type="checkbox" id="lGrid"><span>Grid</span></label>
         <label class="chip"><input type="checkbox" id="lSp"><span>Spawn pts</span></label>
@@ -282,6 +283,7 @@
         const a = W.areas[id]; a.id = id; a.src = 'base'; legacy[a.legacyId] = id;
         for (const o of a.objects) { o.areaId = id; o.src = 'base'; o.mods = []; if (o.reach && o.reach[0] >= 0xffff) delete o.reach; }
       }
+      for (const id in B.anims || {}) W.anims[id] = { src: 'base', frames: B.anims[id].frames || [] }; // the base NPCs' pictures (a mod's anim of the same id replaces them)
       for (const n of B.npcs) W.npcs.push({ ...n, areaId: legacy[n.area] || null, src: 'base', mods: [] });
       W.items = (B.items || []).map(i => ({ ...i, src: 'base' }));
       W.audio = { sound: {}, music: {}, instrument: {}, drum: {} }; W.audioInfo = B.audio || { sounds: 96, songs: [], instruments: [], drums: [] };
@@ -1231,7 +1233,7 @@
       const S = {
         base: null, baseStr: '', baseDir: null, modsDir: null, single: false, mods: [], cur: '', recs: [], W: null, area: null, sel: null,
         tool: 'select', cam: { x: 0, y: 0, z: 0.5 }, undo: [], dirty: false, imgs: new Map(), pending: {}, pendList: [], tint: new Map(),
-        brush: 0, type: '', drag: null, pan: null, space: false, hover: null, needDraw: true, thumbs: true
+        animFrame: 0, brush: 0, type: '', drag: null, pan: null, space: false, hover: null, needDraw: true, thumbs: true
       };
       const cv = $('c'), ctx = cv.getContext('2d');
       const hasFS = !!window.showDirectoryPicker;
@@ -1439,7 +1441,7 @@
       }
       // an NPC drawn from a mod's picture has a rectangle like an object; every other NPC is a dot with a small box
       function npcRect(n) {
-        const an = n.anim && S.W.anims[n.anim], fr = an && an.frames[0], img = fr && fr.png ? getImg(an.src, fr.png) : null;
+        const an = n.anim && S.W.anims[n.anim], fr = an && an.frames[an.frames.length > 1 ? S.animFrame % an.frames.length : 0], img = fr && fr.png ? getImg(an.src, fr.png) : null;
         if (img) {
           const ax = fr.anchorX != null ? fr.anchorX : Math.floor(img.width / 2), ay = fr.anchorY != null ? fr.anchorY : img.height - 1;
           return { img, l: n.x - ax + (fr.dx || 0), t: n.y - ay + (fr.dy || 0), w: img.width, h: img.height };
@@ -1585,6 +1587,7 @@
         ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 1; ctx.strokeRect(X(0) + .5, Y(0) + .5, a.width * 32 * z, a.height * 32 * z);
       }
       function frame() {
+        if ($('lAnim').checked) { const f = Math.floor(performance.now() / 120); if (f !== S.animFrame) { S.animFrame = f; S.needDraw = true; } } else if (S.animFrame) { S.animFrame = 0; S.needDraw = true; }
         if (S.thumbs && S.W && $('types').children.length) drawThumbs();
         if (S.needDraw) { S.needDraw = false; if (S.W) draw(); }
         requestAnimationFrame(frame);
@@ -1815,7 +1818,7 @@
       $('modSel').onchange = e => { if (S.dirty && !confirm('Discard unsaved changes in ' + S.cur + '?')) { e.target.value = S.cur; return; } setEditing(e.target.value); };
       $('area').onchange = e => selectArea(e.target.value, true);
       document.querySelectorAll('input[name=tool]').forEach(r => r.onchange = () => { S.tool = r.value; if (r.value !== 'place') S.npcArm = null; cv.style.cursor = S.tool === 'paint' || S.tool === 'place' ? 'crosshair' : S.tool === 'move' ? 'move' : 'default'; S.needDraw = true; });
-      ['lCol', 'lObj', 'lBox', 'lNpc', 'lIds', 'lGrid', 'lSp', 'lMod'].forEach(id => $(id).onchange = () => S.needDraw = true);
+      ['lCol', 'lObj', 'lBox', 'lNpc', 'lAnim', 'lIds', 'lGrid', 'lSp', 'lMod'].forEach(id => $(id).onchange = () => S.needDraw = true);
       $('chMod').onchange = renderChanges; $('chHere').onchange = renderChanges;
       $('brush').onchange = e => { S.brush = Math.max(0, +e.target.value | 0); renderPalette(); };
       $('pal').addEventListener('click', ev => {
