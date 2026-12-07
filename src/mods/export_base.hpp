@@ -465,4 +465,43 @@ namespace gp
         f << out.dump(0);
         return {};
     }
+
+    // items.json + items/N.png: what the editor's item panel shows for each base item: its category, price, most you can carry, plural text and inventory picture
+    // (drawn the way the menus draw it, with the menu palette). { items: { "<id>": { category, price, maxQty, plural?, icon?, ax, ay, dx, dy } } }
+    inline std::string exportItems(const ContentDB &db, const Rom &rom, const fs::path &outDir)
+    {
+        json items = json::object();
+        std::error_code ec;
+        fs::create_directories(outDir / "items", ec);
+        for (const ItemDef &it : db.items())
+        {
+            if (it.id.rfind("base:", 0) != 0)
+                continue;
+            const char *cat = it.type == int(ItemType::Food) ? "food" : it.type == int(ItemType::FoodDish) ? "dish" : it.type == int(ItemType::Medicine) ? "medicine"
+                            : it.type == int(ItemType::GenericQuestItem) ? "quest" : it.type == int(ItemType::Window) ? "window" : it.type == int(ItemType::HangingDecor) ? "hanging"
+                            : it.type == int(ItemType::PlacedDecor) ? "decor" : it.type == int(ItemType::Wall) ? "wall" : it.type == int(ItemType::Floor) ? "floor" : "other";
+            json j = {{"category", cat}, {"type", it.type}, {"price", it.price}, {"maxQty", it.maxQty}};
+            if (!it.plural.empty())
+                j["plural"] = it.plural;
+            SpriteFrame fr;
+            if (it.iconSprite > 0 && it.iconSprite < 0xffff && decodeSpriteFrame(rom, it.iconSprite, kMenuPalette, fr) && fr.w > 0 && fr.h > 0 && fr.rgba.size() == size_t(fr.w) * fr.h * 4)
+            {
+                const std::string rel = "items/" + std::to_string(it.index) + ".png";
+                if (writePng((outDir / rel).string(), fr.w, fr.h, fr.rgba))
+                {
+                    j["icon"] = rel;
+                    j["ax"] = fr.anchorX;
+                    j["ay"] = fr.anchorY;
+                    j["dx"] = fr.dx;
+                    j["dy"] = fr.dy;
+                }
+            }
+            items[it.id] = std::move(j);
+        }
+        std::ofstream f(outDir / "items.json", std::ios::binary);
+        if (!f)
+            return "cannot write " + (outDir / "items.json").string();
+        f << json{{"items", items}}.dump(0);
+        return {};
+    }
 } // namespace gp

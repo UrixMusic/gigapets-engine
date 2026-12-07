@@ -205,6 +205,14 @@
         <div class="row"><button id="auAdd" class="primary">Add…</button><button id="auRep">Replace one of the game's…</button></div>
       </div>
     </details>
+    <details id="itPanel">
+      <summary>Items <span id="itCount" class="hint"></span></summary>
+      <div class="body">
+        <div class="row"><input id="itFind" placeholder="Search items…" style="width:150px"><select id="itCat"><option value="">all kinds</option></select><button id="itNew">New item…</button></div>
+        <div id="itList" style="max-height:230px;overflow:auto;border:1px solid var(--bd);border-radius:6px"></div>
+        <div id="itForm"></div>
+      </div>
+    </details>
     <details id="plPanel">
       <summary>Dialogue pools <span id="plCount" class="hint"></span></summary>
       <div class="body">
@@ -299,7 +307,7 @@
       }
       for (const id in B.anims || {}) W.anims[id] = { src: 'base', frames: B.anims[id].frames || [] }; // the base NPCs' pictures (a mod's anim of the same id replaces them)
       for (const n of B.npcs) W.npcs.push({ ...n, areaId: legacy[n.area] || null, src: 'base', mods: [] });
-      W.items = (B.items || []).map(i => ({ ...i, src: 'base' }));
+      W.items = (B.items || []).map(i => ({ ...i, ...((B.itemInfo || {})[i.id] || {}), src: 'base', base: true, mods: [] })); // (itemInfo: items.json: category, price, picture)
       W.pools = clone(B.pools || { advice: [], defaultLines: [] }); // the shared things pets say: lists of text ids
       W.basePools = clone(W.pools);
       W.audio = { sound: {}, music: {}, instrument: {}, drum: {} }; W.audioInfo = B.audio || { sounds: 96, songs: [], instruments: [], drums: [] };
@@ -417,9 +425,20 @@
             }
             break;
           }
-          case 'item': // (only enough to offer the item in a picker)
-            if (mode === 'add' && !W.items.some(i => i.id === r.id)) W.items.push({ id: r.id, name: r.name, src: m.id });
-            note('x:' + r.id, m.id, f.name, mode, r); break;
+          case 'item': {
+            let it = W.items.find(i => i.id === r.id); const diffs = [];
+            if (mode === 'add') {
+              if (it) { note('x:' + r.id, m.id, f.name, 'skipped', r); break; }
+              it = { id: r.id, src: m.id, added: true, mods: [{ mod: m.id, kind: 'add' }], maxQty: 9, price: 0 }; W.items.push(it);
+            } else if (!it) { note('x:' + r.id, m.id, f.name, 'skipped', r); break; }
+            else if (mode === 'remove') { it.removed = true; it.mods.push({ mod: m.id, kind: 'remove' }); note('x:' + r.id, m.id, f.name, 'remove', r, [['item', 'in the game', 'withdrawn']]); break; }
+            else it.mods.push({ mod: m.id, kind: 'patch' });
+            for (const k of ['name', 'plural', 'price', 'maxQty', 'category']) if (r[k] !== undefined) { if (mode !== 'add') diffs.push([k, it[k], r[k]]); it[k] = r[k]; }
+            if (r.use !== undefined) it.use = clone(r.use);
+            if (r.icon !== undefined) { it.iconAnim = r.icon; it.icon = undefined; }
+            if (mode !== 'add') it.removed = false;
+            note('x:' + r.id, m.id, f.name, mode, r, diffs); break;
+          }
           case 'shop': {
             const T = W.tables.shop, i = T.findIndex(x => x.id === r.id), key = 'r:shop:' + r.id;
             const items = list => (list || []).map(e => ({ item: e.item, weight: e.weight === undefined ? SHOP_DEFAULTS.weight : e.weight, cap: e.cap === undefined ? SHOP_DEFAULTS.cap : e.cap }));
@@ -486,6 +505,7 @@
     function nextId(recs, W, modId, kind) {
       const used = new Set(recs.map(r => r.id));
       for (const a of Object.values(W.areas)) for (const o of a.objects) used.add(o.id);
+      for (const i of W.items || []) used.add(i.id);
       for (let n = 1; ; n++) {
         const id = `${modId}:${kind}/e${n}`;
         if (!used.has(id) && !(W.texts && W.texts[id] !== undefined) && !['objtypes', 'tilesets', 'collisions', 'anims', 'areas'].some(k => W[k] && W[k][id]) && !(W.npcs || []).some(x => x.id === id)) return id;
@@ -739,6 +759,52 @@
       let r = rep0; if (!r) { r = { type: 'npc', mode: 'replace', id: n.id }; recs.push(r); }
       Object.assign(r, f); return true;
     }
+    // ---- items ----
+    // A text for `cur` that now reads `text`: a text this mod wrote is changed in place; anything else gets a new text of the mod's own (base texts are never touched)
+    function edText(recs, W, modId, cur, text) {
+      if (text === undefined || text === null || text === (W.texts[cur] !== undefined ? W.texts[cur] : '')) return cur;
+      const mine = cur && find(recs, 'text', 'add', cur);
+      if (mine) { mine.text = text; return cur; }
+      const tid = nextId(recs, W, modId, 'str'); recs.push({ type: 'text', mode: 'add', id: tid, text }); return tid;
+    }
+    const itemRec = (recs, id) => find(recs, 'item', 'add', id) || find(recs, 'item', 'replace', id) || find(recs, 'item', 'patch', id);
+    // change what an item is called, costs or holds: f = { name?, plural?, price?, maxQty? } (strings for the texts)
+    function edSetItem(recs, W, modId, it, f) {
+      const out = {};
+      if (f.name !== undefined && f.name.trim()) { const t = edText(recs, W, modId, it.name, f.name); if (t !== it.name) out.name = t; }
+      if (f.plural !== undefined && f.plural.trim() && it.plural) { const t = edText(recs, W, modId, it.plural, f.plural); if (t !== it.plural) out.plural = t; }
+      if (f.price !== undefined && f.price !== '' && +f.price !== it.price) out.price = Math.max(0, Math.min(9999, +f.price | 0));
+      if (f.maxQty !== undefined && f.maxQty !== '' && +f.maxQty !== it.maxQty) out.maxQty = Math.max(1, Math.min(99, +f.maxQty | 0));
+      if (!Object.keys(out).length) return false;
+      let r = itemRec(recs, it.id); if (!r) { r = { type: 'item', mode: 'replace', id: it.id }; recs.push(r); }
+      Object.assign(r, out); return true;
+    }
+    // a new picture for an item: `path` is a PNG inside the mod; the icon is an `anim` of the mod's own (made once, then its picture is replaced)
+    function edSetItemIcon(recs, W, modId, it, path) {
+      let r = itemRec(recs, it.id); if (!r) { r = { type: 'item', mode: 'replace', id: it.id }; recs.push(r); }
+      const mine = r.icon && find(recs, 'anim', 'add', r.icon);
+      if (mine) { mine.frames = [{ png: path, anchorX: 0, anchorY: 0 }]; return; }
+      const aid = nextId(recs, W, modId, 'anim'); recs.push({ type: 'anim', mode: 'add', id: aid, frames: [{ png: path, anchorX: 0, anchorY: 0 }] }); r.icon = aid;
+    }
+    // o = { name, category: 'food' | 'medicine' | 'quest', price, maxQty, png, hunger?, happiness?, health?, illness? }
+    function edAddItem(recs, W, modId, o) {
+      const id = nextId(recs, W, modId, 'item'), aid = nextId(recs, W, modId, 'anim'), tid = nextId(recs, W, modId, 'str');
+      recs.push({ type: 'text', mode: 'add', id: tid, text: o.name || 'Item' });
+      recs.push({ type: 'anim', mode: 'add', id: aid, frames: [{ png: o.png, anchorX: 0, anchorY: 0 }] });
+      const r = { type: 'item', mode: 'add', id, name: tid, category: o.category, price: Math.max(0, Math.min(9999, +o.price | 0)), maxQty: Math.max(1, Math.min(99, +o.maxQty || 9)), icon: aid };
+      if (o.category === 'food') { const num = {}; for (const k of ['hunger', 'happiness', 'health']) if (+o[k]) num[k] = +o[k] | 0; r.use = { action: 'food', num }; }
+      else if (o.category === 'medicine') r.use = { action: 'medicine', num: { illness: Math.max(0, Math.min(9, +o.illness | 0)) } };
+      recs.push(r); return id;
+    }
+    // take an item out of the game (it leaves finds, shops and stock rules; saves that hold it keep working), or delete one the mod made
+    function edRemoveItem(recs, W, it) {
+      const add = find(recs, 'item', 'add', it.id);
+      for (let i = recs.length - 1; i >= 0; i--) if (recs[i].type === 'item' && recs[i].id === it.id) recs.splice(i, 1);
+      if (!add) { recs.push({ type: 'item', mode: 'remove', id: it.id }); return; }
+      const own = new Set([add.name, add.plural, add.icon]);
+      for (let i = recs.length - 1; i >= 0; i--) if ((recs[i].type === 'text' || recs[i].type === 'anim') && own.has(recs[i].id)) recs.splice(i, 1);
+    }
+    function edRestoreItem(recs, it) { for (let i = recs.length - 1; i >= 0; i--) if (recs[i].type === 'item' && recs[i].mode === 'remove' && recs[i].id === it.id) recs.splice(i, 1); }
     // A shared pool of lines (key 'advice' or 'defaultLines'): `items` is the whole new list, [{ id?, text }] in order. An id whose text is unchanged is kept; a text this mod
     // wrote is changed in place; anything else gets a new text of the mod's own. One `minigame` patch holds the lists (`lists` replaces a list); a list that comes back to
     // the base game's own leaves no record. Texts of the mod that are no longer in the list are dropped.
@@ -872,7 +938,7 @@
       if (r.mode === 'patch' && !r.shadow && !r.shadow_png) recs.splice(recs.indexOf(r), 1); // (a patch must change something)
     }
     function nextSlot(recs, W, modId, kind) { return nextId(recs, W, modId, kind).split('/e').pop(); }
-    if (typeof module !== 'undefined') module.exports = { canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetObjectScene };
+    if (typeof module !== 'undefined') module.exports = { canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edText, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -1337,6 +1403,7 @@
           const txt = await (await getFile(d, 'base.json')).text();
           S.baseDir = d; S.base = JSON.parse(txt); S.baseStr = txt; S.imgs.clear(); S.tint.clear();
           try { S.pets = JSON.parse(await (await getFile(d, 'pets.json')).text()); } catch (e) { S.pets = null; } // (older exports have none)
+          try { S.base.itemInfo = JSON.parse(await (await getFile(d, 'items.json')).text()).items; } catch (e) { S.base.itemInfo = {}; }
           const sel = $('area'); sel.disabled = false;
           sel.innerHTML = Object.entries(S.base.areas).sort((a, b) => a[1].legacyId - b[1].legacyId).map(([id, a]) => `<option value="${id}">${a.legacyId}: ${esc(S.base.texts[a.name] || id)}</option>`).join('');
           rebuild(); selectArea(S.base.areas['base:area/0'] ? 'base:area/0' : sel.value, true);
@@ -1474,7 +1541,7 @@
         if (!S.base) return;
         S.W = buildWorld(S.base, modList());
         if (S.area && !S.W.areas[S.area]) S.area = null;
-        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); S.needDraw = true;
+        refreshAreaList(); renderChanges(); renderSelected(); renderPalette(); renderAreaProps(); renderColours(); renderTables(); renderAudio(); renderPools(); renderItems(); S.needDraw = true;
       }
       function refreshAreaList() {
         const sel = $('area'), keep = S.area || sel.value;
@@ -2300,6 +2367,77 @@
         if (r.channels) bits.push(Object.keys(r.channels).length + ' channel(s) set');
         return bits.join(' · ');
       }
+      // ---- items: what the game's things are called, cost and look like; new ones; taking one out of the game ----
+      const IT_CATS = { food: 'Food', dish: 'Dishes', medicine: 'Medicine', quest: 'Quest items', decor: 'Decor', hanging: 'Hanging', window: 'Windows', wall: 'Walls', floor: 'Floors', other: 'Other' };
+      const itIconUrls = new Map();
+      function itIcon(it) {
+        const a = it.iconAnim && S.W.anims[it.iconAnim], src = a ? a.src : 'base', path = a ? (a.frames[0] || {}).png : it.icon;
+        return path ? { src, path } : null;
+      }
+      async function itIconUrl(it) {
+        const ic = itIcon(it); if (!ic) return '';
+        const k = ic.src + '|' + ic.path; if (S.pending[k]) return URL.createObjectURL(S.pending[k]);
+        if (itIconUrls.has(k)) return itIconUrls.get(k);
+        try { const u = URL.createObjectURL(await getFile(srcDir(ic.src), ic.path)); itIconUrls.set(k, u); return u; } catch (e) { return ''; }
+      }
+      function renderItems() {
+        const W = S.W; if (!W) { $('itList').innerHTML = $('itForm').innerHTML = ''; return; }
+        const q = $('itFind').value.trim().toLowerCase(), cat = $('itCat').value, ed = S.cur ? '' : 'disabled';
+        if ($('itCat').options.length < 2) $('itCat').innerHTML = '<option value="">all kinds</option>' + Object.entries(IT_CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+        const name = i => W.texts[i.name] !== undefined ? W.texts[i.name] : i.id;
+        const all = W.items.filter(i => (!cat || (i.category || 'other') === cat) && (!q || name(i).toLowerCase().includes(q) || i.id.toLowerCase().includes(q)));
+        $('itCount').textContent = '(' + W.items.length + ')';
+        $('itList').innerHTML = all.slice(0, 80).map(i => `<div class="row itrow" data-id="${esc(i.id)}" style="margin:0;padding:3px 6px;cursor:pointer;${S.itSel === i.id ? 'background:#ffffff18;' : ''}${i.removed ? 'opacity:.5;' : ''}">`
+          + `<img data-ic="${esc(i.id)}" width="24" height="24" style="object-fit:contain;image-rendering:pixelated"><span style="flex:1">${esc(name(i))}${i.removed ? ' <span class="tag remove">withdrawn</span>' : ''}${i.added ? ' <span class="tag add">new</span>' : (i.mods || []).some(m => m.kind === 'patch') ? ' <span class="tag patch">changed</span>' : ''}</span>`
+          + `<span class="hint">${esc(IT_CATS[i.category || 'other'] || '')} · ${i.price != null ? i.price : '?'}</span></div>`).join('') + (all.length > 80 ? `<div class="hint" style="padding:4px 6px">${all.length - 80} more: search to narrow.</div>` : '') || '<div class="hint" style="padding:6px">No items match.</div>';
+        for (const img of $('itList').querySelectorAll('img[data-ic]')) { const it = W.items.find(x => x.id === img.dataset.ic); itIconUrl(it).then(u => { if (u) img.src = u; else img.style.visibility = 'hidden'; }); }
+        const it = W.items.find(i => i.id === S.itSel);
+        if (S.itNew) return renderItemNew(ed);
+        if (!it) { $('itForm').innerHTML = '<div class="hint" style="margin-top:6px">Pick an item to change its name, price or picture, or take it out of the game.</div>'; return; }
+        const own = !!find(S.recs, 'item', 'add', it.id), tags = (it.mods || []).map(m => `<span class="tag ${m.kind}">${m.kind} · ${esc(m.mod)}</span>`).join('');
+        $('itForm').innerHTML = `<div style="margin-top:8px"><b>${esc(name(it))}</b> <span class="hint">${esc(it.id)}</span></div><div>${tags}</div>
+          <div class="row"><label>Name <input id="itName" value="${esc(name(it))}" size="24" ${ed}></label></div>
+          ${it.plural ? `<div class="row"><label>Plural <input id="itPlural" value="${esc(W.texts[it.plural] || '')}" size="24" ${ed}></label></div>` : ''}
+          <div class="row"><label>Price <input id="itPrice" type="number" min="0" max="9999" value="${it.price != null ? it.price : ''}" style="width:5.5em" ${ed}></label><label>Most you can hold <input id="itMax" type="number" min="1" max="99" value="${it.maxQty || ''}" style="width:4.5em" ${ed}></label></div>
+          <div class="row"><button id="itApply" class="primary" ${ed}>Apply</button><button id="itPic" ${ed}>New picture…</button><button id="itDel" ${ed}>${it.removed ? 'Put back in the game' : own ? 'Delete item' : 'Take out of the game'}</button></div>
+          <div class="hint">${it.removed ? 'Withdrawn: it is gone from the random finds and from every shop, but saves that hold one still work.' : 'The picture is the inventory icon (a PNG; about 24 x 24 looks right). "Take out of the game" removes it from finds and shops; a pet that already has one keeps it.'}</div>`;
+        $('itApply').onclick = () => {
+          if (!canEdit()) return; snap();
+          if (edSetItem(S.recs, S.W, S.cur, it, { name: $('itName').value, plural: $('itPlural') ? $('itPlural').value : undefined, price: $('itPrice').value, maxQty: $('itMax').value })) changed(); else S.undo.pop();
+        };
+        $('itDel').onclick = () => { if (!canEdit()) return; snap(); if (it.removed) edRestoreItem(S.recs, it); else { edRemoveItem(S.recs, S.W, it); if (own) S.itSel = null; } changed(); };
+        $('itPic').onclick = () => itPick(f => {
+          if (!canEdit()) return; snap(); const slug = it.id.replace(/[^a-z0-9]+/gi, '_'), path = 'assets/items/' + slug + '.png', key = S.cur + '|' + path;
+          S.pending[key] = f; S.pendList = S.pendList.filter(p => p.path !== path); S.pendList.push({ path, file: f }); S.imgs.delete(key); itIconUrls.delete(key);
+          edSetItemIcon(S.recs, S.W, S.cur, it, path); changed();
+        });
+      }
+      function itPick(cb) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/png'; i.onchange = () => { if (i.files[0]) cb(i.files[0]); }; i.click(); }
+      function renderItemNew(ed) {
+        $('itForm').innerHTML = `<div style="margin-top:8px"><b>New item</b></div>
+          <div class="row"><label>Name <input id="inName" size="24" ${ed}></label></div>
+          <div class="row"><label>Kind <select id="inCat" ${ed}><option value="quest">Quest item (does nothing)</option><option value="food">Food</option><option value="medicine">Medicine</option></select></label></div>
+          <div class="row" id="inFood" style="display:none"><label>Hunger <input id="inHun" type="number" value="20" style="width:4.5em"></label><label>Happiness <input id="inHap" type="number" value="0" style="width:4.5em"></label><label>Health <input id="inHea" type="number" value="0" style="width:4.5em"></label></div>
+          <div class="row" id="inMed" style="display:none"><label>Cures illness <input id="inIll" type="number" min="0" max="9" value="0" style="width:4em"></label></div>
+          <div class="row"><label>Price <input id="inPrice" type="number" min="0" max="9999" value="10" style="width:5.5em" ${ed}></label><label>Most you can hold <input id="inMax" type="number" min="1" max="99" value="9" style="width:4.5em" ${ed}></label></div>
+          <div class="row"><button id="inPic" ${ed}>Choose the picture…</button><span id="inFile" class="hint">no picture yet</span></div>
+          <div class="row"><button id="inGo" class="primary" ${ed}>Add item</button><button id="inCancel">Cancel</button></div>
+          <div class="hint">Put it in a shop with Game tables, or give it from a script. Food and medicine work the way the game's do.</div>`;
+        const show = () => { const c = $('inCat').value; $('inFood').style.display = c === 'food' ? '' : 'none'; $('inMed').style.display = c === 'medicine' ? '' : 'none'; };
+        $('inCat').onchange = show; show();
+        $('inPic').onclick = () => itPick(f => { S.itFile = f; $('inFile').textContent = f.name; });
+        $('inCancel').onclick = () => { S.itNew = false; renderItems(); };
+        $('inGo').onclick = () => {
+          if (!canEdit()) return; if (!S.itFile) return toast('Choose a picture (PNG) for the item first.'); if (!$('inName').value.trim()) return toast('Give the item a name.');
+          snap(); const slug = $('inName').value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_') || 'item', path = 'assets/items/' + slug + '.png', key = S.cur + '|' + path;
+          S.pending[key] = S.itFile; S.pendList = S.pendList.filter(p => p.path !== path); S.pendList.push({ path, file: S.itFile }); S.imgs.delete(key);
+          const id = edAddItem(S.recs, S.W, S.cur, { name: $('inName').value.trim(), category: $('inCat').value, price: $('inPrice').value, maxQty: $('inMax').value, png: path, hunger: $('inHun').value, happiness: $('inHap').value, health: $('inHea').value, illness: $('inIll').value });
+          S.itNew = false; S.itFile = null; S.itSel = id; changed(); toast('Item added.');
+        };
+      }
+      $('itFind').oninput = $('itCat').onchange = () => renderItems();
+      $('itNew').onclick = () => { S.itNew = !S.itNew; S.itSel = null; renderItems(); };
+      $('itList').onclick = ev => { const r = ev.target.closest('.itrow'); if (!r) return; S.itSel = r.dataset.id; S.itNew = false; renderItems(); };
       // ---- dialogue pools: what a befriended pet says hello with, and what a wandering NPC says ----
       const POOLS = { advice: ['A friend\'s hello', 'What a pet says when you visit it after befriending it: one of these, picked at random.'], defaultLines: ['Wandering pets', 'What a wandering pet says when you talk to it: one of these, picked at random. %s is the pet\'s name.'] };
       function renderPools() {

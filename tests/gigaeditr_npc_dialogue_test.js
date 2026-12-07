@@ -41,4 +41,24 @@ assert.strictEqual(recs.filter(r => r.type === 'text').length, 1, 'edited in pla
 W = world(recs); G.edSetPool(recs, W, 'm', 'defaultLines', base.pools.defaultLines.map(id => ({ id, text: W.texts[id] })));
 assert.strictEqual(recs.length, 0, 'back to the original leaves nothing');
 assert.throws(() => G.edSetPool(recs, W, 'm', 'advice', [{ id: null, text: ' ' }]), /at least one/);
+// items
+base.itemInfo = JSON.parse(fs.readFileSync(path.join(process.argv[2] || path.join(__dirname, '..', 'build', 'base_export'), 'items.json'), 'utf8')).items;
+recs = []; W = world(recs);
+const food = W.items.find(i => i.category === 'food' && i.price > 0);
+assert(food && food.icon && food.maxQty > 0, 'base items carry category, price and a picture');
+assert.strictEqual(G.edSetItem(recs, W, 'm', food, { name: W.texts[food.name], price: String(food.price), maxQty: String(food.maxQty) }), false, 'unchanged: no record');
+assert(G.edSetItem(recs, W, 'm', food, { name: 'Super ' + W.texts[food.name], price: '77' }));
+let r1 = recs.find(r => r.type === 'item'); assert.strictEqual(r1.mode, 'replace'); assert.strictEqual(r1.price, 77); assert(r1.name.startsWith('m:str/'));
+W = world(recs); let f2 = W.items.find(i => i.id === food.id); assert.strictEqual(f2.price, 77); assert(W.texts[f2.name].startsWith('Super '));
+G.edSetItemIcon(recs, W, 'm', f2, 'assets/items/a.png'); G.edSetItemIcon(recs, W, 'm', f2, 'assets/items/b.png');
+assert.strictEqual(recs.filter(r => r.type === 'anim').length, 1, 'one icon anim, its picture replaced'); assert.strictEqual(recs.find(r => r.type === 'anim').frames[0].png, 'assets/items/b.png');
+W = world(recs); assert.strictEqual(W.items.find(i => i.id === food.id).iconAnim, r1.icon);
+G.edRemoveItem(recs, W, W.items.find(i => i.id === food.id));
+assert.deepStrictEqual(recs.filter(r => r.type === 'item').map(r => r.mode), ['remove']); assert(world(recs).items.find(i => i.id === food.id).removed);
+G.edRestoreItem(recs, food); assert(!recs.some(r => r.type === 'item'));
+recs = []; W = world(recs);
+const nid = G.edAddItem(recs, W, 'm', { name: 'Cake', category: 'food', price: 12, maxQty: 5, png: 'assets/items/cake.png', hunger: 30, happiness: 5 });
+const add = recs.find(r => r.type === 'item'); assert.deepStrictEqual(add.use, { action: 'food', num: { hunger: 30, happiness: 5 } }); assert.strictEqual(add.category, 'food');
+W = world(recs); assert(W.items.find(i => i.id === nid).added); assert.strictEqual(W.texts[W.items.find(i => i.id === nid).name], 'Cake');
+G.edRemoveItem(recs, W, W.items.find(i => i.id === nid)); assert.strictEqual(recs.length, 0, 'deleting an item of the mod takes its text and picture too');
 console.log('gigaeditr_npc_dialogue_test: all passed');
