@@ -697,6 +697,27 @@
       for (const k of ['quest_min', 'quest_max', 'palette']) if (k in fields) { if (fields[k] === undefined) delete r[k]; else r[k] = fields[k]; }
       if (r.mode === 'replace' && Object.keys(r).length <= 3) recs.splice(recs.indexOf(r), 1);
     }
+    // What an NPC is called and says. `name` is the new name, `lines` the new lines (strings, same count as the NPC's own; '' or unchanged keeps one). A text only this mod
+    // wrote is changed in place; a base one is never touched (other things may use it): the NPC gets a new text of the mod's own, through a `replace` record.
+    function edSetNpcDialogue(recs, W, modId, n, o) {
+      const own = find(recs, 'npc', 'add', n.id), rep0 = own || find(recs, 'npc', 'replace', n.id);
+      const textFor = (cur, text) => {
+        if (text === undefined || text === null || text === (W.texts[cur] !== undefined ? W.texts[cur] : '')) return cur;
+        const mine = cur && find(recs, 'text', 'add', cur);
+        if (mine) { mine.text = text; return cur; }
+        const tid = nextId(recs, W, modId, 'str'); recs.push({ type: 'text', mode: 'add', id: tid, text }); return tid;
+      };
+      const cur = (rep0 && rep0.lines) || n.lines || [];
+      const f = {};
+      if (o.name !== undefined && o.name.trim()) { const t = textFor(n.name, o.name); if (t !== n.name) f.name = t; }
+      if (o.lines && cur.length) {
+        const next = cur.map((id, i) => (o.lines[i] || '').trim() ? textFor(id, o.lines[i]) : id);
+        if (next.some((id, i) => id !== cur[i])) f.lines = next;
+      }
+      if (!Object.keys(f).length) return false;
+      let r = rep0; if (!r) { r = { type: 'npc', mode: 'replace', id: n.id }; recs.push(r); }
+      Object.assign(r, f); return true;
+    }
     // the scene an object opens when Z is pressed (a scene id; '' takes it away). A scene and a sign / message exclude each other.
     function edSetObjectScene(recs, o, scene) {
       const add = find(recs, 'object', 'add', o.id);
@@ -805,7 +826,7 @@
       if (r.mode === 'patch' && !r.shadow && !r.shadow_png) recs.splice(recs.indexOf(r), 1); // (a patch must change something)
     }
     function nextSlot(recs, W, modId, kind) { return nextId(recs, W, modId, kind).split('/e').pop(); }
-    if (typeof module !== 'undefined') module.exports = { canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetObjectScene };
+    if (typeof module !== 'undefined') module.exports = { canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -1628,6 +1649,9 @@
           b.innerHTML = `<div><b>${esc(S.W.texts[n.name] || n.id)}</b> <span class="hint">${esc(n.id)}</span></div><div>${tags}</div>
             <div class="hint">NPC${n.stationary ? ' (stationary)' : ''}. Moving a base NPC moves where it starts; a wandering one keeps its route relative to that.</div>
             <div class="row"><label>x <input id="nx" type="number" value="${n.x}" style="width:5.5em" ${ed}></label><label>y <input id="ny" type="number" value="${n.y}" style="width:5.5em" ${ed}></label></div>
+            <div class="row"><label>Name <input id="nname" value="${esc(S.W.texts[n.name] || '')}" size="28" ${ed}></label></div>
+            ${(n.lines || []).length ? `<div class="hint" style="margin-top:6px">What they say, one line each time the pet talks to them:</div>` + n.lines.map((id, i) => `<div class="row"><textarea class="nline" data-i="${i}" rows="2" style="width:340px" ${ed}>${esc(S.W.texts[id] !== undefined ? S.W.texts[id] : '')}</textarea></div>`).join('')
+              : `<div class="hint" style="margin-top:6px">${n.stationary ? 'This NPC has no lines of its own.' : 'A wandering pet has no lines of its own: when you talk to it, it greets, gives advice and gifts from the game&#39;s shared pools (a mod&#39;s <code>text</code> records change those).'}</div>`}
             <div class="row"><label>In the world from quest <input id="nqmin" type="number" min="0" value="${n.quest_min > 0 ? n.quest_min : ''}" placeholder="always" style="width:6.5em" ${ed}></label><label>until <input id="nqmax" type="number" min="1" value="${n.quest_max !== undefined && n.quest_max < 2e9 ? n.quest_max : ''}" placeholder="never leaves" style="width:6em" ${ed}></label></div>
             <div class="hint">Quests done: a new game has done 1. "from 17" is how the base game keeps the Vacation Island pets away until then.</div>
             <div class="row"><label>Colour <select id="npal" ${ed}><option value="">the game's own</option>${Object.keys(S.W.palettes || {}).map(id => `<option value="${esc(id)}"${n.palette === id ? ' selected' : ''}>${esc(id)}</option>`).join('')}</select></label><span class="hint">only roaming pets (colours are made in Pet colours)</span></div>
@@ -1640,7 +1664,8 @@
             if (hi !== undefined && hi <= lo) return toast('"until" must be later than "from" (it is the first quest count they are gone).');
             const origLo = own ? 0 : orig.quest_min || 0, origHi = own ? undefined : orig.quest_max;
             const f = { quest_min: lo === origLo ? undefined : lo, quest_max: hi === origHi ? undefined : hi === undefined ? 2147483647 : hi, palette: $('npal').value || undefined };
-            snap(); if (+$('nx').value !== n.x || +$('ny').value !== n.y) edMoveNpc(S.recs, n, +$('nx').value, +$('ny').value); edSetNpcFields(S.recs, n, f); changed();
+            snap(); edSetNpcDialogue(S.recs, S.W, S.cur, n, { name: $('nname').value, lines: [...b.querySelectorAll('.nline')].map(t => t.value) });
+            if (+$('nx').value !== n.x || +$('ny').value !== n.y) edMoveNpc(S.recs, n, +$('nx').value, +$('ny').value); edSetNpcFields(S.recs, n, f); changed();
           };
           $('ndel').onclick = () => deleteSelected();
           $('nart').onclick = () => editNpcPicture(n);

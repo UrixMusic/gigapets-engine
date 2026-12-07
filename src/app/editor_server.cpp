@@ -300,7 +300,18 @@ namespace
             const bool head = r.method == "HEAD";
 
             if (rel.empty() || rel == "index.html")
-                return reply(c, 200, "text/html; charset=utf-8", editorPage(), head);
+            {
+                std::string page = editorPage();
+                if (const char *dev = std::getenv("GP_EDITOR_PAGE")) // (development: serve this file instead, read again on every load, so the page can be edited without a rebuild)
+                {
+                    std::ifstream f(dev, std::ios::binary);
+                    std::stringstream ss;
+                    ss << f.rdbuf();
+                    if (f)
+                        page = ss.str();
+                }
+                return reply(c, 200, "text/html; charset=utf-8", page, head);
+            }
             if (rel == "api/validate" && r.method == "POST")
                 return reply(c, 200, "application/json", validateMods(romPath));
             if (rel == "api/run" && r.method == "POST")

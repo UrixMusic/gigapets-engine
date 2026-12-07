@@ -1,0 +1,28 @@
+// NPC names and lines in GigaEditr+ (edSetNpcDialogue), against a real export.  Usage: node tests/gigaeditr_npc_dialogue_test.js <folder made by --export-base>
+const fs = require('fs'), path = require('path'), assert = require('assert');
+const html = fs.readFileSync(path.join(__dirname, '..', 'modding', 'GigaEditrPlus.html'), 'utf8');
+const mod = { exports: {} };
+new Function('module', html.match(/<script id="core">([\s\S]*?)<\/script>/)[1])(mod);
+const G = mod.exports;
+const base = JSON.parse(fs.readFileSync(path.join(process.argv[2] || path.join(__dirname, '..', 'build', 'base_export'), 'base.json'), 'utf8'));
+const world = recs => G.buildWorld(base, [{ id: 'm', files: [{ name: 'zz_gigaeditr.json', records: recs }] }]);
+const stat = base.npcs.find(n => n.stationary && n.lines && n.lines.length === 3);
+assert(stat, 'the export has stationary NPCs with lines');
+let recs = [], W = world(recs), n = W.npcs.find(x => x.id === stat.id);
+assert.strictEqual(G.edSetNpcDialogue(recs, W, 'm', n, { name: n.name && W.texts[n.name], lines: stat.lines.map(l => W.texts[l]) }), false, 'unchanged text makes no records');
+assert.strictEqual(recs.length, 0);
+assert(G.edSetNpcDialogue(recs, W, 'm', n, { name: 'Bob', lines: ['Hi!', '', W.texts[stat.lines[2]]] }));
+assert.strictEqual(recs.filter(r => r.type === 'text').length, 2, 'a new text for the name and for line 1 only');
+assert(recs.every(r => r.mode !== 'replace' || !r.type.startsWith('text')), 'a base text is never replaced');
+const r = recs.find(x => x.type === 'npc');
+assert.strictEqual(r.mode, 'replace'); assert.strictEqual(r.lines[1], stat.lines[1]); assert.strictEqual(r.lines[2], stat.lines[2]); assert(r.lines[0].startsWith('m:str/'));
+W = world(recs); n = W.npcs.find(x => x.id === stat.id);
+assert.strictEqual(W.texts[n.name], 'Bob'); assert.strictEqual(W.texts[n.lines[0]], 'Hi!');
+G.edSetNpcDialogue(recs, W, 'm', n, { lines: ['Hello again', '', ''] });
+assert.strictEqual(recs.filter(x => x.type === 'text').length, 2, 'a text the mod wrote is changed in place');
+W = world(recs); assert.strictEqual(W.texts[W.npcs.find(x => x.id === stat.id).lines[0]], 'Hello again');
+const roamer = base.npcs.find(x => !x.stationary && !(x.lines || []).length);
+recs = []; W = world(recs);
+assert(G.edSetNpcDialogue(recs, W, 'm', W.npcs.find(x => x.id === roamer.id), { name: 'Rex', lines: ['x'] }));
+assert.deepStrictEqual(recs.map(x => x.type), ['text', 'npc'], 'a roaming pet can be renamed; it has no lines to change');
+console.log('gigaeditr_npc_dialogue_test: all passed');

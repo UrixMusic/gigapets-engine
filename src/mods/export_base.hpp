@@ -172,6 +172,8 @@ namespace gp
             {
                 json nj = {{"id", n->id}, {"name", n->nameText}, {"area", n->area}, {"x", n->x}, {"y", n->y},
                            {"stationary", n->stationary}, {"anim", n->anim}};
+                if (!n->lines.empty())
+                    nj["lines"] = n->lines; // what a stationary NPC says, in turn: text ids
                 if (n->questMin != 0)
                     nj["quest_min"] = n->questMin;
                 if (n->questMax != 0x7fffffff)
