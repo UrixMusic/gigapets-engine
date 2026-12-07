@@ -232,6 +232,7 @@ public:
         const gp::IPoint s = e.hasSpawnOverride ? e.spawnOverride : tr->spawn;
         const int trFlags = tr ? tr->flags : 0; // (a trip a script asked for, area.go, has no door row)
         scriptLock = 0;                          // a script's hold on the pet ends with the area
+        scripts.cameraReset();                   // so does its hold on the camera
         std::printf("area %d -> %d, spawn (%d,%d)\n", cur->def->legacyId, next->def->legacyId, s.x, s.y);
         const int fromLegacy = cur->def->legacyId;
         const gp::Id fromId = cur->def->id;

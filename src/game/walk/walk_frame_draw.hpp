@@ -170,8 +170,16 @@ public:
             // the engine system "camera.view" (every frame): the top left corner of the view in the area, as the game worked it out (x, y: the pet's drawn place). A mod changes
             // camX / camY (follow something else, pan), zoom (1 = as it is, 2 = twice as big, 0.5 = twice as far; 0.25 to 4) and angle (degrees, the world turns around the middle of the
             // view; the screens, dialogue and HUD do not), or replaces it and sets them itself; w, h = the area's size, W, H the view's
+            float zoom0 = 1.f;
+            if (scripts.cameraActive() && !room) // a script holds the camera (camera.focus / follow / zoom)
+            {
+                const auto v = scripts.cameraView(renderAlpha);
+                camX = clampCamF(float(v.x) - W / 2, cur->img.w, W);
+                camY = clampCamF(float(v.y) - H / 2, cur->img.h, H);
+                zoom0 = float(v.zoom);
+            }
             gp::SystemCtx cc;
-            cc.set("x", petFX).set("y", petFY).set("camX", camX).set("camY", camY).set("w", cur->img.w).set("h", cur->img.h).set("viewW", W).set("viewH", H).set("zoom", 1).set("angle", 0);
+            cc.set("x", petFX).set("y", petFY).set("camX", camX).set("camY", camY).set("w", cur->img.w).set("h", cur->img.h).set("viewW", W).set("viewH", H).set("zoom", zoom0).set("angle", 0);
             scripts.system("camera.view", cc, [] {});
             camX = float(cc.num("camX"));
             camY = float(cc.num("camY"));

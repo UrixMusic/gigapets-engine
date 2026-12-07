@@ -402,6 +402,11 @@ namespace gp
             bind("area", "walkable", l_areaWalkable);
             bind("area", "size", l_areaSize);
             bind("camera", "shake", l_camShake);
+            bind("camera", "focus", l_camFocus);
+            bind("camera", "follow", l_camFollow);
+            bind("camera", "zoom", l_camZoom);
+            bind("camera", "release", l_camRelease);
+            bind("camera", "state", l_camState);
             bind("shop", "stock", l_shopStock);
             bind("shop", "add", l_shopAdd);
             bind("shop", "remove", l_shopRemove);
@@ -1333,6 +1338,59 @@ namespace gp
         // The mod tick rate: the player's cap (Settings, 30..240) and what the mods asked for with world.setRate. Each step runs Game.hooks onFineTick and Area.hooks(id).onFineTick
         // n = rate / 30 times, ctx.dt = 1 / rate, ctx.sub = 1..n, ctx.n; what went down this step (input, mouse.pressed) is seen by sub 1 only. player.posF() inside them is the pet
         // moved smoothly from where it was to where it is. Called at the end of a step that ran the world.
+        // ---- the scripted camera (camera.focus / follow / zoom / release) ----
+        // A shot is a centre (x, y) and a zoom; it moves toward its target over a number of steps. cameraStep runs once per game step; cameraView gives the picture at a
+        // frame between the last two steps (alpha 0..1), so a pan glides. Off (cameraActive false) the camera is the game's own.
+        struct CamView
+        {
+            double x = 0, y = 0, zoom = 1;
+        };
+        bool cameraActive() const { return cam_.active; }
+        CamView cameraView(double alpha) const
+        {
+            return {cam_.px + (cam_.x - cam_.px) * alpha, cam_.py + (cam_.y - cam_.py) * alpha, cam_.pz + (cam_.z - cam_.pz) * alpha};
+        }
+        void cameraReset() { cam_ = Cam{}; }
+        void cameraStep()
+        {
+            if (!cam_.active)
+                return;
+            cam_.px = cam_.x;
+            cam_.py = cam_.y;
+            cam_.pz = cam_.z;
+            int fx = 0, fy = 0, ff = 0;
+            bool fw = false, fs = false;
+            if (cam_.releasing && api_.getPetPos)
+            {
+                int px = 0, py = 0;
+                if (api_.getPetPos(px, py))
+                {
+                    cam_.tx = px;
+                    cam_.ty = py - 40; // about where the game's own camera holds the pet
+                }
+            }
+            else if (!cam_.follow.empty() && api_.npcInfo && api_.npcInfo(cam_.follow, fx, fy, ff, fw, fs))
+            {
+                cam_.tx = fx;
+                cam_.ty = fy - 30;
+            }
+            if (cam_.left > 0)
+            {
+                const double k = 1.0 / cam_.left;
+                cam_.x += (cam_.tx - cam_.x) * k;
+                cam_.y += (cam_.ty - cam_.y) * k;
+                cam_.z += (cam_.tz - cam_.z) * k;
+                --cam_.left;
+            }
+            else
+            {
+                cam_.x = cam_.tx;
+                cam_.y = cam_.ty;
+                cam_.z = cam_.tz;
+            }
+            if (cam_.releasing && cam_.left == 0)
+                cam_.active = false;
+        }
         void setFineCap(int hz) { fineCap_ = std::clamp(int(std::lround(hz / 30.0)), 1, 8) * 30; }
         int fineRate() const
         {
@@ -3999,6 +4057,115 @@ namespace gp
             lua_pushinteger(L, ht);
             return 2;
         }
+        // ---- the camera ----
+        static void camStart(ScriptHost &h)
+        {
+            Cam &c = h.cam_;
+            if (c.active)
+                return;
+            int px = 0, py = 0;
+            if (h.api_.getPetPos)
+                h.api_.getPetPos(px, py);
+            c = Cam{};
+            c.active = true;
+            c.x = c.px = c.tx = px;
+            c.y = c.py = c.ty = py - 40;
+        }
+        // camera.focus(x, y [, steps = 0]): put the camera's middle on that spot of the area (pixels), over `steps` game steps (30 a second; 0 = at once). It stays there until
+        // camera.release(); the pet can walk off screen. The view keeps inside the area. Changing area ends it.
+        static int l_camFocus(lua_State *L)
+        {
+            ScriptHost &h = self(L);
+            const double x = luaL_checknumber(L, 1), y = luaL_checknumber(L, 2);
+            const lua_Integer n = luaL_optinteger(L, 3, 0);
+            if (!(std::fabs(x) <= 100000) || !(std::fabs(y) <= 100000) || n < 0 || n > 1800)
+                return luaL_error(L, "camera.focus(x, y [, steps]): x and y within 100000 and steps 0 to 1800");
+            camStart(h);
+            h.cam_.follow.clear();
+            h.cam_.releasing = false;
+            h.cam_.tx = x;
+            h.cam_.ty = y;
+            h.cam_.left = int(n);
+            return 0;
+        }
+        // camera.follow(npcId [, steps = 0]) -> true if that NPC is in this area: the camera follows it until camera.release(); `steps` is the time to swing over to it.
+        static int l_camFollow(lua_State *L)
+        {
+            ScriptHost &h = self(L);
+            const char *id = luaL_checkstring(L, 1);
+            const lua_Integer n = luaL_optinteger(L, 2, 0);
+            if (!idCharsOk(id) || n < 0 || n > 1800)
+                return luaL_error(L, "camera.follow(npcId [, steps]): an npc id and steps 0 to 1800");
+            int x = 0, y = 0, f = 0;
+            bool w = false, s = false;
+            if (!h.api_.npcInfo || !h.api_.npcInfo(id, x, y, f, w, s))
+            {
+                lua_pushboolean(L, false);
+                return 1;
+            }
+            camStart(h);
+            h.cam_.follow = id;
+            h.cam_.releasing = false;
+            h.cam_.tx = x;
+            h.cam_.ty = y - 30;
+            h.cam_.left = int(n);
+            lua_pushboolean(L, true);
+            return 1;
+        }
+        // camera.zoom(z [, steps = 0]): zoom the view (1 = as normal, 2 = twice as big, 0.5 = twice as far; 0.25 to 4) over `steps` steps. It holds until camera.release(); it
+        // works with focus and follow, or alone (the camera then stays where it was).
+        static int l_camZoom(lua_State *L)
+        {
+            ScriptHost &h = self(L);
+            const double z = luaL_checknumber(L, 1);
+            const lua_Integer n = luaL_optinteger(L, 2, 0);
+            if (!(z >= 0.25 && z <= 4) || n < 0 || n > 1800)
+                return luaL_error(L, "camera.zoom(z [, steps]): z 0.25 to 4 and steps 0 to 1800");
+            camStart(h);
+            h.cam_.tz = z;
+            h.cam_.left = int(n);
+            return 0;
+        }
+        // camera.release([steps = 0]): the camera goes back to the pet (and zoom 1) over `steps` steps, then the game's own camera is back.
+        static int l_camRelease(lua_State *L)
+        {
+            ScriptHost &h = self(L);
+            const lua_Integer n = luaL_optinteger(L, 1, 0);
+            if (n < 0 || n > 1800)
+                return luaL_error(L, "camera.release([steps]): steps 0 to 1800");
+            if (!h.cam_.active)
+                return 0;
+            h.cam_.follow.clear();
+            h.cam_.releasing = true;
+            h.cam_.tz = 1;
+            h.cam_.left = int(n);
+            if (n == 0)
+                h.cam_.active = false;
+            return 0;
+        }
+        // camera.state() -> { x, y, zoom, following } while a script holds the camera, else nil.
+        static int l_camState(lua_State *L)
+        {
+            ScriptHost &h = self(L);
+            if (!h.cam_.active)
+            {
+                lua_pushnil(L);
+                return 1;
+            }
+            lua_createtable(L, 0, 4);
+            lua_pushnumber(L, h.cam_.x);
+            lua_setfield(L, -2, "x");
+            lua_pushnumber(L, h.cam_.y);
+            lua_setfield(L, -2, "y");
+            lua_pushnumber(L, h.cam_.z);
+            lua_setfield(L, -2, "zoom");
+            if (h.cam_.follow.empty())
+                lua_pushnil(L);
+            else
+                lua_pushstring(L, h.cam_.follow.c_str());
+            lua_setfield(L, -2, "following");
+            return 1;
+        }
         // camera.shake(): the camera shake of a belly flop.
         static int l_camShake(lua_State *L)
         {
@@ -4463,6 +4630,13 @@ namespace gp
         std::map<std::string, Hook> sceneHooks_;
         std::map<std::string, Hook> itemHooks_;
         std::map<std::string, Hook> gameHooks_; // one table, under the id ""
+        struct Cam
+        {
+            bool active = false, releasing = false;
+            double x = 0, y = 0, z = 1, px = 0, py = 0, pz = 1, tx = 0, ty = 0, tz = 1; // now, a step ago, the target (the middle of the view, the zoom)
+            int left = 0;                                                                // steps until the target is reached
+            std::string follow;
+        } cam_;
         std::string saySpeaker_;  // the npc id a say() / ask() asked to be named as the speaker, until the host has taken it (takeSaySpeaker)
         std::string sayPortrait_; // the npc id a say() / ask() asked a portrait of, until the host has taken it (takeSayPortrait)
         std::map<std::string, Hook> systemHooks_; // System.hooks(name): before / replace / after of an engine system

@@ -210,6 +210,17 @@
         <div id="dgSpawnHint" class="hint" style="display:none">Choose the Dig tool (D). Click to add a spot where a random dig can turn something up; click an existing one to take it away; drag to paint a trail of them. The weights of the finds are in Game tables.</div>
       </div>
     </details>
+    <details id="cmPanel">
+      <summary>Camera shot <span class="hint">what the player sees</span></summary>
+      <div class="body">
+        <div class="hint">Plan a camera move for a script: pick where the camera looks and how far it zooms, see exactly what the player would see (the view stays inside the area), and copy the code.</div>
+        <div class="row"><label>x <input id="cmX" type="number" value="400" style="width:5.5em"></label><label>y <input id="cmY" type="number" value="300" style="width:5.5em"></label><label>zoom <input id="cmZ" type="number" min="0.25" max="4" step="0.25" value="1" style="width:4.5em"></label><label>over <input id="cmN" type="number" min="0" max="1800" value="30" style="width:4.5em"> steps</label></div>
+        <div class="row"><button id="cmPick">Pick on the map</button><button id="cmSel">At the selected</button><label><input type="checkbox" id="cmWide"> 16:9 screen</label><label><input type="checkbox" id="cmShow" checked> show on map</label></div>
+        <textarea id="cmCode" rows="4" readonly style="width:340px;font-family:monospace"></textarea>
+        <div class="row"><button id="cmCopy">Copy code</button></div>
+        <div class="hint">The game's camera runs at 30 steps a second. <code>camera.release(steps)</code> gives it back to the pet. See the Lua API page for focus, follow, zoom and release.</div>
+      </div>
+    </details>
     <details id="tbPanel">
       <summary>Game tables <span id="tbCount" class="hint"></span></summary>
       <div class="body">
@@ -2008,6 +2019,15 @@
           ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.strokeRect(X(r.l), Y(r.t), r.w * z, r.h * z); ctx.setLineDash([]);
         }
         if (S.marq) { ctx.strokeStyle = '#7df'; ctx.lineWidth = 1; ctx.strokeRect(X(Math.min(S.marq.x0, S.marq.x1)), Y(Math.min(S.marq.y0, S.marq.y1)), Math.abs(S.marq.x1 - S.marq.x0) * z, Math.abs(S.marq.y1 - S.marq.y0) * z); }
+        if ($('cmPanel').open && $('cmShow').checked) {
+          const cx = +$('cmX').value || 0, cy = +$('cmY').value || 0, zm = Math.min(4, Math.max(0.25, +$('cmZ').value || 1)), VW = $('cmWide').checked ? 427 : 320, VH = 240, aw = a.width * 32, ah = a.height * 32;
+          const fit = (c, v, total) => (v >= total ? (total - v) / 2 : Math.min(Math.max(c - v / 2, 0), total - v));
+          const vw = VW / zm, vh = VH / zm, l = fit(cx, vw, aw), t = fit(cy, vh, ah);
+          ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.rect(X(0), Y(0), aw * z, ah * z); ctx.rect(X(l), Y(t), vw * z, vh * z); ctx.fill('evenodd'); ctx.restore();
+          ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.strokeRect(X(l), Y(t), vw * z, vh * z);
+          ctx.beginPath(); ctx.moveTo(X(cx) - 8, Y(cy)); ctx.lineTo(X(cx) + 8, Y(cy)); ctx.moveTo(X(cx), Y(cy) - 8); ctx.lineTo(X(cx), Y(cy) + 8); ctx.stroke();
+          ctx.fillStyle = '#ffd24a'; ctx.font = '12px sans-serif'; ctx.fillText(Math.round(vw) + ' x ' + Math.round(vh) + (zm !== 1 ? '  (zoom ' + zm + ')' : ''), X(l) + 4, Y(t) + 14);
+        }
         if ($('lSp').checked || S.tool === 'dig') {
           ctx.fillStyle = '#7df'; for (const p of a.spawn_points || []) ctx.fillRect(X(p[0]) - 2, Y(p[1]) - 2, 4, 4);
           for (const r of S.W.tables.spot) {
@@ -2249,6 +2269,7 @@
           return;
         }
         if (ev.button !== 0) return;
+        if (S.camPick) { S.camPick = false; $('cmX').value = Math.round(w.x); $('cmY').value = Math.round(w.y); cmUpdate(); cv.style.cursor = ''; return; }
         if (S.tool === 'dig') {
           const a = curArea(), rad = 12 / S.cam.z;
           if ($('dgMode').value === 'spawn') { if (!canEdit()) return; try { snap(); edSpawnPoint(S.recs, S.W, a.id, Math.round(w.x), Math.round(w.y), rad); S.digLast = { x: w.x, y: w.y }; changed(); } catch (err) { toast(err.message); } return; }
@@ -3002,6 +3023,21 @@
       $('itFind').oninput = $('itCat').onchange = () => renderItems();
       $('itNew').onclick = () => { S.itNew = !S.itNew; S.itSel = null; renderItems(); };
       $('itList').onclick = ev => { const r = ev.target.closest('.itrow'); if (!r) return; S.itSel = r.dataset.id; S.itNew = false; renderItems(); };
+      // ---- camera shot ----
+      function cmUpdate() {
+        const x = Math.round(+$('cmX').value || 0), y = Math.round(+$('cmY').value || 0), zm = Math.min(4, Math.max(0.25, +$('cmZ').value || 1)), n = Math.max(0, Math.min(1800, Math.round(+$('cmN').value || 0)));
+        $('cmCode').value = `camera.focus(${x}, ${y}, ${n})` + (zm !== 1 ? `
+camera.zoom(${zm}, ${n})` : '') + `
+-- later: camera.release(${n})`; S.needDraw = true;
+      }
+      ['cmX', 'cmY', 'cmZ', 'cmN', 'cmWide', 'cmShow'].forEach(i => $(i).oninput = $(i).onchange = cmUpdate);
+      $('cmPick').onclick = () => { S.camPick = true; cv.style.cursor = 'crosshair'; toast('Click the map where the camera should look.'); };
+      $('cmSel').onclick = () => {
+        const a = curArea(); let o = null; if (S.sel) o = S.sel.kind === 'obj' ? a.objects.find(o => o.id === S.sel.id) : S.W.npcs.find(n => n.id === S.sel.id);
+        if (!o) return toast('Select an object or NPC first.'); $('cmX').value = Math.round(o.x); $('cmY').value = Math.round(o.y) - (S.sel.kind === 'npc' ? 30 : 0); cmUpdate();
+      };
+      $('cmCopy').onclick = async () => { try { await navigator.clipboard.writeText($('cmCode').value); toast('Copied.'); } catch (e) { $('cmCode').select(); toast('Press Ctrl+C to copy.'); } };
+      $('cmPanel').addEventListener('toggle', cmUpdate); cmUpdate();
       // ---- dig tool ----
       function renderDig() {
         const W = S.W; if (!W) return; const cur = $('dgItem').value;

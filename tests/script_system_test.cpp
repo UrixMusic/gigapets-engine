@@ -452,6 +452,22 @@ int main()
         gp::HookTargets targets;
         CHECK(gp::validateHooks(h, targets).empty());
     }
+    { // the scripted camera: a pan glides to its target, release gives the camera back
+        gp::ScriptHost h;
+        h.api().getPetPos = [&](int &x, int &y) { x = 100; y = 200; return true; };
+        CHECK(!h.cameraActive());
+        CHECK(h.runString("m", "camera.focus(500, 400, 10); camera.zoom(2, 10)"));
+        CHECK(h.cameraActive());
+        for (int i = 0; i < 10; ++i)
+            h.cameraStep();
+        const auto v = h.cameraView(1.0);
+        CHECK(std::fabs(v.x - 500) < 1e-6 && std::fabs(v.y - 400) < 1e-6 && std::fabs(v.zoom - 2) < 1e-6);
+        CHECK(h.runString("m", "local s = camera.state(); assert(s.x == 500 and s.zoom == 2)"));
+        CHECK(h.runString("m", "camera.release(0); assert(camera.state() == nil)"));
+        CHECK(!h.cameraActive());
+        CHECK(!h.runString("m", "camera.zoom(9)"));
+        CHECK(!h.runString("m", "camera.focus(1, 2, -1)"));
+    }
     { // db.item / npc / area / species and db.list: the game's records as tables
         gp::ScriptHost h;
         h.api().dbGet = [&](const std::string &kind, const std::string &id, gp::ScriptApi::DbRow &row) {
