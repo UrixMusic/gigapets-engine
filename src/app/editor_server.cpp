@@ -548,7 +548,7 @@ int runEditorServer(const std::string &romPath)
 {
 #ifdef _WIN32
     // the release has no console (it is a windowed program): the editor server gets one, to say where it is and to close it with
-    if (AllocConsole())
+    if (!std::getenv("GP_EDITOR_NOCONSOLE") && AllocConsole()) // (GP_EDITOR_NOCONSOLE: the tests read the output from a file)
     {
         std::freopen("CONOUT$", "w", stdout);
         std::freopen("CONOUT$", "w", stderr);

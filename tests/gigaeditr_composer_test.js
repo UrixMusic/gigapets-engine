@@ -25,41 +25,61 @@ function readMidi(b) {
   return { fmt, div, tracks };
 }
 
-check('a new song plays one pattern', () => { const pr = G.cpNew('t'); assert.strictEqual(pr.patterns.length, 1); assert.strictEqual(G.cpSongBars(pr), 1); assert(G.cpMidi(pr).error); });
-check('notes toggle, and are kept inside the pattern', () => {
-  const pr = G.cpNew(), p = pr.patterns[0];
-  assert.strictEqual(G.cpToggleNote(p, 0, 60, 4), 'added'); assert.strictEqual(G.cpToggleNote(p, 2, 60), 'removed'); assert.strictEqual(p.notes.length, 0);
-  G.cpToggleNote(p, 14, 62, 8); assert.strictEqual(p.notes[0].l, 2); assert.strictEqual(G.cpToggleNote(p, 16, 62), null);
-  G.cpSetBars(p, 2); G.cpToggleNote(p, 20, 64, 2); G.cpSetBars(p, 1); assert.strictEqual(p.notes.length, 1);
+check('a new song has one pattern placed, and no notes yet', () => { const pr = G.cpNew('t'); assert.strictEqual(pr.patterns.length, 1); assert.strictEqual(G.cpSongSteps(pr), 16); assert(G.cpMidi(pr).error); });
+check('a pattern is as long as its notes reach (whole bars, one at least)', () => {
+  const p = G.cpPattern(1); assert.strictEqual(G.cpPatLen(p), 16); G.cpAddNote(p, 14, 60, 4); assert.strictEqual(G.cpPatLen(p), 32); G.cpAddNote(p, 40, 60, 1); assert.strictEqual(G.cpPatLen(p), 48);
 });
-check('placing a clip replaces what it covers', () => {
-  const pr = G.cpNew(); const b = G.cpAddPattern(pr, 'drums'); G.cpSetBars(pr.patterns[b], 2);
-  assert(G.cpPlaceClip(pr, b, 0, 0)); assert.strictEqual(pr.clips.length, 1); assert.strictEqual(G.cpClipAt(pr, 0, 1), 0);
-  assert(G.cpPlaceClip(pr, 0, 0, 1)); assert.strictEqual(pr.clips.length, 1); // the 2-bar clip at 0..2 is gone
-  assert.strictEqual(G.cpPlaceClip(pr, 0, 9, 0), false);
+check('notes: no doubles, no negatives, remove, move, stretch', () => {
+  const p = G.cpPattern(1), a = G.cpAddNote(p, 0, 60, 4); assert(a); assert.strictEqual(G.cpAddNote(p, 2, 60, 1), null); assert.strictEqual(G.cpAddNote(p, -1, 60, 1), null); assert.strictEqual(G.cpAddNote(p, 0, 128, 1), null);
+  const b = G.cpAddNote(p, 8, 64, 2), orig = [a, b].map(n => ({ s: n.s, p: n.p }));
+  assert(G.cpMoveNotes([a, b], orig, 3, -2)); assert.deepStrictEqual([a.s, a.p, b.s, b.p], [3, 58, 11, 62]);
+  assert.strictEqual(G.cpMoveNotes([a, b], orig, -1, 0), false); assert.strictEqual(a.s, 3); // refused: nothing moved
+  G.cpResizeNotes([a, b], [4, 2], -9); assert.deepStrictEqual([a.l, b.l], [1, 1]); G.cpResizeNotes([a, b], [4, 2], 3); assert.deepStrictEqual([a.l, b.l], [7, 5]);
+  G.cpRemoveNotes(p, [a]); assert.deepStrictEqual(p.notes, [b]);
+});
+check('copy and paste notes keep their shape', () => {
+  const p = G.cpPattern(1), ns = [G.cpAddNote(p, 4, 60, 2), G.cpAddNote(p, 8, 67, 1)], cb = G.cpCopyNotes(ns), made = G.cpPasteNotes(p, cb, 20, 50);
+  assert.deepStrictEqual(made.map(n => [n.s, n.p, n.l]), [[20, 43, 2], [24, 50, 1]]); assert.strictEqual(G.cpCopyNotes([]), null);
+});
+check('a clip follows its pattern, or is stretched; placing replaces what is under it', () => {
+  const pr = G.cpNew(); pr.clips = []; const b = G.cpAddPattern(pr, 'drums'); G.cpAddNote(pr.patterns[b], 20, 0, 1);
+  const c1 = G.cpPlaceClip(pr, b, 0, 0); assert.strictEqual(G.cpClipLen(pr, c1), 32);
+  const c2 = G.cpPlaceClip(pr, 0, 0, 16); assert.deepStrictEqual(pr.clips, [c2]); // the long clip was under it
+  assert.strictEqual(G.cpClipLen(pr, c2), 16); G.cpResizeClips(pr, [c2], [16], 32); assert.strictEqual(c2.len, 48); G.cpResizeClips(pr, [c2], [16], -99); assert.strictEqual(c2.len, 4);
+  assert.strictEqual(G.cpClipAt(pr, 0, 17), c2); assert.strictEqual(G.cpClipAt(pr, 0, 20), null); assert.strictEqual(G.cpPlaceClip(pr, 0, 9, 0), null);
+});
+check('moving and stretching clips pushes others aside; copy and paste clips', () => {
+  const pr = G.cpNew(); pr.clips = []; const a = G.cpPlaceClip(pr, 0, 0, 0), b = G.cpPlaceClip(pr, 0, 0, 32), c = G.cpPlaceClip(pr, 0, 1, 0);
+  assert(G.cpMoveClips(pr, [a], [{ at: 0, track: 0 }], 32, 0)); assert.deepStrictEqual(pr.clips.filter(x => x.track === 0), [a]); assert.strictEqual(G.cpMoveClips(pr, [a], [{ at: 32, track: 0 }], 0, 9), false);
+  const cb = G.cpCopyClips(pr, [a, c]), made = G.cpPasteClips(pr, cb, 48, 1); assert.deepStrictEqual(made.map(x => [x.at, x.track]), [[80, 1], [48, 2]]);
+  const t2 = G.cpPlaceClip(pr, 0, 3, 0); G.cpResizeClips(pr, [c], [16], 0); assert(pr.clips.includes(t2));
 });
 check('deleting a pattern takes its clips and renumbers', () => {
   const pr = G.cpNew(); G.cpAddPattern(pr, 'i5'); G.cpPlaceClip(pr, 1, 1, 0); assert(G.cpDeletePattern(pr, 0)); assert.strictEqual(pr.clips.length, 1); assert.strictEqual(pr.clips[0].pat, 0); assert.strictEqual(G.cpDeletePattern(pr, 0), false);
 });
-check('the MIDI file: tracks, channels, names, loop marker', () => {
-  const pr = G.cpNew('sample'); pr.bpm = 100; const lead = pr.patterns[0]; lead.inst = 'i4';
-  [[0, 60], [4, 64], [8, 67], [12, 72]].forEach(([s, p]) => G.cpToggleNote(lead, s, p, 4));
-  const dr = G.cpAddPattern(pr, 'drums'); [0, 4, 8, 12].forEach(s => G.cpToggleNote(pr.patterns[dr], s, 1, 1)); [2, 6, 10, 14].forEach(s => G.cpToggleNote(pr.patterns[dr], s, 0, 1)); G.cpToggleNote(pr.patterns[dr], 4, 3, 1);
-  const m = G.cpAddPattern(pr, 'mymod:instrument/harp'); G.cpToggleNote(pr.patterns[m], 0, 48, 16);
-  G.cpPlaceClip(pr, 0, 0, 0); G.cpPlaceClip(pr, 0, 0, 1); G.cpPlaceClip(pr, dr, 1, 0); G.cpPlaceClip(pr, dr, 1, 1); G.cpPlaceClip(pr, m, 2, 1);
+check('an older file is brought up to date', () => {
+  const pr = G.cpFix({ name: 'o', bpm: 120, loop: true, tracks: 2, patterns: [{ name: 'a', inst: 'i1', bars: 2, notes: [] }], clips: [{ pat: 0, track: 0, bar: 3 }] });
+  assert.deepStrictEqual(pr.clips, [{ pat: 0, track: 0, at: 48, len: 32 }]); assert(!('bars' in pr.patterns[0]));
+});
+check('the MIDI file: tracks, channels, names, loop marker, a stretched clip repeats and cuts', () => {
+  const pr = G.cpNew('sample'); pr.bpm = 100; pr.clips = []; const lead = pr.patterns[0]; lead.inst = 'i4';
+  [[0, 60], [4, 64], [8, 67], [12, 72]].forEach(([s, p]) => G.cpAddNote(lead, s, p, 4));
+  const dr = G.cpAddPattern(pr, 'drums'); [0, 4, 8, 12].forEach(s => G.cpAddNote(pr.patterns[dr], s, 1, 1)); [2, 6, 10, 14].forEach(s => G.cpAddNote(pr.patterns[dr], s, 0, 1)); G.cpAddNote(pr.patterns[dr], 4, 3, 1);
+  const m = G.cpAddPattern(pr, 'mymod:instrument/harp'); G.cpAddNote(pr.patterns[m], 0, 48, 16);
+  G.cpPlaceClip(pr, 0, 0, 0, 32); G.cpPlaceClip(pr, dr, 1, 0, 32); G.cpPlaceClip(pr, m, 2, 16, 8); // lead twice, drums twice, the harp note cut to half a bar
   const r = G.cpMidi(pr); assert(r.bytes, r.error); assert.strictEqual(r.bars, 2);
   const f = readMidi(r.bytes); assert.strictEqual(f.fmt, 1); assert.strictEqual(f.div, 480); assert.strictEqual(f.tracks.length, 4);
   assert.strictEqual(f.tracks[0].tempo, 600000); assert.deepStrictEqual(f.tracks[0].markers, [[2 * 16 * 120, 'loop end']]);
   const [, a, d, h] = f.tracks; assert(/\[i4\]$/.test(a.name)); assert.strictEqual(d.name, 'Drums'); assert.strictEqual(h.name, '[mymod:instrument/harp]');
   assert(a.notes.every(n => n[2] === 0)); assert(d.notes.every(n => n[2] === 9)); assert(h.notes.every(n => n[2] === 1));
   assert.strictEqual(a.notes.filter(n => n[1]).length, 8); assert.strictEqual(d.notes.filter(n => n[1]).length, 18);
-  assert.deepStrictEqual(a.notes[0], [0, true, 0, 60, 100]); assert.deepStrictEqual(a.notes[1], [4 * 120, false, 0, 60, 0]); // (the next note starts as this one ends)
-  assert.deepStrictEqual(h.notes[0], [16 * 120, true, 1, 48, 100]);
+  assert.deepStrictEqual(a.notes[0], [0, true, 0, 60, 100]); assert.deepStrictEqual(a.notes[1], [4 * 120, false, 0, 60, 0]);
+  assert.deepStrictEqual(h.notes, [[16 * 120, true, 1, 48, 100], [24 * 120, false, 1, 48, 0]]);
   if (process.argv[2]) fs.writeFileSync(process.argv[2], r.bytes);
 });
 check('no loop: no marker; more than 15 instruments is refused', () => {
-  const pr = G.cpNew(); pr.loop = false; G.cpToggleNote(pr.patterns[0], 0, 60, 1); const f = readMidi(G.cpMidi(pr).bytes); assert.strictEqual(f.tracks[0].markers.length, 0); assert.strictEqual(f.tracks[0].end, 1920);
-  const q = G.cpNew(); q.tracks = 20; for (let i = 0; i < 16; i++) { const k = i ? G.cpAddPattern(q, 'x:instrument/' + i) : 0; q.patterns[k].inst = 'x:instrument/' + i; G.cpToggleNote(q.patterns[k], 0, 60, 1); G.cpPlaceClip(q, k, i, 0); }
+  const pr = G.cpNew(); pr.loop = false; G.cpAddNote(pr.patterns[0], 0, 60, 1); const f = readMidi(G.cpMidi(pr).bytes); assert.strictEqual(f.tracks[0].markers.length, 0); assert.strictEqual(f.tracks[0].end, 1920);
+  const q = G.cpNew(); q.tracks = 20; q.clips = []; for (let i = 0; i < 16; i++) { const k = i ? G.cpAddPattern(q, 'x:instrument/' + i) : 0; q.patterns[k].inst = 'x:instrument/' + i; G.cpAddNote(q.patterns[k], 0, 60, 1); G.cpPlaceClip(q, k, i, 0); }
   assert(/15/.test(G.cpMidi(q).error));
 });
 if (fails) { console.error(fails + ' failed'); process.exit(1); } console.log('composer tests passed');
