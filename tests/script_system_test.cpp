@@ -112,6 +112,8 @@ int main()
         CHECK(h.takeSayPortrait().empty()); // never left behind for the next say
         CHECK(!h.runString("m", "say('m:str/a', {}, { portrait = 5 })")); // a bad portrait is a script error
         CHECK(!h.runString("m", "say('m:str/a', {}, 'baker')"));
+        CHECK(h.runString("m", "say('m:str/a', {}, { portrait = 'm:npc/baker', speaker = true }); say('m:str/a', {}, { speaker = 'm:npc/baker' })"));
+        CHECK(!h.runString("m", "say('m:str/a', {}, { speaker = 5 })"));
         CHECK(h.runString("m", "assert(text.get('m:str/x', { name = 'Pip' }) == 'm:str/x:Pip'); assert(text.get('m:str/none') == nil)"));
     }
     { // options.add: rows of the Options screen, kept by the mod's scripts

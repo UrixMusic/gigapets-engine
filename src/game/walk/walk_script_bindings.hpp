@@ -15,6 +15,18 @@
 namespace walk
 {
 
+// say / ask with { speaker = ... }: the speaker's name leads the text, on a line of its own.
+inline std::string withSpeaker(WalkServices &svc, std::string text)
+{
+    const std::string sp = svc.scripts.takeSaySpeaker();
+    if (sp.empty())
+        return text;
+    const gp::NpcDef *n = svc.db.npc(sp);
+    if (!n || n->nameText.empty() || !svc.db.hasText(n->nameText))
+        return text;
+    return svc.db.textOr(n->nameText) + '\n' + text;
+}
+
 // Text queued by scripts' say(): shows the next one as a message box. The main loop calls this every tick, so a queued
 // text appears as soon as nothing else is being said (never lost, never overwriting the game's own box). A box closing
 // shows the one after it at once (Dialogue::choose closes first, so the callback may open the next box).
@@ -87,7 +99,7 @@ inline void bindScripts(WalkServices &svc)
             return false;
         // Only queued here: the main loop shows it on the next tick, after any dialogue the game opens right after
         // the hook (a hook that does not take over), so a script's text never gets overwritten.
-        q.push_back({gp::fillTemplateVars(gp::fmtAll(svc.db.textOr(id), svc.player.name), vars), nullptr, svc.scripts.takeSayPortrait()});
+        q.push_back({withSpeaker(svc, gp::fillTemplateVars(gp::fmtAll(svc.db.textOr(id), svc.player.name), vars)), nullptr, svc.scripts.takeSayPortrait()});
         return true;
     };
     // db.item / npc / area / species and db.list: the records as the game has them (after every mod)
@@ -203,7 +215,7 @@ inline void bindScripts(WalkServices &svc)
         auto &q = svc.S.script.sayQueue;
         if (q.size() >= 16)
             return false;
-        q.push_back({gp::fillTemplateVars(gp::fmtAll(svc.db.textOr(id), svc.player.name), vars), std::move(answer), svc.scripts.takeSayPortrait()});
+        q.push_back({withSpeaker(svc, gp::fillTemplateVars(gp::fmtAll(svc.db.textOr(id), svc.player.name), vars)), std::move(answer), svc.scripts.takeSayPortrait()});
         return true;
     };
 

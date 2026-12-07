@@ -890,6 +890,13 @@ namespace gp
             sayPortrait_.clear();
             return s;
         }
+        // The speaker (an npc id whose name starts the box) the say() / ask() being handled asked for, or "".
+        std::string takeSaySpeaker()
+        {
+            std::string s = std::move(saySpeaker_);
+            saySpeaker_.clear();
+            return s;
+        }
         // Runs an engine system (see systems.hpp). `ctx` carries the values in and out; `defaultFn` is the engine's own version, called here when no mod replaces it. Returns
         // true if the default ran. With no mod hooking `name` it just runs the default.
         template <class Default>
@@ -4186,6 +4193,26 @@ namespace gp
             lua_pop(L, 1);
             if (!ok)
                 luaL_error(L, "%s: 'portrait' must be an npc id", who);
+            lua_getfield(L, idx, "speaker");
+            const bool sp = lua_isnil(L, -1) || lua_isboolean(L, -1) || (lua_type(L, -1) == LUA_TSTRING && idCharsOk(lua_tostring(L, -1)));
+            lua_pop(L, 1);
+            if (!sp)
+                luaL_error(L, "%s: 'speaker' must be true (the portrait's npc) or an npc id", who);
+        }
+        // speaker = true: the portrait's npc; speaker = "npcId": that npc; the name leads the text.
+        static std::string sayOptSpeaker(lua_State *L, int idx, const std::string &portrait)
+        {
+            std::string p;
+            if (!lua_isnoneornil(L, idx))
+            {
+                lua_getfield(L, idx, "speaker");
+                if (lua_type(L, -1) == LUA_TSTRING)
+                    p = lua_tostring(L, -1);
+                else if (lua_toboolean(L, -1))
+                    p = portrait;
+                lua_pop(L, 1);
+            }
+            return p;
         }
         static std::string sayOptPortrait(lua_State *L, int idx)
         {
@@ -4209,8 +4236,10 @@ namespace gp
             {
                 const ScriptApi::SayVars vars = readVars(L, 2, nvars);
                 h.sayPortrait_ = sayOptPortrait(L, 3);
+                h.saySpeaker_ = sayOptSpeaker(L, 3, h.sayPortrait_);
                 shown = h.api_.say && h.api_.say(id, vars);
                 h.sayPortrait_.clear();
+                h.saySpeaker_.clear();
             }
             lua_pushboolean(L, shown);
             return 1;
@@ -4293,10 +4322,12 @@ namespace gp
             checkSayOpts(L, 3, "ask");
             const ScriptApi::SayVars vars = readVars(L, 2, nvars);
             h.sayPortrait_ = sayOptPortrait(L, 3);
+            h.saySpeaker_ = sayOptSpeaker(L, 3, h.sayPortrait_);
             Routine *r = h.routineFor(L);
             if (!r || !h.api_.ask)
             {
                 h.sayPortrait_.clear();
+                h.saySpeaker_.clear();
                 return false;
             }
             const int rid = r->id;
@@ -4304,6 +4335,7 @@ namespace gp
             const bool queued = h.api_.ask(id, vars, [hp, rid](bool yes)
                                            { hp->answerRoutine(rid, yes); });
             h.sayPortrait_.clear();
+            h.saySpeaker_.clear();
             if (!queued)
                 return false;
             r->wait = Wait::Asking; // (the answer cannot come before this function returns: the box is only queued)
@@ -4431,6 +4463,7 @@ namespace gp
         std::map<std::string, Hook> sceneHooks_;
         std::map<std::string, Hook> itemHooks_;
         std::map<std::string, Hook> gameHooks_; // one table, under the id ""
+        std::string saySpeaker_;  // the npc id a say() / ask() asked to be named as the speaker, until the host has taken it (takeSaySpeaker)
         std::string sayPortrait_; // the npc id a say() / ask() asked a portrait of, until the host has taken it (takeSayPortrait)
         std::map<std::string, Hook> systemHooks_; // System.hooks(name): before / replace / after of an engine system
         int trustedShared_ = LUA_NOREF, trustedLibs_ = LUA_NOREF; // the unsandboxed functions and libraries a trusted mod's environment is built over

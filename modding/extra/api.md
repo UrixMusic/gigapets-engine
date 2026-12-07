@@ -1,6 +1,6 @@
 ### api:say
 say(textId [, vars [, { portrait = npcId }]])
-Shows a dialogue box with the text `textId` (a text record's id, e.g. `mymod:str/hello`). `vars` fills the text's placeholders. `portrait` shows that NPC's face in the box. Inside a hook the script waits until the player has closed the box. Returns false if the box could not be shown.
+Shows a dialogue box with the text `textId` (a text record's id, e.g. `mymod:str/hello`). `vars` fills the text's placeholders. `portrait` shows that NPC's face in the box; `speaker = true` (or `speaker = "npcId"`) puts that NPC's name on the first line of the text. Inside a hook the script waits until the player has closed the box. Returns false if the box could not be shown.
 
 ### api:ask
 ask(textId [, vars [, { portrait = npcId }]]) -> true | false
