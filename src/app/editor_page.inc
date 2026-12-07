@@ -1339,6 +1339,8 @@ R"GPE(nce in pixels. Returns { lines: [{ text, x, y }], height }.
         const out = []; for (const it of cb.items) if (pr.patterns[it.pat] && at + it.at >= 0 && track + it.track >= 0 && track + it.track < pr.tracks) { const c = { pat: it.pat, track: track + it.track, at: at + it.at }; if (it.len) c.len = it.len; pr.clips.push(c); out.push(c); }
         cpClearOverlaps(pr, new Set(out)); return out;
     }
+    // a single note on an instrument, as a one-bar MIDI file (to hear what is being placed)
+    function cpAuditionMidi(inst, p) { return cpMidi({ name: 'note', bpm: 200, loop: false, tracks: 1, patterns: [{ name: 'n', inst, notes: [{ s: 0, l: 4, p, v: 100 }] }], clips: [{ pat: 0, track: 0, at: 0 }] }); }
     const cpSongSteps = pr => pr.clips.reduce((m, c) => Math.max(m, cpClipEnd(pr, c)), 0);
     // the MIDI file (a Uint8Array), or { error }. One track per instrument, each on its own channel (the drums on 10), named so the game picks the instrument.
     function cpMidi(pr) {
@@ -1367,16 +1369,16 @@ R"GPE(nce in pixels. Returns { lines: [{ text, x, y }], height }.
             if (!evs.length) continue; let channel;
             if (inst === 'drums') channel = 9; else { if (ch === 9) ch++; if (ch > 15) return { error: 'A song can use 15 instruments at most.' }; channel = ch++; }
             const { d, text } = trk(); const m = /^i(\d+)$/.exec(inst), nm = m ? 'Track ' + (names.length + 1) + ' [i' + m[1] + ']' : inst === 'drums' ? 'Drums' : '[' + inst + ']'; names.push(nm); text(3, nm);
-            evs.sort((a, b) => a.t - b.t || (a.on ? 1 : 0) - (b.on ? 1 : 0)); let last = 0;
+            evs.sort((a, b) => a)GPE",
+R"GPE(.t - b.t || (a.on ? 1 : 0) - (b.on ? 1 : 0)); let last = 0;
             for (const e of evs) { d.push(...vlq(e.t - last), (e.on ? 0x90 : 0x80) | channel, e.p & 127, e.on ? Math.max(1, Math.min(127, e.v | 0)) : 0); last = e.t; }
-            d.push(...vlq(Math.max(0, total - last)), 255, 47, 0); chunks.push(d)GPE",
-R"GPE();
+            d.push(...vlq(Math.max(0, total - last)), 255, 47, 0); chunks.push(d);
         }
         bytes.push(0x4d, 0x54, 0x68, 0x64); u32(6); u16(1); u16(chunks.length); u16(CP_DIV);
         for (const d of chunks) { bytes.push(0x4d, 0x54, 0x72, 0x6b); u32(d.length); for (const b of d) bytes.push(b); }
         return { bytes: Uint8Array.from(bytes), bars };
     }
-    if (typeof module !== 'undefined') module.exports = { cpNew, cpPattern, cpFix, cpIsDrums, cpPatLen, cpClipLen, cpClipEnd, cpNoteAt, cpAddNote, cpRemoveNotes, cpMoveNotes, cpResizeNotes, cpCopyNotes, cpPasteNotes, cpAddPattern, cpDeletePattern, cpDuplicatePattern, cpClearOverlaps, cpPlaceClip, cpClipAt, cpMoveClips, cpResizeClips, cpCopyClips, cpPasteClips, cpSongSteps, cpMidi, CP_STEPS, CP_BEAT, edMoveSpot, edSpawnPoint, edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
+    if (typeof module !== 'undefined') module.exports = { cpNew, cpPattern, cpFix, cpIsDrums, cpPatLen, cpClipLen, cpClipEnd, cpNoteAt, cpAddNote, cpRemoveNotes, cpMoveNotes, cpResizeNotes, cpCopyNotes, cpPasteNotes, cpAddPattern, cpDeletePattern, cpDuplicatePattern, cpClearOverlaps, cpPlaceClip, cpClipAt, cpMoveClips, cpResizeClips, cpCopyClips, cpPasteClips, cpSongSteps, cpMidi, cpAuditionMidi, CP_STEPS, CP_BEAT, edMoveSpot, edSpawnPoint, edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -1470,11 +1472,11 @@ R"GPE();
       // ---- drawing on the picture ----
       function plot(x, y, erase) {
         if (x < 0 || y < 0 || x >= E.w || y >= E.h) return;
-        if (E.layer === 'col') { const v = erase ? 0 : 1; if (E.col[y * E.w + x] !== v) { E.col[y * E.w + x] = v; E.colDirty = true; } }
+        if (E.layer === 'col') { const v =)GPE",
+R"GPE( erase ? 0 : 1; if (E.col[y * E.w + x] !== v) { E.col[y * E.w + x] = v; E.colDirty = true; } }
         else { const v = erase ? 0 : packed(); if (E.a32[y * E.w + x] !== v) { E.a32[y * E.w + x] = v; E.artDirty = true; } }
       }
-      const stamp = (x, y, erase) => { for (const [a, b] of brushCells(x, y, +$('sebs').value, )GPE",
-R"GPE($('sebr').checked)) plot(a, b, erase); };
+      const stamp = (x, y, erase) => { for (const [a, b] of brushCells(x, y, +$('sebs').value, $('sebr').checked)) plot(a, b, erase); };
       function px(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; }
       function pix(e) { const [sx, sy] = px(e); return [Math.floor(sx / E.cam.z + E.cam.x), Math.floor(sy / E.cam.z + E.cam.y)]; }
       cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -1585,10 +1587,10 @@ R"GPE($('sebr').checked)) plot(a, b, erase); };
       $('seshowcol').onchange = need; $('seg').onchange = need; $('setg').onchange = need; $('sebs').onchange = $('sebr').onchange = need;
       $('sez').onchange = () => { const sx = cv.clientWidth / 2, sy = cv.clientHeight / 2, bx = sx / E.cam.z + E.cam.x, by = sy / E.cam.z + E.cam.y; E.cam.z = +$('sez').value; E.cam.x = bx - sx / E.cam.z; E.cam.y = by - sy / E.cam.z; need(); };
       $('secc').oninput = () => { const v = $('secc').value, c = [parseInt(v.slice(1, 3), 16), parseInt(v.slice(3, 5), 16), parseInt(v.slice(5, 7), 16), +$('sea').value]; E.color = c; if (E.tool === 'eraser') tool('pencil'); need(); };
-      $('sea').oninput = () => { E.color[3] = +$('sea').value; $('seav').textContent = E.color[3]; need(); };
+      $('sea'))GPE",
+R"GPE(.oninput = () => { E.color[3] = +$('sea').value; $('seav').textContent = E.color[3]; need(); };
       $('seu').onclick = () => { undo(); }; $('ser').onclick = () => { redo(); };
-      $('sefh').onclick = () => { snap(); const arr = E.layer === 'col' ? E.col : E.a32; flipArr(arr, E.w, E.h, true); E.layer === 'col' ? E.colDi)GPE",
-R"GPE(rty = true : E.artDirty = true; refreshPic(true); };
+      $('sefh').onclick = () => { snap(); const arr = E.layer === 'col' ? E.col : E.a32; flipArr(arr, E.w, E.h, true); E.layer === 'col' ? E.colDirty = true : E.artDirty = true; refreshPic(true); };
       $('sefv').onclick = () => { snap(); const arr = E.layer === 'col' ? E.col : E.a32; flipArr(arr, E.w, E.h, false); E.layer === 'col' ? E.colDirty = true : E.artDirty = true; refreshPic(true); };
       $('sesz').onclick = () => {
         const v = prompt(`New canvas size (width x height). The picture keeps its top-left corner.${E.cell ? ' Use a multiple of ' + E.cell + ' for a tile sheet.' : ''}`, E.w + 'x' + E.h); if (!v) return;
@@ -1700,8 +1702,8 @@ R"GPE(rty = true : E.artDirty = true; refreshPic(true); };
         P.words.forEach((w, i) => {
           const row = document.createElement('div'); row.className = 'swr' + (i === P.sel ? ' on' : '') + (i > 0 && w !== P.baseWords[i] ? ' ch' : ''); row.dataset.i = i;
           row.innerHTML = i === 0 ? '<span class="n">0</span><span class="u">always see-through</span>'
-            : `<span class="n">${i}</span><input type="color" value="${hex(w)}" ${w & 0x8000 ? 'disabled' : ''}><label title="make this colour see-through"><input type="checkbox" class="tr" ${w & 0x8000 ? 'checked' : ''}> clear</label><span class="u">${P.counts[i] || 0} px</span><button class="rs" title="back to the original">↺</button>)GPE",
-R"GPE(`;
+            : )GPE",
+R"GPE(`<span class="n">${i}</span><input type="color" value="${hex(w)}" ${w & 0x8000 ? 'disabled' : ''}><label title="make this colour see-through"><input type="checkbox" class="tr" ${w & 0x8000 ? 'checked' : ''}> clear</label><span class="u">${P.counts[i] || 0} px</span><button class="rs" title="back to the original">↺</button>`;
           box.append(row);
         });
       }
@@ -1847,10 +1849,10 @@ R"GPE(`;
           S.base.petDefs = S.pets ? S.pets.species.filter(x => x.def) : [];
           try { S.base.fonts = JSON.parse(await (await getFile(d, 'fonts.json')).text()); S.tpImgs = {}; } catch (e) { S.base.fonts = null; }
           try { S.base.itemInfo = JSON.parse(await (await getFile(d, 'items.json')).text()).items; } catch (e) { S.base.itemInfo = {}; }
-          const sel = $('area'); sel.disabled = false;
+          const sel = $('a)GPE",
+R"GPE(rea'); sel.disabled = false;
           sel.innerHTML = Object.entries(S.base.areas).sort((a, b) => a[1].legacyId - b[1].legacyId).map(([id, a]) => `<option value="${id}">${a.legacyId}: ${esc(S.base.texts[a.name] || id)}</option>`).join('');
-          rebuild(); selectArea(S.base.areas['base:area/0'] ? 'base:area/0' : sel.v)GPE",
-R"GPE(alue, true);
+          rebuild(); selectArea(S.base.areas['base:area/0'] ? 'base:area/0' : sel.value, true);
           $('empty').style.display = 'none';
         }
       }
@@ -2022,11 +2024,11 @@ R"GPE(alue, true);
       }
 
       // ---- edits ----
-      function snap() { S.undo.push(JSON.stringify(S.recs)); if (S.undo.length > 150) S.undo.shift(); S.redo = []; }
+      function snap() { S.undo.push(JSON.stringify(S.recs)); if (S.undo.length > 150) S.undo.shift(); S.red)GPE",
+R"GPE(o = []; }
       function canEdit() { if (!S.cur) { toast('Choose a mod to edit first (or make one with New mod…).'); return false; } return true; }
       function changed() { S.dirty = true; rebuild(); updateTitle(); }
-      function undo() { if (!S.undo.length) return; (S.redo = S.redo || []).push(JSON.stringify(S.recs));)GPE",
-R"GPE( S.recs = JSON.parse(S.undo.pop()); S.dirty = true; rebuild(); updateTitle(); }
+      function undo() { if (!S.undo.length) return; (S.redo = S.redo || []).push(JSON.stringify(S.recs)); S.recs = JSON.parse(S.undo.pop()); S.dirty = true; rebuild(); updateTitle(); }
       function redo() { if (!S.redo || !S.redo.length) return; S.undo.push(JSON.stringify(S.recs)); S.recs = JSON.parse(S.redo.pop()); S.dirty = true; rebuild(); updateTitle(); }
       async function save() {
         if (!S.cur) return toast('Nothing to save: no mod is selected.');
@@ -2165,12 +2167,12 @@ R"GPE( S.recs = JSON.parse(S.undo.pop()); S.dirty = true; rebuild(); updateTitle
           } else {
             const n = S.drag && S.drag.n && S.drag.n.id === it.n.id ? S.drag.n2 : it.n, px = X(n.x), py = Y(n.y), nr = npcRect(n);
             if (nr.img) { ctx.drawImage(nr.img, X(nr.l), Y(nr.t), Math.max(1, Math.round(nr.w * z)), Math.max(1, Math.round(nr.h * z))); if ($('lMod').checked && n.added) { ctx.strokeStyle = '#5fe08a'; ctx.lineWidth = 2; ctx.strokeRect(X(nr.l) - 1, Y(nr.t) - 1, nr.w * z + 2, nr.h * z + 2); } }
-            else { ctx.fillStyle = n.added ? '#5fe08a' : '#ffffff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py - 12 * z, Math.max(4, 7 * z), 0, 7); ctx.fill(); ctx.stroke(); }
+            else { ctx.fillStyle = n.added ? '#5fe08a' : '#ffffff'; ctx.strokeSt)GPE",
+R"GPE(yle = '#000'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py - 12 * z, Math.max(4, 7 * z), 0, 7); ctx.fill(); ctx.stroke(); }
             if (z >= 0.5) { ctx.fillStyle = '#fff'; ctx.font = '11px system-ui'; ctx.fillText(S.W.texts[n.name] || n.id, px + 9, py - 12 * z + 4); }
           }
         }
-        // objects remo)GPE",
-R"GPE(ved by mods: red ghosts
+        // objects removed by mods: red ghosts
         if ($('lMod').checked) for (const o of S.W.removed[a.id] || []) {
           const r = objRect(o); ctx.globalAlpha = .35; if (r.img) ctx.drawImage(r.img, X(r.l), Y(r.t), r.w * z, r.h * z); ctx.globalAlpha = 1;
           ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.strokeRect(X(r.l), Y(r.t), r.w * z, r.h * z); ctx.setLineDash([]);
@@ -2270,10 +2272,10 @@ R"GPE(ved by mods: red ghosts
             if (hi !== undefined && hi <= lo) return toast('"until" must be later than "from" (it is the first quest count they are gone).');
             const origLo = own ? 0 : orig.quest_min || 0, origHi = own ? undefined : orig.quest_max;
             const f = { quest_min: lo === origLo ? undefined : lo, quest_max: hi === origHi ? undefined : hi === undefined ? 2147483647 : hi, palette: $('npal').value || undefined };
-            if (!n.stationary) {
+            if (!)GPE",
+R"GPE(n.stationary) {
               const num = id => Math.max(0, Math.round(+$(id).value || 0)), pv = { halos: num('npH'), pitchforks: num('npP'), stars: num('npS'), lightbulbs: num('npL') }, od = Math.min(255, num('npO')), pp = $('npPP').checked, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-              f.persona)GPE",
-R"GPE(lity = !own && same(pv, orig.personality || { halos: 0, pitchforks: 0, stars: 0, lightbulbs: 0 }) ? undefined : pv; f.befriend_odds = !own && od === (orig.befriend_odds || 0) ? undefined : od; f.ping_pong = !own && pp === !!orig.ping_pong ? undefined : (own && !pp ? undefined : pp);
+              f.personality = !own && same(pv, orig.personality || { halos: 0, pitchforks: 0, stars: 0, lightbulbs: 0 }) ? undefined : pv; f.befriend_odds = !own && od === (orig.befriend_odds || 0) ? undefined : od; f.ping_pong = !own && pp === !!orig.ping_pong ? undefined : (own && !pp ? undefined : pp);
               if ($('npSp')) f.species = $('npSp').value;
             }
             snap(); edSetNpcDialogue(S.recs, S.W, S.cur, n, { name: $('nname').value, lines: [...b.querySelectorAll('.nline')].map(t => t.value) });
@@ -2380,9 +2382,9 @@ R"GPE(lity = !own && same(pv, orig.personality || { halos: 0, pitchforks: 0, sta
         if (!S.W) return; const q = $('tyq').value.trim().toLowerCase(), box = $('types'); box.innerHTML = '';
         const ids = Object.keys(S.W.objtypes).filter(id => !q || id.toLowerCase().includes(q)).sort((a, b) => (S.W.objtypes[a].src === 'base') - (S.W.objtypes[b].src === 'base') || a.localeCompare(b, undefined, { numeric: true }));
         for (const id of ids) {
-          const c = document.createElement('canvas'); c.width = 62; c.height = 56; c.dataset.id = id; c.title = id; if (id === S.type) c.className = 'on';
-          c.onclick = () => { S.type = id; S.npcArm = null; $('tyInfo').textContent = 'Selected: ' + id + '. Choose the Place tool and click the map.'; for (const x of box.children) x.classList.toggle('on', x.dataset.id === id); document.querySelector('input[name=tool][value=place]').)GPE",
-R"GPE(click(); };
+          const c = document.createElement('canvas'); c.width = 62; c.height = 56; c.dataset.id = id; c.title = id; )GPE",
+R"GPE(if (id === S.type) c.className = 'on';
+          c.onclick = () => { S.type = id; S.npcArm = null; $('tyInfo').textContent = 'Selected: ' + id + '. Choose the Place tool and click the map.'; for (const x of box.children) x.classList.toggle('on', x.dataset.id === id); document.querySelector('input[name=tool][value=place]').click(); };
           box.appendChild(c);
         }
         S.thumbs = true;
@@ -2502,12 +2504,12 @@ R"GPE(click(); };
         S.pan = null; S.needDraw = true;
       });
       cv.addEventListener('wheel', ev => {
-        if (!S.W) return; ev.preventDefault(); const { px, py } = pos(ev), before = toWorld(px, py);
+        i)GPE",
+R"GPE(f (!S.W) return; ev.preventDefault(); const { px, py } = pos(ev), before = toWorld(px, py);
         S.cam.z = Math.min(6, Math.max(0.1, S.cam.z * (ev.deltaY < 0 ? 1.15 : 1 / 1.15)));
         S.cam.x = before.x - px / S.cam.z; S.cam.y = before.y - py / S.cam.z; S.needDraw = true;
       }, { passive: false });
-      window.a)GPE",
-R"GPE(ddEventListener('keydown', ev => {
+      window.addEventListener('keydown', ev => {
         if (/INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
         if (ev.key === 'Escape' && S.route) { S.route = null; renderSelected(); S.needDraw = true; toast('Route editing cancelled.'); return; }
         if (ev.code === 'Space') { S.space = true; ev.preventDefault(); return; }
@@ -2630,13 +2632,13 @@ R"GPE(ddEventListener('keydown', ev => {
         });
       }
       function editShadow(o) {
-        if (!canEdit()) return; const ot = S.W.objtypes[o.objtype]; if (!ot) return;
+        if (!canEdit()) return; const ot = S.W.objtypes[o.objtype]; if (!ot))GPE",
+R"GPE( return;
         let w, h, art = null;
         if (ot.shadow === 'picture' && ot.shadowPng) {
           const img = getImg(ot.shadowSrc, ot.shadowPng); if (!img) return toast('The shadow picture is still loading. Try again in a moment.');
           w = img.width; h = img.height; art = bmpData(img).data;
-        } else { //)GPE",
-R"GPE( a starting ellipse, as wide as the object's picture
+        } else { // a starting ellipse, as wide as the object's picture
           const r = objRect(o); w = Math.max(16, Math.min(96, Math.round((r.w || 24) * 0.9) | 1)); h = Math.max(8, Math.round(w * 0.4));
           art = new Uint8ClampedArray(w * h * 4);
           for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const dx = (x + .5 - w / 2) / (w / 2), dy = (y + .5 - h / 2) / (h / 2); if (dx * dx + dy * dy <= 1) art.set([0, 0, 0, 255], (y * w + x) * 4); }
@@ -2745,9 +2747,9 @@ R"GPE( a starting ellipse, as wide as the object's picture
       function tbFormHtml(kind, r) {
         r = r || {};
         const num = (k, label, v, w) => `<label>${label} <input id="tf_${k}" type="number" value="${v === undefined ? '' : v}" style="width:${w || 6}em"></label>`;
-        const state = `<label>State <select id="tf_state"><option value="buried"${r.state !== 'ground' ? ' selected' : ''}>buried (dig it up)</option><option value="ground"${r.state === 'ground' ? ' selected' : ''}>lying there</option></select></label>`;
-        if (kind === 'find') return `<div class="row"><label>Item <select id="tf_item">${itemOpts(r.ite)GPE",
-R"GPE(m)}</select></label>${num('weight', 'Weight', r.weight === undefined ? 10 : r.weight)}</div>`;
+        const state = `<label>Stat)GPE",
+R"GPE(e <select id="tf_state"><option value="buried"${r.state !== 'ground' ? ' selected' : ''}>buried (dig it up)</option><option value="ground"${r.state === 'ground' ? ' selected' : ''}>lying there</option></select></label>`;
+        if (kind === 'find') return `<div class="row"><label>Item <select id="tf_item">${itemOpts(r.item)}</select></label>${num('weight', 'Weight', r.weight === undefined ? 10 : r.weight)}</div>`;
         if (kind === 'spot') return `<div class="row"><label>Area <select id="tf_area">${areaOpts(r.area || S.area)}</select></label><label>Item <select id="tf_item">${itemOpts(r.item)}</select></label></div>
           <div class="row">${num('x', 'x', r.x)}${num('y', 'y', r.y)}${state}</div>
           <div class="row"><label>Only while holding <select id="tf_requires_item">${itemOpts(r.requires_item, 'nothing needed')}</select></label></div>
@@ -2853,11 +2855,11 @@ R"GPE(m)}</select></label>${num('weight', 'Weight', r.weight === undefined ? 10 
           $('tf_on').onchange = () => { const on = $('tf_on').value; if (on === 'area') $('tf_from').value = 'item'; else if (on === 'illness') $('tf_from').value = 'cure'; else if ($('tf_from').value === 'cure') $('tf_from').value = on === 'quest' ? 'first_objective' : 'each_objective'; show(); };
           $('tf_from').onchange = show; show();
         }
-        const showQ = () => { const r = $('tf_random'); if (r) { $('tf_fixed').style.display = r.checked ? 'none' : ''; $('tf_rand').style.display = r.checked ? '' : 'none'; } };
+        const showQ = () => { const r = $('tf_ran)GPE",
+R"GPE(dom'); if (r) { $('tf_fixed').style.display = r.checked ? 'none' : ''; $('tf_rand').style.display = r.checked ? '' : 'none'; } };
         if (kind === 'quest_spawn') { $('tf_random').onchange = showQ; showQ(); }
         if (kind === 'gate') {
-          const showS = () => { $('tf_statrow').style.display = $('tf_kind').valu)GPE",
-R"GPE(e === 'stat' ? '' : 'none'; };
+          const showS = () => { $('tf_statrow').style.display = $('tf_kind').value === 'stat' ? '' : 'none'; };
           $('tf_kind').onchange = showS; showS();
           $('tf_barea').onchange = () => { $('tf_barrier').innerHTML = objectOpts($('tf_barea').value); };
         }
@@ -2974,12 +2976,12 @@ R"GPE(e === 'stat' ? '' : 'none'; };
       }
       async function miZip() {
         const m = scMod(); if (!m) return;
-        if (S.dirty) await save();
+        )GPE",
+R"GPE(if (S.dirty) await save();
         try {
           const files = []; await walkDir(m.dir, m.id + '/', files);
           const a = document.createElement('a'); a.href = URL.createObjectURL(makeZip(files)); a.download = m.id + '.zip'; document.body.appendChild(a); a.click(); a.remove();
-          toast(`${m.id}.zip made: ${f)GPE",
-R"GPE(iles.length} files. Players unzip it into their mods folder.`);
+          toast(`${m.id}.zip made: ${files.length} files. Players unzip it into their mods folder.`);
         } catch (e) { toast('Could not make the zip: ' + e.message); }
       }
       async function miRender() {
@@ -3076,9 +3078,9 @@ R"GPE(iles.length} files. Players unzip it into their mods folder.`);
           <div class="row"><label>…when you accept (optional)<br><textarea id="sqAccept" rows="1" style="width:330px" ${dis}>${esc(q.accept || '')}</textarea></label></div>
           <div class="row"><label>…when you ask again before it is done (optional)<br><textarea id="sqRemind" rows="1" style="width:330px" ${dis}>${esc(q.remind || '')}</textarea></label></div>
           <div class="row"><label>…when it is handed in<br><textarea id="sqComplete" rows="2" style="width:330px" ${dis}>${esc(q.complete || '')}</textarea></label></div>
-          <div class="hint" style="margin-top:6px">What the pet has to do (up to 4):</div>${objs}<div class="row"><button id="sqAddObj" ${dis}>Add an objective</button></div>
-          <div class="row"><label>Handing in <select id="sqTurn" ${dis}><option value="npc">the pet tells the receiver</option><option value="auto"${)GPE",
-R"GPE(q.turnIn === 'auto' ? ' selected' : ''}>ends by itself</option><option value="script"${q.turnIn === 'script' ? ' selected' : ''}>a script ends it</option></select></label></div>
+)GPE",
+R"GPE(          <div class="hint" style="margin-top:6px">What the pet has to do (up to 4):</div>${objs}<div class="row"><button id="sqAddObj" ${dis}>Add an objective</button></div>
+          <div class="row"><label>Handing in <select id="sqTurn" ${dis}><option value="npc">the pet tells the receiver</option><option value="auto"${q.turnIn === 'auto' ? ' selected' : ''}>ends by itself</option><option value="script"${q.turnIn === 'script' ? ' selected' : ''}>a script ends it</option></select></label></div>
           <div class="row"><label>Pays <input id="sqMoney" type="number" min="0" max="99999" value="${q.rewardMoney || ''}" placeholder="0" style="width:5.5em" ${dis}></label></div>
           <div class="hint">and gives (up to 4 items):</div>${rw}<div class="row"><button id="sqAddRw" ${dis}>Add a reward item</button></div>
           <div class="row"><label>Offered from quest <input id="sqMin" type="number" min="0" value="${q.questMin !== undefined ? q.questMin : ''}" placeholder="always" style="width:6em" ${dis}></label><label>until <input id="sqMax" type="number" min="1" value="${q.questMax !== undefined ? q.questMax : ''}" placeholder="never" style="width:5.5em" ${dis}></label></div>
@@ -3166,11 +3168,11 @@ R"GPE(q.turnIn === 'auto' ? ' selected' : ''}>ends by itself</option><option val
         });
       }
       function itPick(cb) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/png'; i.onchange = () => { if (i.files[0]) cb(i.files[0]); }; i.click(); }
-      function renderItemNew(ed) {
+   )GPE",
+R"GPE(   function renderItemNew(ed) {
         $('itForm').innerHTML = `<div style="margin-top:8px"><b>New item</b></div>
           <div class="row"><label>Name <input id="inName" size="24" ${ed}></label></div>
-          <div class="row"><label>Kind <select id="inCat" ${ed}><option value="quest">Quest item (does nothing)</option>)GPE",
-R"GPE(<option value="food">Food</option><option value="medicine">Medicine</option></select></label></div>
+          <div class="row"><label>Kind <select id="inCat" ${ed}><option value="quest">Quest item (does nothing)</option><option value="food">Food</option><option value="medicine">Medicine</option></select></label></div>
           <div class="row" id="inFood" style="display:none"><label>Hunger <input id="inHun" type="number" value="20" style="width:4.5em"></label><label>Happiness <input id="inHap" type="number" value="0" style="width:4.5em"></label><label>Health <input id="inHea" type="number" value="0" style="width:4.5em"></label></div>
           <div class="row" id="inMed" style="display:none"><label>Cures illness <input id="inIll" type="number" min="0" max="9" value="0" style="width:4em"></label></div>
           <div class="row"><label>Price <input id="inPrice" type="number" min="0" max="9999" value="10" style="width:5.5em" ${ed}></label><label>Most you can hold <input id="inMax" type="number" min="1" max="99" value="9" style="width:4.5em" ${ed}></label></div>
@@ -3281,13 +3283,13 @@ camera.zoom(${zm}, ${n})` : '') + `
         if (!o) return toast('Select an object or NPC first.'); $('cmX').value = Math.round(o.x); $('cmY').value = Math.round(o.y) - (S.sel.kind === 'npc' ? 30 : 0); cmUpdate();
       };
       $('cmCopy').onclick = async () => { try { await navigator.clipboard.writeText($('cmCode').value); toast('Copied.'); } catch (e) { $('cmCode').select(); toast('Press Ctrl+C to copy.'); } };
-      $('cmPanel').addEventListener('toggle', cmUpdate); cmUpdate();
+  )GPE",
+R"GPE(    $('cmPanel').addEventListener('toggle', cmUpdate); cmUpdate();
       // ---- dig tool ----
       function renderDig() {
         const W = S.W; if (!W) return; const cur = $('dgItem').value;
         $('dgItem').innerHTML = itemOpts(cur || ''); if (cur) $('dgItem').value = cur;
-        const sp = $('dgMode').value === 's)GPE",
-R"GPE(pawn'; $('dgSpotForm').style.display = sp ? 'none' : ''; $('dgSpawnHint').style.display = sp ? '' : 'none';
+        const sp = $('dgMode').value === 'spawn'; $('dgSpotForm').style.display = sp ? 'none' : ''; $('dgSpawnHint').style.display = sp ? '' : 'none';
       }
       $('dgMode').onchange = () => { renderDig(); S.needDraw = true; };
       // ---- pet NPCs: drawn with their species' art, route shown for the selected one ----
@@ -3379,9 +3381,9 @@ R"GPE(pawn'; $('dgSpotForm').style.display = sp ? 'none' : ''; $('dgSpawnHint').
       }
       const plRead = () => { document.querySelectorAll('#plRows .plt').forEach(t => { S.plDraft.items[+t.dataset.i].text = t.value; }); document.querySelectorAll('#plRows .plg').forEach(t => { S.plDraft.items[+t.dataset.i].item = t.value; }); };
       $('plTabs').onchange = ev => { S.pl = ev.target.value; S.plDraft = null; renderPools(); };
-      $('plRows').onclick = ev => { const b = ev.target.closest('.plx'); if (!b) return; plRead(); S.plDraft.items.splice(+b.dataset.i, 1); renderPools(); };
-      $('plAdd').onclick = () => { plRead(); S.plDraft.items.push(S.plDraft.key === 'gifts' ? { item: (S.W.items[0] || {}).id } : { id: null, text: '' }); renderPools(); const )GPE",
-R"GPE(t = document.querySelectorAll('#plRows .plt'); if (t.length) t[t.length - 1].focus(); };
+      $('p)GPE",
+R"GPE(lRows').onclick = ev => { const b = ev.target.closest('.plx'); if (!b) return; plRead(); S.plDraft.items.splice(+b.dataset.i, 1); renderPools(); };
+      $('plAdd').onclick = () => { plRead(); S.plDraft.items.push(S.plDraft.key === 'gifts' ? { item: (S.W.items[0] || {}).id } : { id: null, text: '' }); renderPools(); const t = document.querySelectorAll('#plRows .plt'); if (t.length) t[t.length - 1].focus(); };
       $('plApply').onclick = () => {
         if (!canEdit()) return; plRead();
         try { snap(); if (S.plDraft.key === 'gifts') edSetGifts(S.recs, S.W, S.cur, S.plDraft.items.map(i => i.item)); else edSetPool(S.recs, S.W, S.cur, S.plDraft.key, S.plDraft.items); S.plDraft = null; changed(); toast('Pool saved in the mod (Save to write it).'); } catch (e) { S.undo.pop(); toast(e.message); }
@@ -3476,10 +3478,10 @@ R"GPE(t = document.querySelectorAll('#plRows .plt'); if (t.length) t[t.length - 
           h += `<div class="row"><label>Sample <select id="au_zsel">${S.auZones.map((z, i) => `<option value="${i}"${i === S.auZ ? ' selected' : ''}>${i + 1}: ${esc(z.name || 'no file')}${z.top < 127 ? ' up to ' + z.top : ''}</option>`).join('')}</select></label><button id="au_zadd">Add a sample</button><button id="au_zdel">Remove this one</button></div>
             <div class="row"><label>File <input type="file" id="au_file" accept="${AU.instrument.exts}"></label></div>
             <div class="row">${num('root', 'Root note', 60, 4)}<span id="au_rootn" class="hint"></span>${num('top', 'Up to note', 127, 4)}${num('volume', 'Volume %', 100, 5)}</div>
-            <div class="hint">The note the sample sounds at: 60 is middle C (C4 in most programs; FL Studio calls it C5, which is 72).</div>
+            <div class="hint">The note the sample sounds at: 60 is middle C (C4 in most programs; FL Studio calls it C5, which is 72).<)GPE",
+R"GPE(/div>
             <div class="row"><label><input type="checkbox" id="au_loop"> loop</label>${num('ls', 'from (s)', '', 6, 0.01)}${num('le', 'to (s)', '', 6, 0.01)}</div>
-            <canvas id="au_wave" width="360" height="80"></canvas><div class="hint">Click the picture to set where the loop starts, Shift+click where it e)GPE",
-R"GPE(nds.</div>
+            <canvas id="au_wave" width="360" height="80"></canvas><div class="hint">Click the picture to set where the loop starts, Shift+click where it ends.</div>
             <div class="row"><button id="au_pn">▶ Play the note</button><button id="au_pl">▶ Play the loop</button></div>
             <div class="row">${num('attack', 'Attack (s)', r.attack === undefined ? 0.005 : r.attack, 6, 0.001)}${num('decay', 'Decay (s)', r.decay || 0, 6, 0.01)}</div>
             <div class="row">${num('sustain', 'Sustain (0 to 1)', r.sustain === undefined ? 1 : r.sustain, 5, 0.05)}${num('release', 'Release (s)', r.release === undefined ? 0.05 : r.release, 6, 0.01)}</div>`;
@@ -3591,10 +3593,10 @@ R"GPE(nds.</div>
             });
             if (zs.length > 1 && new Set(zs.map(z => z.top)).size !== zs.length) throw new Error('Each sample needs its own top note.');
             if (zs.length === 1) { const z = zs[0]; Object.assign(fields, { file: z.file, root: z.root === 60 ? undefined : z.root, top: z.top === 127 ? undefined : z.top, volume: z.volume === 100 ? undefined : z.volume, loop_start: z.loop_start, loop_end: z.loop_end, zones: undefined }); }
-            else Object.assign(fields, { zones: zs, file: undefined, root: undefined, top: undefined, volume: undefined, loop_start: undefined, loop_end: undefined });
+            else Object.assign(fields, { zones: zs, file: undefined, root: undefined, top: undefined, volume: undefined, loop_start: undefined, loop_end: undefined });)GPE",
+R"GPE(
             const att = auNum(v('au_attack'), 0, 30, 'Attack'), dec = auNum(v('au_decay'), 0, 30, 'Decay'), sus = auNum(v('au_sustain'), 0, 1, 'Sustain'), rel = auNum(v('au_release'), 0, 30, 'Release');
-            fields.attack = att === 0.005 ? undefined : att; fields.decay = dec === 0 ? undefined : dec; fields.sustain )GPE",
-R"GPE(= sus === 1 ? undefined : sus; fields.release = rel === 0.05 ? undefined : rel;
+            fields.attack = att === 0.005 ? undefined : att; fields.decay = dec === 0 ? undefined : dec; fields.sustain = sus === 1 ? undefined : sus; fields.release = rel === 0.05 ? undefined : rel;
           } else {
             const keep = kind === 'music' && $('au_keep') && $('au_keep').checked, midiNow = kind === 'music' && (keep || (S.auFile && S.auFile.midi));
             if (!keep) { const path = place(S.auFile, '', f.rec && f.rec.file); if (!path) throw new Error('Choose a file.'); fields.file = path; } else fields.file = undefined;
@@ -3700,8 +3702,22 @@ R"GPE(= sus === 1 ? undefined : sus; fields.release = rel === 0.05 ? undefined :
       const cpPat = () => CP.pr.patterns[CP.sel];
       function cpRows() { const pat = cpPat(); if (cpIsDrums(pat)) return cpDrums().map((n, i) => ({ p: i, label: n, dark: false })); const rows = []; for (let p = 107; p >= 24; p--) rows.push({ p, label: cpNoteName(p), dark: [1, 3, 6, 8, 10].includes(p % 12) }); return rows; }
       const cpRollSteps = pat => Math.max(2 * CP_STEPS, cpPatLen(pat) + CP_STEPS), cpPlBars = () => Math.max(16, Math.ceil(cpSongSteps(CP.pr) / CP_STEPS) + 4);
+      // hearing a note as it is put in: rendered by the game's own player (api/render), kept by instrument and pitch until the composer is opened again
+      const cpAud = new Map(); let cpAudSrc = null, cpAudTok = 0;
+      async function cpAudition(inst, p) {
+        const tok = ++cpAudTok, key = inst + '|' + p;
+        try {
+          let buf = cpAud.get(key);
+          if (!buf) { const r = cpAuditionMidi(inst, p), resp = await fetch('api/render', { method: 'POST', body: r.bytes }); if (!resp.ok) return; buf = await audioCtx().decodeAudioData(await resp.arrayBuffer()); cpAud.set(key, buf); }
+          if (tok !== cpAudTok) return; const c = audioCtx(); if (c.state === 'suspended') c.resume();
+          if (cpAudSrc) { try { cpAudSrc.stop(); } catch (e) { /* over */ } }
+          const src = c.createBufferSource(); src.buffer = buf; src.connect(c.destination); src.start(); cpAudSrc = src;
+        } catch (e) { /* no sound: the editor is not running from the exe */ }
+      }
       function cpOpenUi() {
-        if (!S.W) return toast('Open the base export first.');
+        if (!S.W) return toast('Open the base export )GPE",
+R"GPE(first.');
+        cpAud.clear(); if (S.server) fetch('api/render', { method: 'POST', body: cpAuditionMidi('i2', 60).bytes }).catch(() => { }); // (warms the player up: the first call loads the ROM)
         if (!CP.pr) CP.pr = cpNew('my_song'); $('cp').hidden = false; cpRender(); cpList();
         setTimeout(() => { document.querySelector('.cproll').scrollTop = (107 - 76) * RH; }, 0);
       }
@@ -3713,8 +3729,7 @@ R"GPE(= sus === 1 ? undefined : sus; fields.release = rel === 0.05 ? undefined :
         $('cpPatForm').innerHTML = `<div class="row"><label>Name <input id="cpPN" value="${esc(pat.name)}" style="width:9em"></label></div>
           <div class="row"><label>Instrument <select id="cpPI">${insts.map(x => `<option value="${esc(x.id)}"${x.id === pat.inst ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label></div>
           <div class="hint">${bars(pat)} bar${bars(pat) > 1 ? 's' : ''} long, as far as its notes reach; stretch its clip in the playlist for room after it.</div>`;
-        $('cpRollTitle').t)GPE",
-R"GPE(extContent = 'Piano roll: ' + pat.name + (cpIsDrums(pat) ? ' (drums)' : ''); $('cpPlHint').textContent = 'placing "' + pat.name + '"'; cpDrawRoll(); cpDrawPl();
+        $('cpRollTitle').textContent = 'Piano roll: ' + pat.name + (cpIsDrums(pat) ? ' (drums)' : ''); $('cpPlHint').textContent = 'placing "' + pat.name + '"'; cpDrawRoll(); cpDrawPl();
       }
       function cpDrawRoll() {
         const pat = cpPat(), rows = cpRows(), steps = cpRollSteps(pat), cv = $('cpRoll'); cv.width = KW + steps * RW; cv.height = rows.length * RH; const g = cv.getContext('2d');
@@ -3769,11 +3784,11 @@ R"GPE(extContent = 'Piano roll: ' + pat.name + (cpIsDrums(pat) ? ' (drums)' : ''
         if (ev.button !== 0) return;
         if (ev.ctrlKey || ev.metaKey) { drag = { kind: 'rect', cv: 'roll', x0: x, y0: y, x1: x, y1: y }; return; }
         if (hit) {
-          const group = CP.selNotes.has(hit.n) ? [...CP.selNotes] : [hit.n];
+          const group = CP.selNotes.has(hit.n) ? [...CP.selNotes] : [hit.n]; if (!hit.edge) cpAudition(pat.inst, hit.n.p);
           drag = hit.edge ? { kind: 'rsz', cv: 'roll', notes: group, orig: group.map(n => n.l), s0: s }
             : { kind: 'mv', cv: 'roll', notes: group, orig: group.map(n => ({ s: n.s, p: n.p })), s0: s, r0: ri, moved: false, hit: hit.n };
         } else {
-          const n = cpAddNote(pat, s, row.p, drums ? 1 : CP.len); if (!n) return; CP.selNotes.clear(); drag = { kind: 'rsz', cv: 'roll', notes: [n], orig: [n.l], s0: s, fresh: true }; cpRedraw(); cpDirty();
+          const n = cpAddNote(pat, s, row.p, drums ? 1 : CP.len); if (!n) return; cpAudition(pat.inst, row.p); CP.selNotes.clear(); drag = { kind: 'rsz', cv: 'roll', notes: [n], orig: [n.l], s0: s, fresh: true }; cpRedraw(); cpDirty();
         }
       };
       $('cpRoll').onmousemove = ev => { if (drag) return; const { x, y } = cpCell(ev, $('cpRoll')), pat = cpPat(), rows = cpRows(), row = rows[Math.floor(y / RH)], hit = cpNoteHit(pat, rows, x, y); $('cpRoll').style.cursor = hit && hit.edge ? 'ew-resize' : hit ? 'grab' : 'default'; if (row && x >= KW) CP.hov.roll = { s: Math.floor((x - KW) / RW), p: row.p }; };
@@ -3803,13 +3818,14 @@ R"GPE(extContent = 'Piano roll: ' + pat.name + (cpIsDrums(pat) ? ' (drums)' : ''
         if (drag.cv === 'roll') {
           const s = Math.floor((x - KW) / RW);
           if (drag.kind === 'rsz') { cpResizeNotes(drag.notes, drag.orig, s - drag.s0); cpDrawRoll(); if (s !== drag.s0) drag.dragged = true; }
-          else { const rows = cpRows(), ri = Math.max(0, Math.min(rows.length - 1, Math.floor(y / RH))), ds = s - drag.s0, dp = rows[ri].p - rows[drag.r0].p; if (ds || dp) { if (cpMoveNotes(drag.notes, drag.orig, ds, dp)) drag.moved = true; cpDrawRoll(); } }
+          else { const rows = cpRows(), ri = Math.max(0, Math.min(rows.length - 1, Math.floor(y / RH))), ds = s - drag.s0, dp = rows[ri].p - rows[drag.r0].p; if (ds || dp) { if (cpMoveNotes(drag.notes, drag.orig, ds, dp)) { drag.moved = true; if (dp !== drag.lastDp) { drag.lastDp = dp; cpAudition(pat.inst, drag.hit.p); } } cpDrawRoll(); } }
         } else if (drag.kind === 'multi') { // the pattern again, end to end, as far as the mouse has gone
           const w = cpPatLen(cpPat()), n = Math.max(1, Math.floor((x - drag.x0) / PS / w) + 1);
           if (n !== drag.n) { drag.n = n; pr.clips = drag.snap.slice(); for (let i = 0; i < n; i++) cpPlaceClip(pr, CP.sel, drag.t, drag.at + i * w); cpDrawPl(); }
         } else {
           if (drag.kind === 'rsz') { const d = Math.round((x - drag.x0) / PS / CP_BEAT) * CP_BEAT; if (d || drag.dragged) { cpResizeClips(pr, drag.clips, drag.orig, d); cpDrawPl(); } if (d) drag.dragged = true; }
-          else { const dAt = Math.round((x - drag.x0) / PS / CP_BEAT) * CP_BEAT, dT = Math.floor(y / PH) - drag.t0; if (dAt || dT) { if (cpMoveClips(pr, drag.clips, drag.orig, dAt, dT)) drag.moved = true; cpDrawPl(); } }
+          else { const dAt = Math.round((x - drag.x0) / PS / CP_BEAT) * CP_BEAT, dT = Math.floor(y / PH) - drag.t0; if (dAt || dT) { if (cpMoveClips(pr, )GPE",
+R"GPE(drag.clips, drag.orig, dAt, dT)) drag.moved = true; cpDrawPl(); } }
         }
       });
       window.addEventListener('mouseup', () => {
@@ -3830,8 +3846,7 @@ R"GPE(extContent = 'Piano roll: ' + pat.name + (cpIsDrums(pat) ? ' (drums)' : ''
         else if (CP.focus === 'pl' && CP.selClips.size) { CP.pr.clips = CP.pr.clips.filter(c => !CP.selClips.has(c)); CP.selClips.clear(); } else return;
         cpRender(); cpDirty();
       }
-      function cpCopy() { CP.clipboard = CP.focus === ')GPE",
-R"GPE(roll' ? cpCopyNotes([...CP.selNotes]) : cpCopyClips(CP.pr, [...CP.selClips]); $('cpStat').textContent = CP.clipboard ? 'copied ' + CP.clipboard.items.length : ''; }
+      function cpCopy() { CP.clipboard = CP.focus === 'roll' ? cpCopyNotes([...CP.selNotes]) : cpCopyClips(CP.pr, [...CP.selClips]); $('cpStat').textContent = CP.clipboard ? 'copied ' + CP.clipboard.items.length : ''; }
       function cpPaste() {
         const cb = CP.clipboard; if (!cb) return;
         if (cb.kind === 'notes' && CP.focus === 'roll') { const h = CP.hov.roll || { s: 0, p: cpIsDrums(cpPat()) ? 0 : 72 }; CP.selNotes = new Set(cpPasteNotes(cpPat(), cb, h.s, h.p)); }

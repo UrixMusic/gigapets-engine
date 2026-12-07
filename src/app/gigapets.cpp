@@ -207,10 +207,8 @@ int main(int argc, char **argv)
             try
             {
                 gp::Rom rom(romPath);
-                gp::ContentDB db;
-                gp::importRom(rom, db, 0);
-                gp::fe::importFeStrings(db);
-                gp::ModReport rep = gp::importMods(db, "mods");
+                gp::ContentDB db; // (empty: a mod's instruments and drums do not need the base game)
+                gp::importMods(db, "mods");
                 gp::Audio &au = gp::audio();
                 au.setRom(rom);
                 gp::ModSound ms;

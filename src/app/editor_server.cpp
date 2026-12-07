@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <random>
 #include <sstream>
 #include <string>
@@ -23,6 +24,7 @@
 #include "../mods/script_host.hpp"
 #include "../mods/script_check.hpp"
 #include <mutex>
+#include "../engine/audio/audio.hpp"
 #include "../engine/audio/audio_registry.hpp"
 #include "../mods/mod_loader.hpp"
 #include "../mods/export_base.hpp"
@@ -283,42 +285,56 @@ namespace
         return true;
     }
 
-    // A MIDI file (the composer's) as sound: the game's own program renders it (--render-midi) with the ROM's and the mods' instruments.
+    // A MIDI file (the composer's) as sound: the game's own audio code renders it with the ROM's and the mods' instruments. The ROM and the mods are kept
+    // loaded between calls (the mods are read again when something under mods/ changes), so a note takes a fraction of a second.
     // Returns the WAV bytes, or "" and what went wrong in `why`.
     std::string renderMidi(const std::string &romPath, const std::string &midi, std::string &why)
     {
-        std::error_code ec;
-        fs::create_directories("editor_test", ec);
-        const std::string in = "editor_test/compose.mid", out = "editor_test/compose.wav";
-        fs::remove(out, ec);
+        static std::mutex lock;
+        static std::unique_ptr<gp::Rom> rom;
+        static std::string modsSig;
+        std::lock_guard<std::mutex> g(lock);
+        try
         {
-            std::ofstream f(in, std::ios::binary | std::ios::trunc);
-            f.write(midi.data(), std::streamsize(midi.size()));
+            std::error_code ec;
+            if (!rom)
+            {
+                rom = std::make_unique<gp::Rom>(romPath);
+                gp::audio().setRom(*rom);
+            }
+            std::string sig; // what is under mods/: names, sizes, times
+            for (const auto &e : fs::recursive_directory_iterator("mods", fs::directory_options::skip_permission_denied, ec))
+                if (e.is_regular_file(ec))
+                    sig += e.path().string() + "|" + std::to_string(e.file_size(ec)) + "|" + std::to_string(e.last_write_time(ec).time_since_epoch().count()) + ";";
+            if (sig != modsSig)
+            {
+                gp::ContentDB db; // (empty: a mod's instruments and drums do not need the base game)
+                gp::importMods(db, "mods");
+                modsSig = sig;
+            }
+            fs::create_directories("editor_test", ec);
+            const std::string in = "editor_test/compose.mid", out = "editor_test/compose.wav";
+            {
+                std::ofstream f(in, std::ios::binary | std::ios::trunc);
+                f.write(midi.data(), std::streamsize(midi.size()));
+            }
+            gp::ModSound ms;
+            ms.id = "composer";
+            ms.path = in;
+            ms.midi = true;
+            ms.gmNumbers = false; // the composer writes the ROM's own numbers
+            gp::PcmData pcm;
+            if (!gp::audio().renderMidiFile(ms, pcm, why))
+                return std::string();
+            if (!gp::writeWav16(out, pcm.pcm, pcm.rate, pcm.channels))
+                return why = "could not write the sound", std::string();
+            std::ifstream f(out, std::ios::binary);
+            return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
         }
-        char exe[MAX_PATH];
-        GetModuleFileNameA(nullptr, exe, MAX_PATH);
-        const std::string cmd = "\"" + std::string(exe) + "\" \"" + romPath + "\" --render-midi " + in + " " + out;
-        STARTUPINFOA si{};
-        si.cb = sizeof si;
-        si.dwFlags = STARTF_USESHOWWINDOW;
-        si.wShowWindow = SW_HIDE;
-        PROCESS_INFORMATION pi{};
-        std::vector<char> line(cmd.begin(), cmd.end());
-        line.push_back(0);
-        if (!CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
-            return why = "could not start the renderer", std::string();
-        const DWORD w = WaitForSingleObject(pi.hProcess, 60000);
-        DWORD code = 1;
-        GetExitCodeProcess(pi.hProcess, &code);
-        if (w != WAIT_OBJECT_0)
-            TerminateProcess(pi.hProcess, 1);
-        CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
-        std::ifstream f(out, std::ios::binary);
-        std::string wav((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-        if (code != 0 || wav.empty())
-            return why = "the song renders to nothing (is there a note in it?)", std::string();
-        return wav;
+        catch (const std::exception &e)
+        {
+            return why = e.what(), std::string();
+        }
     }
 
     struct Server
