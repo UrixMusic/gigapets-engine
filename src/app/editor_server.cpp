@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -16,6 +17,12 @@
 #include <vector>
 #include "editor_server.hpp"
 #include "../loaders/import.hpp"
+#include "../game/data/save.hpp"
+#include "../game/data/settings.hpp"
+#include "../game/frontend/fe_strings.hpp"
+#include "../mods/script_host.hpp"
+#include "../mods/script_check.hpp"
+#include <mutex>
 #include "../engine/audio/audio_registry.hpp"
 #include "../mods/mod_loader.hpp"
 #include "../mods/export_base.hpp"
@@ -190,9 +197,71 @@ namespace
         }
     }
 
+    // Loads the game's data and every mod the way the game does, and reports what is wrong (the same check as `--validate-mods`), as JSON
+    std::string validateMods(const std::string &romPath)
+    {
+        static std::mutex mu;
+        std::lock_guard<std::mutex> lock(mu);
+        auto list = [](const std::vector<std::string> &v)
+        {
+            std::string o = "[";
+            for (size_t i = 0; i < v.size(); ++i)
+                o += (i ? "," : "") + jsonStr(v[i]);
+            return o + "]";
+        };
+        try
+        {
+            gp::Rom rom(romPath);
+            gp::ContentDB db;
+            gp::importRom(rom, db, 0);
+            gp::fe::importFeStrings(db);
+            gp::ModReport rep = gp::importMods(db, "mods");
+            gp::ScriptHost scripts;
+            if (rep.ok())
+                gp::checkModScripts(db, rep, scripts, "mods");
+            return "{\"loaded\":" + list(rep.loaded) + ",\"errors\":" + list(rep.errors) + ",\"warnings\":" + list(rep.warnings) + "}";
+        }
+        catch (const std::exception &e)
+        {
+            return "{\"loaded\":[],\"errors\":[" + jsonStr(std::string("could not check: ") + e.what()) + "],\"warnings\":[]}";
+        }
+    }
+
+    // Starts the game on its own save folder (editor_test/: a fresh pet, settings copied from the real ones, so the real save is never touched), in the area
+    // given, watching mods/ so it reloads when the editor saves. A game started earlier is closed first.
+    bool runGame(const std::string &romPath, const std::string &areaId)
+    {
+        static HANDLE child = nullptr;
+        if (child)
+        {
+            TerminateProcess(child, 0);
+            WaitForSingleObject(child, 2000);
+            CloseHandle(child);
+            child = nullptr;
+        }
+        std::error_code ec;
+        fs::create_directories("editor_test", ec);
+        fs::copy_file(gp::settingsPath(), "editor_test/settings.txt", fs::copy_options::overwrite_existing, ec);
+        char exe[MAX_PATH];
+        GetModuleFileNameA(nullptr, exe, MAX_PATH);
+        std::string cmd = "\"" + std::string(exe) + "\" \"" + romPath + "\" --slot 0 --data editor_test --watch --smooth";
+        if (!areaId.empty())
+            cmd += " --area-id \"" + areaId + "\"";
+        STARTUPINFOA si{};
+        si.cb = sizeof si;
+        PROCESS_INFORMATION pi{};
+        std::vector<char> line(cmd.begin(), cmd.end());
+        line.push_back(0);
+        if (!CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi))
+            return false;
+        CloseHandle(pi.hThread);
+        child = pi.hProcess;
+        return true;
+    }
+
     struct Server
     {
-        std::string token, romName;
+        std::string token, romName, romPath;
         fs::path cacheDir, modsDir;
         int port = 0;
 
@@ -232,6 +301,15 @@ namespace
 
             if (rel.empty() || rel == "index.html")
                 return reply(c, 200, "text/html; charset=utf-8", editorPage(), head);
+            if (rel == "api/validate" && r.method == "POST")
+                return reply(c, 200, "application/json", validateMods(romPath));
+            if (rel == "api/run" && r.method == "POST")
+            {
+                for (char ch : r.body) // an area id: letters, digits and : / _ @ -
+                    if (!std::isalnum((unsigned char)ch) && !std::strchr(":/_@-.", ch))
+                        return reply(c, 400, "text/plain", "bad area id");
+                return reply(c, runGame(romPath, r.body) ? 200 : 400, "text/plain", "started");
+            }
             if (rel == "api/ping")
                 return reply(c, 200, "application/json", "{\"ok\":true,\"rom\":" + jsonStr(romName) + ",\"mods\":" + jsonStr(fs::absolute(modsDir).u8string()) + "}");
 
@@ -367,6 +445,7 @@ int runEditorServer(const std::string &romPath)
     sv.cacheDir = "editor_cache";
     sv.modsDir = "mods";
     sv.romName = fs::path(romPath).filename().string();
+    sv.romPath = romPath;
     std::error_code ec;
     fs::create_directories(sv.modsDir, ec);
     if (!prepareBase(romPath, sv.cacheDir))

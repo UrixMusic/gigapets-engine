@@ -79,6 +79,16 @@ int main(int argc, char **argv)
             slot = std::clamp(std::atoi(argv[++i]), 0, 2);
         else if (!std::strcmp(argv[i], "--area") && i + 1 < argc)
             area = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--area-id") && i + 1 < argc)
+            gp::startAreaId() = argv[++i];
+        else if (!std::strcmp(argv[i], "--watch"))
+            gp::watchMods() = true;
+        else if (!std::strcmp(argv[i], "--data") && i + 1 < argc) // saves and settings in this folder instead
+        {
+            std::error_code ec;
+            std::filesystem::create_directories(argv[i + 1], ec);
+            gp::dataDir() = std::string(argv[++i]) + "/";
+        }
     }
 
     // `--export-music <folder>`: the ROM's songs as MIDI files (song_0.mid ...) and a list of where each plays, then quit
@@ -246,6 +256,8 @@ int main(int argc, char **argv)
                     break; // window closed in the front end
             }
             const int r = runWalk(host.ctx, slot, area, collision);
+            if (r == gp::kRunReload)
+                continue; // the same slot again, with the mods read afresh
             if (r != gp::kRunToMenu)
                 return r == gp::kRunError ? 1 : 0;
             slot = -1; // back to the menu

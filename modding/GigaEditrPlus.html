@@ -68,6 +68,8 @@
       position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: #000c; border: 2px solid var(--ac);
       padding: 6px 12px; border-radius: 8px; display: none; pointer-events: none; max-width: 80%
     }
+    #chk { position: fixed; right: 14px; bottom: 34px; width: min(560px, 90vw); max-height: 55vh; overflow: auto; background: #0d1226; border: 2px solid var(--ac); border-radius: 8px; padding: 8px 12px; z-index: 20; font-size: 12px; line-height: 1.5 }
+    #chk .er { color: #ff8a8a } #chk .wa { color: #ffd479 } #chk .ok { color: #8fe3a8 }
     #empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--mut); padding: 30px }
     aside { grid-area: a; overflow: auto; background: var(--pn); border-left: 3px solid var(--bd) }
     details { border-bottom: 1px solid var(--bd) }
@@ -102,6 +104,8 @@
       <span class="sp"></span>
       <button id="bUndo">&#8630; Undo</button>
       <button id="bSave" class="primary">Save to mod</button>
+      <button id="bCheck" style="display:none" title="Load the game and every mod the way the game does, and list what is wrong">Check mods</button>
+      <button id="bRun" style="display:none" title="Save, then start the game in this area with your mods. It reloads by itself when you save again. Uses its own save folder (editor_test), never your real save.">&#9654; Run in game</button>
     </div>
     <div class="hrow">
       <div class="hg seg" data-l="Tool">
@@ -227,7 +231,8 @@
       </div>
     </details>
   </aside>
-  <footer><span id="fPos">—</span><span id="fSel"></span><span id="fDirty"></span></footer>
+  <div id="chk" style="display:none"></div>
+  <footer><span id="fPos">—</span><span id="fSel"></span><span id="fDirty"></span><span id="fCheck" style="cursor:pointer" title="Click for the list"></span></footer>
 
   <script id="core">
     // ===== core: pure data logic (no DOM). Mirrors how the game's mod loader applies records, so the editor shows the same world. =====
@@ -1335,6 +1340,25 @@
           return { write: async d => { parts.push(d); }, close: async () => { const r = await fetch(url, { method: 'PUT', body: new Blob(parts) }); if (!r.ok) throw new Error('the editor server could not write ' + url); } };
         }
       }
+      // the game's own check of the mods (what --validate-mods says), and starting the game on them
+      async function check(show) {
+        if (!S.server) return;
+        $('fCheck').textContent = 'checking mods…';
+        try {
+          const j = await (await fetch('api/validate', { method: 'POST' })).json(); S.check = j;
+          const n = j.errors.length, w = j.warnings.length;
+          $('fCheck').textContent = n ? '✖ ' + n + ' problem' + (n > 1 ? 's' : '') + ' in the mods' : '✔ mods load fine (' + j.loaded.length + ')' + (w ? ', ' + w + ' warning' + (w > 1 ? 's' : '') : '');
+          $('fCheck').style.color = n ? '#ff8a8a' : w ? '#ffd479' : '#8fe3a8';
+          $('chk').innerHTML = (n ? j.errors.map(e => '<div class="er">✖ ' + esc(e) + '</div>').join('') : '<div class="ok">✔ Every mod loaded, and every script hook points at something real.</div>')
+            + j.warnings.map(e => '<div class="wa">▲ ' + esc(e) + '</div>').join('') + '<div class="hint" style="margin-top:6px">Loaded: ' + esc(j.loaded.join(', ') || 'none') + ' &nbsp; (click the status again to close)</div>';
+          if (show || n) $('chk').style.display = 'block';
+        } catch (e) { $('fCheck').textContent = 'could not check: ' + e.message; }
+      }
+      async function runGame() {
+        if (S.dirty) await save();
+        const r = await fetch('api/run', { method: 'POST', body: S.area || '' });
+        toast(r.ok ? 'Game started in ' + (S.area || 'the usual place') + '. Save here and it reloads by itself (F6 reloads by hand).' : 'Could not start the game.');
+      }
       async function connectServer() {
         if (!/^https?:$/.test(location.protocol)) return false;
         try {
@@ -1342,6 +1366,7 @@
           const info = await r.json(); S.server = info;
           await useBase(new SDir('base', ''));
           await useMods(new SDir('mods', ''));
+          $('bCheck').style.display = $('bRun').style.display = ''; check();
           $('bBase').style.display = $('bMods').style.display = 'none'; // (nothing to pick: the game's exe supplies both)
           toast('Connected to the game: ' + info.rom + ', mods in ' + info.mods);
           return true;
@@ -1423,7 +1448,7 @@
           S.pendList = [];
           if (S.recs.length || m.files.some(f => f.name === EDFILE)) await putFile(m.dir, 'data/' + EDFILE, JSON.stringify(S.recs, null, 2));
           const f = m.files.find(f => f.name === EDFILE); if (f) f.records = clone(S.recs); else m.files.push({ name: EDFILE, records: clone(S.recs) });
-          S.dirty = false; updateTitle(); toast('Saved to ' + S.cur + '/data/' + EDFILE);
+          S.dirty = false; updateTitle(); toast('Saved to ' + S.cur + '/data/' + EDFILE); check();
         } catch (e) { toast('Save failed: ' + e.message); }
       }
 
@@ -1814,6 +1839,8 @@
 
       // ---- wiring ----
       connectServer();
+      $('bCheck').onclick = () => check(true); $('bRun').onclick = runGame;
+      $('fCheck').onclick = () => { const c = $('chk'); c.style.display = c.style.display === 'block' ? 'none' : 'block'; };
       $('bBase').onclick = openBase; $('bMods').onclick = openMods; $('bNew').onclick = newMod; $('bUndo').onclick = undo; $('bSave').onclick = save;
       $('modSel').onchange = e => { if (S.dirty && !confirm('Discard unsaved changes in ' + S.cur + '?')) { e.target.value = S.cur; return; } setEditing(e.target.value); };
       $('area').onchange = e => selectArea(e.target.value, true);

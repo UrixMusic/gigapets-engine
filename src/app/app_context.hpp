@@ -17,6 +17,10 @@ namespace gp
     constexpr int kRunQuit = 0;   // window closed: leave the program
     constexpr int kRunToMenu = 1; // F10: back to the front-end menu
     constexpr int kRunError = 2;
+    constexpr int kRunReload = 3; // F6 (debug) or a changed mod file with --watch: run again with the mods read afresh, same save slot
+    // `--area-id <id>`: start in this area (a mod's too) instead of the usual place; `--watch`: reload when a file under mods/ changes (GigaEditr+ "Run in game")
+    inline std::string &startAreaId() { static std::string s; return s; }
+    inline bool &watchMods() { static bool b = false; return b; }
 
     struct AppContext
     {

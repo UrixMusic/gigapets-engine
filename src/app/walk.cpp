@@ -572,6 +572,8 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
             }
         }
         const bool resuming = startDef != nullptr;
+        if (!startDef && !gp::startAreaId().empty())
+            startDef = db.area(gp::startAreaId());
         if (!startDef)
             startDef = db.areaByLegacy(id);
         if (!startDef)
@@ -2186,8 +2188,43 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
             worldStepCtl = std::make_unique<WorldStep>(std::move(env));
         }
 
+        // --watch: when a file under mods/ changes (GigaEditr+ saved) and then stays still for a moment, run again with the mods read afresh
+        bool reloadRequested = false;
+        auto modsStamp = []
+        {
+            namespace fs = std::filesystem;
+            std::error_code ec;
+            long long newest = std::numeric_limits<long long>::min(), count = 0; // (file times can be negative: the clock starts in 2174 on some systems)
+            for (fs::recursive_directory_iterator it("mods", fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
+                if (it->is_regular_file(ec))
+                {
+                    newest = std::max<long long>(newest, it->last_write_time(ec).time_since_epoch().count());
+                    ++count;
+                }
+            return newest ^ (count << 1);
+        };
+        long long watchSeen = gp::watchMods() ? modsStamp() : 0, watchChanged = 0;
+        Uint64 watchNext = 0;
+        if (gp::watchMods())
+            std::printf("watching mods/ for changes\n");
         while (running)
         {
+            if (gp::watchMods() && SDL_GetTicks64() >= watchNext)
+            {
+                watchNext = SDL_GetTicks64() + 400;
+                const long long now = modsStamp();
+                if (now != watchSeen)
+                {
+                    watchSeen = now;
+                    watchChanged = int(SDL_GetTicks64()) | 1; // (changed: wait until it stays still)
+                }
+                else if (watchChanged)
+                {
+                    std::printf("mods changed: reloading\n");
+                    reloadRequested = true;
+                    running = false;
+                }
+            }
             SDL_Event e;
             while (gp::pollEvent(&e))
                 if (e.type == SDL_QUIT)
@@ -2282,6 +2319,10 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
                         smoothCam = !smoothCam;
                         std::printf("smooth camera %s\n", smoothCam ? "on" : "off");
                         break;
+                    case SDLK_F6: // run again with the mods read afresh
+                        reloadRequested = true;
+                        running = false;
+                        break;
                     case SDLK_F10: // back to the front-end menu
                         backToMenu = true;
                         running = false;
@@ -2371,7 +2412,7 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
         SDL_DestroyTexture(statsBgTex);
         SDL_DestroyTexture(swiftBgTex);
         // anim and object textures are freed by ~SpriteCache
-        return backToMenu ? gp::kRunToMenu : gp::kRunQuit;
+        return reloadRequested ? gp::kRunReload : backToMenu ? gp::kRunToMenu : gp::kRunQuit;
     }
     catch (const std::exception &e)
     {
