@@ -206,6 +206,8 @@ int main(int argc, char **argv)
                     why = gp::exportPets(db, rom, argv[i + 1]);
                 if (why.empty())
                     why = gp::exportItems(db, rom, argv[i + 1]);
+                if (why.empty())
+                    why = gp::exportFonts(rom, argv[i + 1]);
                 if (!why.empty())
                 {
                     std::fprintf(stderr, "export failed: %s\n", why.c_str());

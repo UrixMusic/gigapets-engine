@@ -434,7 +434,7 @@ namespace
             std::ifstream f(dir / "stamp.txt");
             std::string have;
             std::getline(f, have);
-            if (f && have == stamp && fs::exists(dir / "base.json") && fs::exists(dir / "pets.json") && fs::exists(dir / "items.json"))
+            if (f && have == stamp && fs::exists(dir / "base.json") && fs::exists(dir / "pets.json") && fs::exists(dir / "items.json") && fs::exists(dir / "fonts.json"))
                 return true;
         }
         std::printf("Reading the ROM and writing the base game for the editor (once; it is kept in %s) ...\n", dir.string().c_str());
@@ -450,6 +450,8 @@ namespace
                 why = gp::exportPets(db, rom, dir);
             if (why.empty())
                 why = gp::exportItems(db, rom, dir);
+            if (why.empty())
+                why = gp::exportFonts(rom, dir);
             if (!why.empty())
             {
                 std::fprintf(stderr, "export failed: %s\n", why.c_str());

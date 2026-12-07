@@ -508,4 +508,69 @@ namespace gp
         f << json{{"items", items}}.dump(0);
         return {};
     }
+
+    // fonts.json + fonts/fontN.png (glyph atlas, 16 columns) + ui/*.png: what the editor needs to draw a dialogue box the way the game does.
+    inline std::string exportFonts(const Rom &rom, const fs::path &outDir)
+    {
+        std::error_code ec;
+        fs::create_directories(outDir / "fonts", ec);
+        fs::create_directories(outDir / "ui", ec);
+        json out = json::object();
+        json fonts = json::object();
+        const int specs[3][2] = {{0, kDialoguePalette}, {1, 0x11f}, {2, kDialoguePalette}};
+        for (const auto &sp : specs)
+        {
+            ContentDB tmp;
+            importFont(tmp, rom, sp[0], sp[1]);
+            const FontDef *f = tmp.font(fontId(sp[0], sp[1]));
+            if (!f)
+                continue;
+            int cw = 1, ch = 1;
+            for (const SpriteFrame &g : f->glyph)
+            {
+                cw = std::max(cw, g.w);
+                ch = std::max(ch, g.h);
+            }
+            const int cols = 16, rows = (int(f->glyph.size()) + cols - 1) / cols;
+            const int W = cols * cw, H = rows * ch;
+            std::vector<unsigned char> px(size_t(W) * H * 4, 0);
+            json dx = json::array(), dy = json::array(), w = json::array(), h = json::array(), adv = json::array();
+            for (size_t k = 0; k < f->glyph.size(); k++)
+            {
+                const SpriteFrame &g = f->glyph[k];
+                const int ox = int(k % cols) * cw, oy = int(k / cols) * ch;
+                if (g.w > 0 && g.h > 0 && g.rgba.size() == size_t(g.w) * g.h * 4)
+                    for (int y = 0; y < g.h; y++)
+                        std::copy(g.rgba.begin() + size_t(y) * g.w * 4, g.rgba.begin() + size_t(y + 1) * g.w * 4, px.begin() + (size_t(oy + y) * W + ox) * 4);
+                dx.push_back(g.dx); dy.push_back(g.dy); w.push_back(g.w); h.push_back(g.h); adv.push_back(f->adv[k]);
+            }
+            const std::string rel = "fonts/font" + std::to_string(sp[0]) + ".png";
+            if (!writePng((outDir / rel).string(), W, H, px))
+                return "cannot write " + rel;
+            fonts[std::to_string(sp[0])] = {{"png", rel}, {"cw", cw}, {"ch", ch}, {"cols", cols}, {"space", f->space}, {"lineHeight", f->lineHeight},
+                                            {"dx", dx}, {"dy", dy}, {"w", w}, {"h", h}, {"adv", adv}};
+        }
+        out["fonts"] = fonts;
+        json ui = json::object();
+        const int sprites[][3] = {{0x48, kDialoguePalette, 0}, {0x49, kDialoguePalette, 0}, {0x4a, kDialoguePalette, 0}, {0x27, kDialoguePalette, 0}, {0x17, 0x11f, 0},
+                                  {0x4f, kDialoguePalette, 0}, {0x4e, kDialoguePalette, 0}, {0x4b, kDialoguePalette, 0}, {0x4c, kDialoguePalette, 0}};
+        for (const auto &s : sprites)
+        {
+            SpriteFrame fr;
+            if (!decodeSpriteFrame(rom, s[0], s[1], fr) || fr.w <= 0 || fr.h <= 0 || fr.rgba.size() != size_t(fr.w) * fr.h * 4)
+                continue;
+            const std::string rel = "ui/" + std::to_string(s[0]) + ".png";
+            if (writePng((outDir / rel).string(), fr.w, fr.h, fr.rgba))
+                ui[std::to_string(s[0])] = {{"png", rel}, {"dx", fr.dx}, {"dy", fr.dy}, {"w", fr.w}, {"h", fr.h}};
+        }
+        out["ui"] = ui;
+        // the three window layouts (WorldDraw::kLayouts): frame sprite, x, y, textX, textY, textW, buttonY
+        out["layouts"] = json::array({json::array({0x48, 0x30, 0x30, 0x10, 0x12, 0xbd, 0x74 + 0x2b, 0x57}), json::array({0x49, 0x30, 0x14, 0x10, 0x12, 0xbd, 0x74 + 0x2b, 0x8c}),
+                                      json::array({0x4a, 0x16, 0x14, 0x0c, 0x10, 0xf4, 0xb0 + 0x2b, 0x8c})});
+        std::ofstream f(outDir / "fonts.json", std::ios::binary);
+        if (!f)
+            return "cannot write fonts.json";
+        f << out.dump(0);
+        return {};
+    }
 } // namespace gp

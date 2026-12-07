@@ -91,4 +91,12 @@ W = world(recs); assert.deepStrictEqual(W.pools.gifts, ['base:item/23', 'base:it
 G.edSetPool(recs, W, 'm', 'defaultLines', [{ id: null, text: 'Hi' }]); assert.strictEqual(recs.filter(r => r.type === 'minigame').length, 1, 'one record holds every list');
 G.edSetGifts(recs, W, 'm', base.pools.gifts.slice()); assert(!recs.find(r => r.type === 'minigame').lists.gifts);
 assert.throws(() => G.edSetGifts(recs, W, 'm', []), /at least one/);
+// dialogue preview: wrapping and window choice
+const adv = c => (c === 32 ? 10 : 10);
+let L = G.edLayoutText('aaaa bbbb cccc', 0, 0, 95, 0, 12, adv); assert.deepStrictEqual(L.lines.map(l => l.text), ['aaaa bbbb', 'cccc']); assert.strictEqual(L.height, 24);
+L = G.edLayoutText('hi', 0, 0, 100, 1, 12, adv); assert.strictEqual(L.lines[0].x, 40, 'centred');
+L = G.edLayoutText('a\nb', 0, 0, 100, 0, 12, adv); assert.strictEqual(L.lines.length, 2, 'newline breaks');
+assert.strictEqual(G.edBoxFor('x'.repeat(48), false), 0); assert.strictEqual(G.edBoxFor('x'.repeat(49), false), 1); assert.strictEqual(G.edBoxFor('x'.repeat(99), false), 2); assert.strictEqual(G.edBoxFor('x'.repeat(38), true), 0); assert.strictEqual(G.edBoxFor('x'.repeat(39), true), 1);
+W = world([]); const withLines = W.npcs.find(n => (n.lines || []).length);
+assert(G.edTextUses(W, withLines.lines[0]).some(u => /Line 1/.test(u)), 'an NPC line says where it is used'); assert.deepStrictEqual(G.edTextUses(W, null), []);
 console.log('gigaeditr_npc_dialogue_test: all passed');
