@@ -1,0 +1,258 @@
+[
+  {
+    "type": "tileset",
+    "mode": "add",
+    "id": "cavemod:tileset/cave",
+    "png": "assets/tiles.png"
+  },
+  {
+    "type": "collision",
+    "mode": "add",
+    "id": "cavemod:collision/cave",
+    "count": 4,
+    "blocked_tiles": [
+      2,
+      3
+    ]
+  },
+  {
+    "type": "objtype",
+    "mode": "add",
+    "id": "cavemod:objtype/mouth",
+    "png": "assets/mouth.png",
+    "box": [
+      -16,
+      -6,
+      16,
+      0
+    ]
+  },
+  {
+    "type": "objtype",
+    "mode": "add",
+    "id": "cavemod:objtype/way_out",
+    "png": "assets/way_out.png",
+    "ground": true
+  },
+  {
+    "type": "objtype",
+    "mode": "add",
+    "id": "cavemod:objtype/post",
+    "png": "assets/post.png",
+    "box": [
+      -4,
+      -3,
+      4,
+      0
+    ]
+  },
+  {
+    "type": "anim",
+    "mode": "add",
+    "id": "cavemod:anim/keeper",
+    "frames": [
+      {
+        "png": "assets/keeper.png"
+      }
+    ]
+  },
+  {
+    "type": "area",
+    "mode": "add",
+    "id": "cavemod:area/cave",
+    "name": "cavemod:str/area",
+    "tileset": "cavemod:tileset/cave",
+    "collision": "cavemod:collision/cave",
+    "map": [
+      [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      [
+        2,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        1,
+        2
+      ],
+      [
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        2
+      ],
+      [
+        2,
+        0,
+        1,
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        1,
+        2
+      ],
+      [
+        2,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        2
+      ],
+      [
+        2,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0,
+        2
+      ],
+      [
+        2,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        2
+      ],
+      [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ]
+    ],
+    "music": 6
+  },
+  {
+    "type": "object",
+    "mode": "add",
+    "id": "cavemod:obj/mouth",
+    "area": "base:area/0",
+    "objtype": "cavemod:objtype/mouth",
+    "x": 2000,
+    "y": 920,
+    "reach": [
+      22,
+      18
+    ]
+  },
+  {
+    "type": "object",
+    "mode": "add",
+    "id": "cavemod:obj/way_out",
+    "area": "cavemod:area/cave",
+    "objtype": "cavemod:objtype/way_out",
+    "x": 192,
+    "y": 212,
+    "reach": [
+      26,
+      16
+    ]
+  },
+  {
+    "type": "object",
+    "mode": "add",
+    "id": "cavemod:obj/post",
+    "area": "cavemod:area/cave",
+    "objtype": "cavemod:objtype/post",
+    "x": 112,
+    "y": 130,
+    "sign": "cavemod:str/sign"
+  },
+  {
+    "type": "exit",
+    "mode": "add",
+    "id": "cavemod:exit/in",
+    "from": "base:area/0",
+    "object": "cavemod:obj/mouth",
+    "to": "cavemod:area/cave",
+    "spawn": [
+      192,
+      168
+    ]
+  },
+  {
+    "type": "exit",
+    "mode": "add",
+    "id": "cavemod:exit/out",
+    "from": "cavemod:area/cave",
+    "object": "cavemod:obj/way_out",
+    "to": "base:area/0",
+    "spawn": [
+      2050,
+      932
+    ]
+  },
+  {
+    "type": "npc",
+    "mode": "add",
+    "id": "cavemod:npc/keeper",
+    "name": "cavemod:str/keeper_name",
+    "area": "cavemod:area/cave",
+    "x": 260,
+    "y": 130,
+    "stationary": true,
+    "anim": "cavemod:anim/keeper",
+    "lines": [
+      "cavemod:str/keeper1",
+      "cavemod:str/keeper2",
+      "cavemod:str/keeper3"
+    ]
+  }
+]

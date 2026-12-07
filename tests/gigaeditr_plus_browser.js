@@ -3,7 +3,7 @@
 // Usage: node tests/gigaeditr_plus_browser.js        (set BROWSER=<path to msedge.exe/chrome.exe> if it is not found)
 const fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert'), { spawnSync } = require('child_process');
 const root = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(root, 'GigaEditrPlus.html'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'modding', 'GigaEditrPlus.html'), 'utf8');
 const body = fs.readFileSync(path.join(__dirname, 'gigaeditr_plus_browser_body.html'), 'utf8');
 const tmp = path.join(os.tmpdir(), 'gigaeditr_plus_browser.html');
 fs.writeFileSync(tmp, html.replace('</body>', body + '</body>'));

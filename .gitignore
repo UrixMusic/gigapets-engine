@@ -21,3 +21,4 @@ rom/
 dist/
 docs/
 exportfolder/editor_test/
+!/tests/fixtures/**/*.json

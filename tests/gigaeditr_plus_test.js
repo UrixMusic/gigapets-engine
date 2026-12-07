@@ -1,7 +1,7 @@
 // Tests the pure logic inside GigaEditrPlus.html (the <script id="core"> block) against a real base export.
 // Usage: node tests/gigaeditr_plus_test.js [path to the folder made by gigapets --export-base]
 const fs = require('fs'), path = require('path'), assert = require('assert');
-const html = fs.readFileSync(path.join(__dirname, '..', 'GigaEditrPlus.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '..', 'modding', 'GigaEditrPlus.html'), 'utf8');
 const core = html.match(/<script id="core">([\s\S]*?)<\/script>/)[1];
 const mod = { exports: {} };
 new Function('module', core)(mod);
@@ -9,7 +9,7 @@ const G = mod.exports;
 
 const exportDir = process.argv[2] || path.join(__dirname, '..', 'build', 'base_export');
 const base = JSON.parse(fs.readFileSync(path.join(exportDir, 'base.json'), 'utf8'));
-const cave = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'mods', 'cavemod', 'data', 'world.json'), 'utf8'));
+const cave = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'cavemod', 'data', 'world.json'), 'utf8'));
 let fails = 0;
 const check = (name, fn) => { try { fn(); } catch (e) { fails++; console.error('FAIL', name, e.message); } };
 
@@ -154,7 +154,7 @@ if (process.env.GE_DUMP) { // write a mod for the real loader to read: GE_DUMP=<
   fs.mkdirSync(path.join(dir, 'data'), { recursive: true }); fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ id: 'edtest', version: '1.0', game_api: '1', requires: [], load_after: [] }));
   fs.writeFileSync(path.join(dir, 'data', G.EDFILE), JSON.stringify(recs, null, 2));
-  fs.copyFileSync(path.join(__dirname, '..', 'mods', 'cavemod', 'assets', 'keeper.png'), path.join(dir, 'assets', 'sam.png'));
+  fs.copyFileSync(path.join(__dirname, 'fixtures', 'cavemod', 'assets', 'keeper.png'), path.join(dir, 'assets', 'sam.png'));
 }
 
 check('pixel helpers: fill, replace all, line, brush, rect, flip, resize, colours', () => {

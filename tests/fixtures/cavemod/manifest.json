@@ -1,0 +1,7 @@
+{
+  "id": "cavemod",
+  "version": "1.0",
+  "game_api": "1",
+  "requires": [],
+  "load_after": []
+}
