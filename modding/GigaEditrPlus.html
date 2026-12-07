@@ -222,7 +222,7 @@
       </div>
     </details>
     <details id="plPanel">
-      <summary>Dialogue pools <span id="plCount" class="hint"></span></summary>
+      <summary>Friend pools <span id="plCount" class="hint"></span></summary>
       <div class="body">
         <div class="seg" id="plTabs"></div>
         <div id="plHint" class="hint"></div>
@@ -901,6 +901,19 @@
       if (!Object.keys(rec.lists).length) delete rec.lists;
       if (!rec.lists && !rec.list_add && !rec.list_remove && !rec.num) recs.splice(recs.indexOf(rec), 1);
     }
+    // The items a befriended pet may give: `ids` is the whole new list (an item more than once is likelier). Same record as the lines, `lists.gifts`.
+    function edSetGifts(recs, W, modId, ids) {
+      if (!ids.length) throw new Error('the gift list needs at least one item');
+      if (ids.length > 500) throw new Error('at most 500 entries');
+      let rec = recs.find(r => r.type === 'minigame' && r.mode === 'patch' && r.id === FP_ID);
+      const baseIds = (W.basePools || {}).gifts || [], same = ids.length === baseIds.length && ids.every((id, i) => id === baseIds[i]);
+      if (!rec && same) return;
+      if (!rec) { rec = { type: 'minigame', mode: 'patch', id: FP_ID }; recs.push(rec); }
+      rec.lists = rec.lists || {};
+      if (same) delete rec.lists.gifts; else rec.lists.gifts = ids.slice();
+      if (!Object.keys(rec.lists).length) delete rec.lists;
+      if (!rec.lists && !rec.list_add && !rec.list_remove && !rec.num) recs.splice(recs.indexOf(rec), 1);
+    }
     // the scene an object opens when Z is pressed (a scene id; '' takes it away). A scene and a sign / message exclude each other.
     function edSetObjectScene(recs, o, scene) {
       const add = find(recs, 'object', 'add', o.id);
@@ -1009,7 +1022,7 @@
       if (r.mode === 'patch' && !r.shadow && !r.shadow_png) recs.splice(recs.indexOf(r), 1); // (a patch must change something)
     }
     function nextSlot(recs, W, modId, kind) { return nextId(recs, W, modId, kind).split('/e').pop(); }
-    if (typeof module !== 'undefined') module.exports = { canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
+    if (typeof module !== 'undefined') module.exports = { canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -2578,26 +2591,27 @@
       $('itNew').onclick = () => { S.itNew = !S.itNew; S.itSel = null; renderItems(); };
       $('itList').onclick = ev => { const r = ev.target.closest('.itrow'); if (!r) return; S.itSel = r.dataset.id; S.itNew = false; renderItems(); };
       // ---- dialogue pools: what a befriended pet says hello with, and what a wandering NPC says ----
-      const POOLS = { advice: ['A friend\'s hello', 'What a pet says when you visit it after befriending it: one of these, picked at random.'], defaultLines: ['Wandering pets', 'What a wandering pet says when you talk to it: one of these, picked at random. %s is the pet\'s name.'] };
+      const POOLS = { advice: ['A friend\'s hello', 'What a pet says when you visit it after befriending it: one of these, picked at random.'], defaultLines: ['Wandering pets', 'What a wandering pet says when you talk to it: one of these, picked at random. %s is the pet\'s name.'], gifts: ['Gifts', 'What a befriended pet may give you: one of these, picked at random. Put an item in more than once to make it likelier.'] };
       function renderPools() {
         const W = S.W; if (!W || !W.pools) { $('plRows').innerHTML = $('plTabs').innerHTML = ''; return; }
         const key = S.pl || 'advice', ed = S.cur ? '' : 'disabled';
-        if (!S.plDraft || S.plDraft.key !== key || S.plDraft.mod !== S.cur) S.plDraft = { key, mod: S.cur, items: (W.pools[key] || []).map(id => ({ id, text: W.texts[id] !== undefined ? W.texts[id] : '' })) };
+        if (!S.plDraft || S.plDraft.key !== key || S.plDraft.mod !== S.cur) S.plDraft = { key, mod: S.cur, items: (W.pools[key] || []).map(id => key === 'gifts' ? { item: id } : ({ id, text: W.texts[id] !== undefined ? W.texts[id] : '' })) };
         $('plCount').textContent = '(' + Object.keys(POOLS).map(k => (W.pools[k] || []).length).join(' · ') + ')';
         $('plTabs').innerHTML = Object.keys(POOLS).map(k => `<label class="chip"><input type="radio" name="plk" value="${k}"${k === key ? ' checked' : ''}><span>${esc(POOLS[k][0])}</span></label>`).join('');
         $('plHint').textContent = POOLS[key][1];
-        $('plRows').innerHTML = S.plDraft.items.map((it, i) => `<div class="row"><textarea class="plt" data-i="${i}" rows="2" style="width:300px" ${ed}>${esc(it.text)}</textarea><button class="plx" data-i="${i}" title="Remove this line" ${ed}>×</button></div>`).join('');
+        $('plRows').innerHTML = key === 'gifts' ? S.plDraft.items.map((it, i) => `<div class="row"><select class="plg" data-i="${i}" style="width:300px" ${ed}>${itemOpts(it.item)}</select><button class="plx" data-i="${i}" title="Remove this one" ${ed}>×</button></div>`).join('')
+          : S.plDraft.items.map((it, i) => `<div class="row"><textarea class="plt" data-i="${i}" rows="2" style="width:300px" ${ed}>${esc(it.text)}</textarea><button class="plx" data-i="${i}" title="Remove this line" ${ed}>×</button></div>`).join('');
         $('plAdd').disabled = $('plApply').disabled = $('plReset').disabled = !S.cur;
       }
-      const plRead = () => { document.querySelectorAll('#plRows .plt').forEach(t => { S.plDraft.items[+t.dataset.i].text = t.value; }); };
+      const plRead = () => { document.querySelectorAll('#plRows .plt').forEach(t => { S.plDraft.items[+t.dataset.i].text = t.value; }); document.querySelectorAll('#plRows .plg').forEach(t => { S.plDraft.items[+t.dataset.i].item = t.value; }); };
       $('plTabs').onchange = ev => { S.pl = ev.target.value; S.plDraft = null; renderPools(); };
       $('plRows').onclick = ev => { const b = ev.target.closest('.plx'); if (!b) return; plRead(); S.plDraft.items.splice(+b.dataset.i, 1); renderPools(); };
-      $('plAdd').onclick = () => { plRead(); S.plDraft.items.push({ id: null, text: '' }); renderPools(); const t = document.querySelectorAll('#plRows .plt'); if (t.length) t[t.length - 1].focus(); };
+      $('plAdd').onclick = () => { plRead(); S.plDraft.items.push(S.plDraft.key === 'gifts' ? { item: (S.W.items[0] || {}).id } : { id: null, text: '' }); renderPools(); const t = document.querySelectorAll('#plRows .plt'); if (t.length) t[t.length - 1].focus(); };
       $('plApply').onclick = () => {
         if (!canEdit()) return; plRead();
-        try { snap(); edSetPool(S.recs, S.W, S.cur, S.plDraft.key, S.plDraft.items); S.plDraft = null; changed(); toast('Pool saved in the mod (Save to write it).'); } catch (e) { S.undo.pop(); toast(e.message); }
+        try { snap(); if (S.plDraft.key === 'gifts') edSetGifts(S.recs, S.W, S.cur, S.plDraft.items.map(i => i.item)); else edSetPool(S.recs, S.W, S.cur, S.plDraft.key, S.plDraft.items); S.plDraft = null; changed(); toast('Pool saved in the mod (Save to write it).'); } catch (e) { S.undo.pop(); toast(e.message); }
       };
-      $('plReset').onclick = () => { if (!canEdit()) return; snap(); const base = S.W.basePools[S.plDraft.key] || []; edSetPool(S.recs, S.W, S.cur, S.plDraft.key, base.map(id => ({ id, text: S.W.texts[id] }))); S.plDraft = null; changed(); };
+      $('plReset').onclick = () => { if (!canEdit()) return; snap(); const base = S.W.basePools[S.plDraft.key] || []; if (S.plDraft.key === 'gifts') edSetGifts(S.recs, S.W, S.cur, base); else edSetPool(S.recs, S.W, S.cur, S.plDraft.key, base.map(id => ({ id, text: S.W.texts[id] }))); S.plDraft = null; changed(); };
       function renderAudio() {
         const W = S.W; if (!W) { $('auRows').innerHTML = $('auForm').innerHTML = $('auTabs').innerHTML = ''; $('auCount').textContent = ''; return; }
         const kind = S.au, rows = Object.values(W.audio[kind]).filter(r => r.added || r.replaced), ed = S.cur ? '' : 'disabled';

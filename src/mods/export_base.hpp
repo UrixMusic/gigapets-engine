@@ -212,7 +212,11 @@ namespace gp
         // what a befriended pet and a wandering NPC say, from the shared pools (the `friend_pools` minigame record): lists of text ids
         {
             const MinigameDef &fp = db.minigameOr("base:minigame/friend_pools");
-            out["pools"] = {{"advice", fp.idList("advice")}, {"defaultLines", fp.idList("defaultLines")}};
+            std::vector<std::string> gifts; // item numbers in the record: the editor wants ids
+            if (auto g = fp.lists.find("gifts"); g != fp.lists.end())
+                for (int n : g->second)
+                    gifts.push_back("base:item/" + std::to_string(n));
+            out["pools"] = {{"advice", fp.idList("advice")}, {"defaultLines", fp.idList("defaultLines")}, {"gifts", gifts}};
         }
 
         json gates = json::array(); // stat / money guards' barriers (the `gate` record type)

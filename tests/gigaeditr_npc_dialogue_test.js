@@ -81,4 +81,14 @@ q = recs.find(r => r.type === 'side_quest'); assert.strictEqual(recs.filter(r =>
 assert(recs.filter(r => r.type === 'text').length < nTexts, 'the fail text and the counter line are gone'); assert.strictEqual(q.turn_in, 'auto'); assert(!('time_limit' in q));
 W = world(recs); assert.strictEqual(W.texts[W.sideQuests[0].offer_text], 'Bring me 4!');
 G.edDeleteSideQuest(recs, qid); assert.strictEqual(recs.length, 0, 'deleting the quest takes its texts too');
+// gift pool
+recs = []; W = world(recs);
+assert.strictEqual(W.pools.gifts.length, 39);
+G.edSetGifts(recs, W, 'm', W.pools.gifts.slice()); assert.strictEqual(recs.length, 0, 'unchanged: no record');
+G.edSetGifts(recs, W, 'm', ['base:item/23', 'base:item/23', 'base:item/25']);
+assert.deepStrictEqual(recs[0].lists.gifts, ['base:item/23', 'base:item/23', 'base:item/25']);
+W = world(recs); assert.deepStrictEqual(W.pools.gifts, ['base:item/23', 'base:item/23', 'base:item/25']);
+G.edSetPool(recs, W, 'm', 'defaultLines', [{ id: null, text: 'Hi' }]); assert.strictEqual(recs.filter(r => r.type === 'minigame').length, 1, 'one record holds every list');
+G.edSetGifts(recs, W, 'm', base.pools.gifts.slice()); assert(!recs.find(r => r.type === 'minigame').lists.gifts);
+assert.throws(() => G.edSetGifts(recs, W, 'm', []), /at least one/);
 console.log('gigaeditr_npc_dialogue_test: all passed');
