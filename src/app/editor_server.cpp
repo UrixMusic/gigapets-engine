@@ -28,6 +28,7 @@
 #include "../engine/audio/audio_registry.hpp"
 #include "../mods/mod_loader.hpp"
 #include "../mods/export_base.hpp"
+#include "../engine/audio/midi_export.hpp"
 
 namespace
 {
@@ -526,7 +527,7 @@ namespace
             std::ifstream f(dir / "stamp.txt");
             std::string have;
             std::getline(f, have);
-            if (f && have == stamp && fs::exists(dir / "base.json") && fs::exists(dir / "pets.json") && fs::exists(dir / "items.json") && fs::exists(dir / "fonts.json"))
+            if (f && have == stamp && fs::exists(dir / "base.json") && fs::exists(dir / "pets.json") && fs::exists(dir / "items.json") && fs::exists(dir / "fonts.json") && fs::exists(dir / "songs" / "song_0.mid"))
                 return true;
         }
         std::printf("Reading the ROM and writing the base game for the editor (once; it is kept in %s) ...\n", dir.string().c_str());
@@ -544,6 +545,8 @@ namespace
                 why = gp::exportItems(db, rom, dir);
             if (why.empty())
                 why = gp::exportFonts(rom, dir);
+            if (why.empty())
+                why = gp::exportMusic(rom, (dir / "songs").string()); // the game's songs as MIDI, for the composer to remix
             if (!why.empty())
             {
                 std::fprintf(stderr, "export failed: %s\n", why.c_str());

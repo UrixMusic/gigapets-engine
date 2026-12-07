@@ -367,6 +367,7 @@
       <label>Snap <select id="cpSnap"></select></label><span id="cpStat" class="hint"></span>
       <span class="sp"></span>
       <select id="cpOpen" title="Songs of this mod made here"><option value="">Open a song…</option></select>
+      <select id="cpImport" title="Take one of the game's songs apart to remix it"><option value="">Remix a game song…</option></select><label title="How many bars each pattern is when a song is taken apart">into <select id="cpChunk"><option value="1">1</option><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option><option value="0">one pattern</option></select> bars</label> <label class="chip" title="Pick a .mid file from your computer"><span>Import .mid…</span><input id="cpImportFile" type="file" accept=".mid,.midi" style="display:none"></label>
       <button id="cpNew">New</button><button id="cpSave" class="primary">Save to the mod</button><button id="cpClose">Close</button>
     </div>
     <div class="cpmain">
@@ -1339,6 +1340,84 @@
         const out = []; for (const it of cb.items) if (pr.patterns[it.pat] && at + it.at >= 0 && track + it.track >= 0 && track + it.track < pr.tracks) { const c = { pat: it.pat, track: track + it.track, at: at + it.at }; if (it.len) c.len = it.len; pr.clips.push(c); out.push(c); }
         cpClearOverlaps(pr, new Set(out)); return out;
     }
+    // ---- importing a MIDI file (the game's own songs as exported by --export-music, or any .mid) as a project to remix ----
+    // Instruments come from track names like "Trumpet [i13]" (what the game's export writes) or else the channel's program (General MIDI, to the closest of the ROM's 14);
+    // drums are channel 10's General MIDI notes, to the ROM's 12. Each channel becomes patterns on its own playlist track, cut into chunkBars bars (0 = one pattern for the
+    // whole song); chunks with the very same notes share one pattern. Volume (CC 7 and 11) is folded into velocity; panning is not kept. Bends become slide nodes.
+    const CP_ROM_PROGRAMS = [11, 32, 0, 1, 73, 45, 46, 71, 25, 54, 85, 48, 55, 56], CP_ROM_NAMES = ['Vibraphone', 'Bass', 'Piano', 'Piano 2', 'Flute', 'Pizzicato', 'Harp', 'Clarinet', 'Guitar', 'Synth voice', 'Voice lead', 'Strings', 'Orchestra hit', 'Trumpet'];
+    function cpGmProgram(prog) {
+        const i = CP_ROM_PROGRAMS.indexOf(prog); if (i >= 0) return i; if (prog === 46) return 6;
+        return [2, 0, 11, 8, 1, 11, 11, 13, 7, 4, 9, 11, 9, 8, 0, 9][Math.max(0, Math.min(127, prog)) >> 3];
+    }
+    function cpGmDrum(n) {
+        if (n === 35 || n === 36) return 1; if (n === 37 || n === 75) return 5; if (n === 38) return 3; if (n === 39) return 10; if (n === 40) return 7;
+        if ([41, 43, 45, 47, 48, 50, 62, 63, 64].includes(n)) return 4; if ([42, 44, 46].includes(n)) return 0; if ([49, 51, 52, 53, 55, 57, 59].includes(n)) return 6;
+        if (n === 54) return 8; if (n === 56 || n === 67 || n === 68) return 11; if ([60, 61, 65, 66].includes(n)) return 2; if (n === 69 || n === 70) return 9; return -1;
+    }
+    function cpParseMidi(b) {
+        let p = 0; const u32 = () => (b[p++] * 16777216) + (b[p++] << 16) + (b[p++] << 8) + b[p++], u16 = () => (b[p++] << 8) + b[p++];
+        if (String.fromCharCode(b[0], b[1], b[2], b[3]) !== 'MThd') throw new Error('not a MIDI file'); p = 4; u32(); u16(); const n = u16(), ppq = u16(); if (ppq & 0x8000) throw new Error('SMPTE time is not supported');
+        const evs = [], names = []; let order = 0, tempo = 0, loopEnd = -1;
+        for (let t = 0; t < n && p + 8 <= b.length; t++) {
+            if (String.fromCharCode(b[p], b[p + 1], b[p + 2], b[p + 3]) !== 'MTrk') throw new Error('a damaged MIDI file'); p += 4; const len = u32(), end = Math.min(b.length, p + len); let tick = 0, st = 0, name = '';
+            const vl = () => { let v = 0, c; do { c = b[p++]; v = v * 128 + (c & 127); } while (c & 128 && p < end); return v; };
+            while (p < end) {
+                tick += vl(); if (b[p] === 255) { const ty = b[p + 1]; p += 2; const l = vl(), s = String.fromCharCode(...b.slice(p, p + l)); if (ty === 3 && !name) name = s; if (ty === 81 && !tempo && l === 3) tempo = b[p] << 16 | b[p + 1] << 8 | b[p + 2]; if ((ty === 1 || ty === 6) && /^(loop end|rom end)/i.test(s) && loopEnd < 0) loopEnd = tick; p += l; continue; }
+                if (b[p] === 0xf0 || b[p] === 0xf7) { p++; p += vl(); continue; }
+                if (b[p] & 128) st = b[p++]; const hi = st & 0xf0, d1 = b[p++], d2 = (hi === 0xc0 || hi === 0xd0) ? 0 : b[p++]; if (hi === 0xc0 || hi === 0xd0) { /* one data byte */ }
+                evs.push({ tick, ord: order++, track: t, hi, ch: st & 15, a: d1, b: d2 });
+            }
+            names[t] = name; p = end;
+        }
+        return { ppq, tempo: tempo || 500000, loopEnd, evs, names };
+    }
+    // the project, and { notes, drumsLeftOut, bends, loop } facts about it
+    function cpImportMidi(bytes, o) {
+        o = o || {}; const chunkBars = o.chunkBars === undefined ? 4 : o.chunkBars, m = cpParseMidi(bytes), toStep = t => Math.round(t / m.ppq * 4 * CP_TICKS) / CP_TICKS;
+        const names = m.names;
+        const evs = m.evs.slice().sort((a, b) => a.tick - b.tick || a.ord - b.ord), chan = [...Array(16)].map(() => ({ prog: 0, vol: 127, expr: 127, range: 2, rpn: [127, 127], bend: 0, bends: [] }));
+        const open = new Map(), notes = []; let lastTick = 0, dropped = 0;
+        const close = (o2, tick) => { o2.end = Math.max(o2.start + 1, tick); notes.push(o2); };
+        for (const e of evs) {
+            lastTick = Math.max(lastTick, e.tick); const c = chan[e.ch];
+            if (e.hi === 0xb0) { if (e.a === 7) c.vol = e.b; else if (e.a === 11) c.expr = e.b; else if (e.a === 101) c.rpn[0] = e.b; else if (e.a === 100) c.rpn[1] = e.b; else if (e.a === 6 && c.rpn[0] === 0 && c.rpn[1] === 0) c.range = e.b || c.range; }
+            else if (e.hi === 0xc0) c.prog = e.a;
+            else if (e.hi === 0xe0) { const cents = ((e.b << 7 | e.a) - 8192) / 8192 * c.range * 100; c.bend = cents; c.bends.push({ tick: e.tick, cents }); }
+            else if (e.hi === 0x90 && e.b > 0) { const k = e.ch * 128 + e.a, q = open.get(k) || open.set(k, []).get(k), nm = /\[i(\d+)\]/i.exec(names[e.track] || ''); q.push({ ch: e.ch, p: e.a, start: e.tick, vel: e.b, vol: c.vol * c.expr / 127, inst: e.ch === 9 ? 'drums' : 'i' + (nm ? Math.min(13, +nm[1]) : cpGmProgram(c.prog)), bend0: c.bend }); }
+            else if (e.hi === 0x80 || (e.hi === 0x90 && e.b === 0)) { const q = open.get(e.ch * 128 + e.a); if (q && q.length) close(q.shift(), e.tick); }
+        }
+        for (const q of open.values()) for (const o2 of q) close(o2, lastTick);
+        const groups = new Map(); let bendNotes = 0, drumsLeftOut = 0;
+        for (const n of notes.sort((a, b) => a.start - b.start || a.p - b.p)) {
+            let p = n.p; if (n.inst === 'drums') { p = cpGmDrum(n.p); if (p < 0) { drumsLeftOut++; continue; } }
+            const note = { s: toStep(n.start), l: n.inst === 'drums' ? 1 : Math.max(1 / CP_TICKS, toStep(n.end) - toStep(n.start)), p, v: Math.max(1, Math.min(127, Math.round(n.vel * n.vol / 127))) };
+            if (n.inst !== 'drums') { // bends during the note, as slide nodes (a bend held from before counts as where it begins)
+                const pts = [{ t: 0, c: n.bend0 }]; for (const bd of chan[n.ch].bends) if (bd.tick > n.start && bd.tick < n.end) pts.push({ t: (bd.tick - n.start) / (n.end - n.start), c: bd.cents }); pts.push({ t: 1, c: pts[pts.length - 1].c });
+                if (pts.some(q => Math.abs(q.c) > 5)) { const keep = cpSimplify(pts, 5), nodes = keep.filter(q => q.t > 0).slice(0, 24); if (keep[0].c) nodes.unshift({ t: 0.02, c: keep[0].c });
+                    note.sl = nodes.map(q => ({ at: Math.max(0.02, Math.min(1, q.t)), p: Math.max(-CP_BEND, Math.min(CP_BEND, Math.round(q.c) / 100)), e: 'linear', k: 0 })); bendNotes++; } }
+            const key = n.ch + '|' + n.inst; (groups.get(key) || groups.set(key, { ch: n.ch, inst: n.inst, notes: [] }).get(key)).notes.push(note);
+        }
+        if (!groups.size) throw new Error('there are no notes in this MIDI file');
+        const pr = { name: o.name || 'imported', bpm: Math.max(40, Math.min(300, Math.round(60000000 / m.tempo))), loop: m.loopEnd >= 0, tracks: 4, patterns: [], clips: [] }, seen = new Map(), lanes = [...groups.values()].sort((a, b) => a.ch - b.ch);
+        const chunk = chunkBars > 0 ? chunkBars * CP_STEPS : 0, endStep = toStep(lastTick);
+        lanes.forEach((g, ti) => {
+            const label = g.inst === 'drums' ? 'Drums' : CP_ROM_NAMES[+g.inst.slice(1)] + ' ' + (g.ch + 1), parts = new Map();
+            for (const n of g.notes) { const k = chunk ? Math.floor((n.s + 1e-6) / chunk) : 0; (parts.get(k) || parts.set(k, []).get(k)).push(n); }
+            for (const [k, list] of [...parts].sort((a, b) => a[0] - b[0])) {
+                const shifted = list.map(n => ({ ...n, s: Math.round((n.s - k * chunk) * CP_TICKS) / CP_TICKS })), key = g.inst + '|' + JSON.stringify(shifted); let idx = seen.get(key);
+                if (idx === undefined) { idx = pr.patterns.length; seen.set(key, idx); pr.patterns.push({ name: label + (chunk ? ' ' + (pr.patterns.filter(q => q.name.startsWith(label)).length + 1) : ''), inst: g.inst, notes: shifted }); }
+                const clip = { pat: idx, track: ti, at: k * chunk }; if (chunk) clip.len = Math.min(chunk, Math.max(CP_STEPS, Math.ceil((endStep - k * chunk) / CP_STEPS) * CP_STEPS)); pr.clips.push(clip);
+            }
+        });
+        pr.tracks = Math.max(4, Math.min(16, lanes.length));
+        return { pr, info: { notes: notes.length, drumsLeftOut, bendNotes, loopStep: m.loopEnd >= 0 ? toStep(m.loopEnd) : null, patterns: pr.patterns.length, tracks: lanes.length } };
+    }
+    // a bend curve as fewer points that keep within `tol` cents of it (Ramer-Douglas-Peucker on [{ t, c }])
+    function cpSimplify(pts, tol) {
+        if (pts.length < 3) return pts; const a = pts[0], z = pts[pts.length - 1]; let worst = -1, wi = 0;
+        for (let i = 1; i < pts.length - 1; i++) { const u = (pts[i].t - a.t) / Math.max(1e-9, z.t - a.t), d = Math.abs(pts[i].c - (a.c + (z.c - a.c) * u)); if (d > worst) { worst = d; wi = i; } }
+        if (worst <= tol) return [a, z]; return cpSimplify(pts.slice(0, wi + 1), tol).slice(0, -1).concat(cpSimplify(pts.slice(wi), tol));
+    }
     // the song with only pattern i, placed once (to listen to a pattern on its own)
     const cpPatternSong = (pr, i) => ({ ...pr, tracks: 1, patterns: [pr.patterns[i]], clips: [{ pat: 0, track: 0, at: 0 }] });
     // a single note on an instrument, as a one-bar MIDI file (to hear what is being placed)
@@ -1414,7 +1493,7 @@
         for (const d of chunks) { bytes.push(0x4d, 0x54, 0x72, 0x6b); u32(d.length); for (const b of d) bytes.push(b); }
         return { bytes: Uint8Array.from(bytes), bars };
     }
-    if (typeof module !== 'undefined') module.exports = { cpNew, cpPattern, cpFix, cpIsDrums, cpPatLen, cpClipLen, cpClipEnd, cpNoteAt, cpAddNote, cpRemoveNotes, cpMoveNotes, cpResizeNotes, cpCopyNotes, cpPasteNotes, cpAddPattern, cpDeletePattern, cpDuplicatePattern, cpClearOverlaps, cpPlaceClip, cpClipAt, cpMoveClips, cpResizeClips, cpCopyClips, cpPasteClips, cpSongSteps, cpMidi, cpPatternSong, cpAuditionMidi, CP_EASES, cpEase, cpSlideAt, cpSlideAdd, cpSlideRemove, CP_STEPS, CP_BEAT, edMoveSpot, edSpawnPoint, edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
+    if (typeof module !== 'undefined') module.exports = { cpNew, cpPattern, cpFix, cpIsDrums, cpPatLen, cpClipLen, cpClipEnd, cpNoteAt, cpAddNote, cpRemoveNotes, cpMoveNotes, cpResizeNotes, cpCopyNotes, cpPasteNotes, cpAddPattern, cpDeletePattern, cpDuplicatePattern, cpClearOverlaps, cpPlaceClip, cpClipAt, cpMoveClips, cpResizeClips, cpCopyClips, cpPasteClips, cpSongSteps, cpMidi, cpPatternSong, cpAuditionMidi, cpParseMidi, cpImportMidi, cpSimplify, cpGmDrum, cpGmProgram, CP_EASES, cpEase, cpSlideAt, cpSlideAdd, cpSlideRemove, CP_STEPS, CP_BEAT, edMoveSpot, edSpawnPoint, edAddPetNpc, edSetSpecies, edAddSpecies, edCopyObjects, edPasteObjects, edLayoutText, edBoxFor, edTextUses, canonAudioId, AUDIO_KINDS, AUDIO_FIELDS, audioSlug, edAudioId, edAudioAdd, edAudioSet, edAudioDelete, romAudioId, packRGBA, unpackRGBA, fillRegion, lineCells, brushCells, rectCells, flipArr, resizeArr, colorsOf, maskFromRGBA, collisionLayer, edSetAreaLook, edSetAreaField, edAddObjTypeFull, edSetShadow, nextSlot, EDFILE, wordToRgb, wordToRgbRound, rgbToWord, paletteSet, paletteWords, edSavePalette, edDeletePalette, offeredIds, SPECIES, orderMods, buildWorld, edMoveObject, edPatchObject, edDeleteObject, edAddObject, edPaint, edSetText, edAddObjType, edMoveNpc, edDeleteNpc, edAddNpc, edNewArea, edAddExit, edRemoveExit, find, TABLES, TABLE_TYPES, edRowAdd, edRowPatch, edRowRemove, edRowRestore, edSetNpcFields, edSetNpcDialogue, edSetPool, edSetGifts, edText, edSetSideQuest, edDeleteSideQuest, edSetItem, edSetItemIcon, edAddItem, edRemoveItem, edRestoreItem, edSetObjectScene };
   </script>
 
   <script id="sprite">
@@ -3743,6 +3822,7 @@ camera.zoom(${zm}, ${n})` : '') + `
         if (!CP.pr) CP.pr = cpNew('my_song'); $('cp').hidden = false; cpRender(); cpList();
         setTimeout(() => { document.querySelector('.cproll').scrollTop = (107 - 76) * RH; }, 0);
       }
+      function cpScrollToNotes() { const pat = cpPat(), box = document.querySelector('.cproll'); if (!pat.notes.length || cpIsDrums(pat)) return; const mid = pat.notes.reduce((a, n) => a + n.p, 0) / pat.notes.length; box.scrollTop = Math.max(0, (107 - mid) * RH - box.clientHeight / 2); }
       function cpRender() {
         const pr = CP.pr; if (CP.sel >= pr.patterns.length) CP.sel = 0; $('cpName').value = pr.name; $('cpBpm').value = pr.bpm; $('cpLoop').checked = pr.loop; $('cpLen').value = CP.len; $('cpVel').value = CP.vel; $('cpSnap').innerHTML = SNAPS.map(([k, n]) => `<option value="${k}"${k === CP.snapKey ? ' selected' : ''}>${n}</option>`).join('');
         const bars = p => cpPatLen(p) / CP_STEPS;
@@ -3930,7 +4010,7 @@ camera.zoom(${zm}, ${n})` : '') + `
           return;
         }
         if (d.kind === 'mv' && !d.moved && d.cv === 'roll') { CP.len = d.hit.l; CP.vel = d.hit.v || 100; $('cpLen').value = CP.len; $('cpVel').value = CP.vel; } // a click on a note: its length is what new notes get
-        else if (d.kind === 'mv' && !d.moved && d.cv === 'pl') { CP.sel = d.hit.pat; CP.selNotes.clear(); cpRender(); }
+        else if (d.kind === 'mv' && !d.moved && d.cv === 'pl') { CP.sel = d.hit.pat; CP.selNotes.clear(); cpRender(); cpScrollToNotes(); }
         if (d.moved || d.dragged || d.n > 1) cpDirty();
         cpRender();
       });
@@ -3947,7 +4027,7 @@ camera.zoom(${zm}, ${n})` : '') + `
         else return toast(cb.kind === 'notes' ? 'Click in the piano roll to paste the notes.' : 'Click in the playlist to paste the clips.');
         cpRender(); cpDirty();
       }
-      $('cpPats').onclick = ev => { const d = ev.target.closest('.cpp'); if (d) { CP.sel = +d.dataset.i; CP.selNotes.clear(); cpRender(); } };
+      $('cpPats').onclick = ev => { const d = ev.target.closest('.cpp'); if (d) { CP.sel = +d.dataset.i; CP.selNotes.clear(); cpRender(); cpScrollToNotes(); } };
       $('cpPatAdd').onclick = () => { CP.sel = cpAddPattern(CP.pr, cpPat().inst); CP.selNotes.clear(); cpRender(); cpDirty(); };
       $('cpPatDup').onclick = () => { CP.sel = cpDuplicatePattern(CP.pr, CP.sel); CP.selNotes.clear(); cpRender(); cpDirty(); };
       $('cpPatDel').onclick = () => { if (!cpDeletePattern(CP.pr, CP.sel)) return toast('A song needs at least one pattern.'); CP.sel = Math.max(0, CP.sel - 1); CP.selNotes.clear(); CP.selClips.clear(); cpRender(); cpDirty(); };
@@ -3966,7 +4046,7 @@ camera.zoom(${zm}, ${n})` : '') + `
       $('cpUp').onclick = () => { document.querySelector('.cproll').scrollTop -= 12 * RH; };
       $('cpDown').onclick = () => { document.querySelector('.cproll').scrollTop += 12 * RH; };
       $('cpTrAdd').onclick = () => { if (CP.pr.tracks < 12) { CP.pr.tracks++; cpDrawPl(); cpDirty(); } };
-      const cpLoad = pr => { CP.pr = cpFix(pr); CP.sel = 0; CP.selNotes.clear(); CP.selClips.clear(); CP.dirty = false; $('cpStat').textContent = ''; cpStop(); cpRender(); };
+      const cpLoad = pr => { CP.pr = cpFix(pr); CP.sel = 0; CP.selNotes.clear(); CP.selClips.clear(); CP.dirty = false; $('cpStat').textContent = ''; cpStop(); cpRender(); cpScrollToNotes(); };
       $('cpNew').onclick = () => { if (CP.dirty && !confirm('Start a new song? What you changed since saving is lost.')) return; cpLoad(cpNew('my_song')); };
       const cpHeads = () => [$('cpRollHead'), $('cpPlHead')];
       function cpStop() { if (CP.snd) { try { CP.snd.stop(); } catch (e) { /* over */ } CP.snd = null; } $('cpPlay').textContent = '▶ Song'; $('cpPlayPat').textContent = '▶ Pattern'; cpHeads().forEach(h => { h.style.display = 'none'; }); }
@@ -4019,7 +4099,21 @@ camera.zoom(${zm}, ${n})` : '') + `
         const file = ev.target.value; if (!file) return; if (CP.dirty && !confirm('Open another song? What you changed since saving is lost.')) { ev.target.value = ''; return; }
         try { const f = await auFileOf(S.cur, file); cpLoad(JSON.parse(await f.text())); } catch (e) { toast('Could not open it: ' + e.message); } ev.target.value = '';
       };
-      $('auComposer').onclick = cpOpenUi;
+      // ---- remixing: the game's songs (and any .mid) taken apart into patterns on a playlist ----
+      function cpFillImport() { const sel = $('cpImport'); sel.innerHTML = '<option value="">Remix a game song…</option>' + ((S.W && S.W.audioInfo.songs) || []).map(e => { const n = e.id.split('/').pop(); return `<option value="${n}">Song ${n}${e.name ? ': ' + esc(e.name) : ''}${e.menu ? ' (the menu)' : e.zones && e.zones.length ? ' (zone ' + e.zones.join(', ') + ')' : ''}</option>`; }).join(''); }
+      async function cpImportBytes(bytes, name) {
+        if (CP.dirty && !confirm('Replace this song? What you changed since saving is lost.')) return;
+        try {
+          const { pr, info } = cpImportMidi(bytes, { chunkBars: +$('cpChunk').value, name }); cpLoad(pr); CP.dirty = true;
+          toast(`Imported ${info.notes} notes into ${info.patterns} patterns on ${info.tracks} tracks${info.drumsLeftOut ? ` (${info.drumsLeftOut} drum notes with no ROM drum left out)` : ''}${info.bendNotes ? `; ${info.bendNotes} bent notes became slides` : ''}. Each channel is cut into patterns of the bars you chose (the same bars share one); loudness is folded into velocity, panning is not kept.`);
+        } catch (e) { toast('Could not import: ' + e.message); }
+      }
+      $('cpImport').onchange = async ev => {
+        const n = ev.target.value; ev.target.value = ''; if (!n) return;
+        try { const f = await getFile(S.baseDir, 'songs/song_' + n + '.mid'); await cpImportBytes(new Uint8Array(await f.arrayBuffer()), 'remix_song_' + n); } catch (e) { toast('The game\'s songs are not in the base export: reopen the editor from the exe. (' + e.message + ')'); }
+      };
+      $('cpImportFile').onchange = async ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) await cpImportBytes(new Uint8Array(await f.arrayBuffer()), audioSlug(f.name.replace(/\.[^.]*$/, '')) || 'imported'); };
+      $('auComposer').onclick = () => { cpFillImport(); cpOpenUi(); };
       requestAnimationFrame(frame);
       window.GE = S; // for debugging in the console
     })();
