@@ -560,6 +560,7 @@ int runEditorServer(const std::string &romPath)
     }
     const std::string url = "http://127.0.0.1:" + std::to_string(sv.port) + "/" + sv.token + "/";
     std::printf("Editor: %s\nMods:   %s\nYour browser should open now. Close this window to stop the editor.\n", url.c_str(), fs::absolute(sv.modsDir).string().c_str());
+    std::fflush(stdout);
 #ifdef _WIN32
     if (!std::getenv("GP_EDITOR_NOBROWSER")) // (the tests)
         ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
