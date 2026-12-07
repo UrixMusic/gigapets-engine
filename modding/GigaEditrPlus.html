@@ -1407,7 +1407,8 @@
             for (const [k, list] of [...parts].sort((a, b) => a[0] - b[0])) {
                 const shifted = list.map(n => ({ ...n, s: Math.round((n.s - k * chunk) * CP_TICKS) / CP_TICKS })), key = g.inst + '|' + JSON.stringify(shifted); let idx = seen.get(key);
                 if (idx === undefined) { idx = pr.patterns.length; seen.set(key, idx); pr.patterns.push({ name: label + (chunk ? ' ' + (pr.patterns.filter(q => q.name.startsWith(label)).length + 1) : ''), inst: g.inst, notes: shifted }); }
-                const clip = { pat: idx, track: ti, at: k * chunk }; if (chunk) clip.len = Math.min(chunk, Math.max(CP_STEPS, Math.ceil((endStep - k * chunk) / CP_STEPS) * CP_STEPS)); pr.clips.push(clip);
+                // a note that rings past the cut keeps sounding: its clip reaches over the next one
+                const clip = { pat: idx, track: ti, at: k * chunk }; if (chunk) clip.len = Math.min(Math.max(chunk, cpPatLen(pr.patterns[idx])), Math.max(CP_STEPS, Math.ceil((endStep - k * chunk) / CP_STEPS) * CP_STEPS)); pr.clips.push(clip);
             }
         });
         pr.tracks = Math.max(4, Math.min(16, lanes.length));

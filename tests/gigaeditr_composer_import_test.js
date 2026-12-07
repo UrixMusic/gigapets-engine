@@ -23,7 +23,7 @@ for (const f of fs.readdirSync(dir).filter(x => /^song_\d+\.mid$/.test(x))) {
     const { pr, info } = G.cpImportMidi(bytes, { chunkBars, name: f });
     const out = G.cpMidi(pr); assert(out.bytes, f + ': ' + out.error);
     const a = notesOf(bytes, true), b = notesOf(out.bytes, false);
-    if (chunkBars === 0) assert.deepStrictEqual(b, a, f + ': the notes differ after the round trip');
+    if (chunkBars >= 0) assert.deepStrictEqual(b, a, f + ': the notes differ after the round trip');
     else { assert.strictEqual(b.length, a.length, f + ' (chunks): note count'); { const d = l => l.map(x => x.split('|').filter((_, i) => i !== 1).join('|')).sort(); assert.deepStrictEqual(d(b), d(a), f + ' (chunks): starts and pitches'); } }
     assert(pr.patterns.length >= 1 && info.notes > 0);
   }
