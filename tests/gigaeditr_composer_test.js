@@ -41,7 +41,7 @@ check('copy and paste notes keep their shape', () => {
   const p = G.cpPattern(1), ns = [G.cpAddNote(p, 4, 60, 2), G.cpAddNote(p, 8, 67, 1)], cb = G.cpCopyNotes(ns), made = G.cpPasteNotes(p, cb, 20, 50);
   assert.deepStrictEqual(made.map(n => [n.s, n.p, n.l]), [[20, 43, 2], [24, 50, 1]]); assert.strictEqual(G.cpCopyNotes([]), null);
 });
-check('a clip follows its pattern, or is stretched; placing replaces what is under it', () => {
+check('a clip follows its pattern, or is made longer; placing replaces what is under it', () => {
   const pr = G.cpNew(); pr.clips = []; const b = G.cpAddPattern(pr, 'drums'); G.cpAddNote(pr.patterns[b], 20, 0, 1);
   const c1 = G.cpPlaceClip(pr, b, 0, 0); assert.strictEqual(G.cpClipLen(pr, c1), 32);
   const c2 = G.cpPlaceClip(pr, 0, 0, 16); assert.deepStrictEqual(pr.clips, [c2]); // the long clip was under it
@@ -61,18 +61,18 @@ check('an older file is brought up to date', () => {
   const pr = G.cpFix({ name: 'o', bpm: 120, loop: true, tracks: 2, patterns: [{ name: 'a', inst: 'i1', bars: 2, notes: [] }], clips: [{ pat: 0, track: 0, bar: 3 }] });
   assert.deepStrictEqual(pr.clips, [{ pat: 0, track: 0, at: 48, len: 32 }]); assert(!('bars' in pr.patterns[0]));
 });
-check('the MIDI file: tracks, channels, names, loop marker, a stretched clip repeats and cuts', () => {
+check('the MIDI file: tracks, channels, names, loop marker, a longer clip adds nothing, a shorter one cuts', () => {
   const pr = G.cpNew('sample'); pr.bpm = 100; pr.clips = []; const lead = pr.patterns[0]; lead.inst = 'i4';
   [[0, 60], [4, 64], [8, 67], [12, 72]].forEach(([s, p]) => G.cpAddNote(lead, s, p, 4));
   const dr = G.cpAddPattern(pr, 'drums'); [0, 4, 8, 12].forEach(s => G.cpAddNote(pr.patterns[dr], s, 1, 1)); [2, 6, 10, 14].forEach(s => G.cpAddNote(pr.patterns[dr], s, 0, 1)); G.cpAddNote(pr.patterns[dr], 4, 3, 1);
   const m = G.cpAddPattern(pr, 'mymod:instrument/harp'); G.cpAddNote(pr.patterns[m], 0, 48, 16);
-  G.cpPlaceClip(pr, 0, 0, 0, 32); G.cpPlaceClip(pr, dr, 1, 0, 32); G.cpPlaceClip(pr, m, 2, 16, 8); // lead twice, drums twice, the harp note cut to half a bar
+  G.cpPlaceClip(pr, 0, 0, 0, 32); G.cpPlaceClip(pr, dr, 1, 0, 32); G.cpPlaceClip(pr, m, 2, 16, 8); // the long clips only have room after their notes; the harp note is cut to half a bar
   const r = G.cpMidi(pr); assert(r.bytes, r.error); assert.strictEqual(r.bars, 2);
   const f = readMidi(r.bytes); assert.strictEqual(f.fmt, 1); assert.strictEqual(f.div, 480); assert.strictEqual(f.tracks.length, 4);
   assert.strictEqual(f.tracks[0].tempo, 600000); assert.deepStrictEqual(f.tracks[0].markers, [[2 * 16 * 120, 'loop end']]);
   const [, a, d, h] = f.tracks; assert(/\[i4\]$/.test(a.name)); assert.strictEqual(d.name, 'Drums'); assert.strictEqual(h.name, '[mymod:instrument/harp]');
   assert(a.notes.every(n => n[2] === 0)); assert(d.notes.every(n => n[2] === 9)); assert(h.notes.every(n => n[2] === 1));
-  assert.strictEqual(a.notes.filter(n => n[1]).length, 8); assert.strictEqual(d.notes.filter(n => n[1]).length, 18);
+  assert.strictEqual(a.notes.filter(n => n[1]).length, 4); assert.strictEqual(d.notes.filter(n => n[1]).length, 9);
   assert.deepStrictEqual(a.notes[0], [0, true, 0, 60, 100]); assert.deepStrictEqual(a.notes[1], [4 * 120, false, 0, 60, 0]);
   assert.deepStrictEqual(h.notes, [[16 * 120, true, 1, 48, 100], [24 * 120, false, 1, 48, 0]]);
   if (process.argv[2]) fs.writeFileSync(process.argv[2], r.bytes);
