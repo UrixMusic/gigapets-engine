@@ -21,6 +21,7 @@ extern "C"
 #include <map>
 #include <set>
 #include <string>
+#include <variant>
 #include <vector>
 #include "../engine/audio/audio_registry.hpp" // a mod's sound and music ids
 #include "../engine/input/mouse_state.hpp"    // input.mouse() / ctx.mouse
@@ -80,6 +81,12 @@ namespace gp
         std::function<bool(const std::string &textId, const SayVars &vars)> say;
         // text.get(textId, vars): the text as a string, with {names} filled and the pet's name in; false for an unknown text id
         std::function<bool(const std::string &textId, const SayVars &vars, std::string &out)> textGet;
+        // db.item / npc / area / species (id) and db.list(kind): what the game's data says (the records, not the live state). dbGet fills the fields of one
+        // record (false for an unknown id), dbList gives every id of a kind (empty for an unknown kind). Kinds: "item", "npc", "area", "species".
+        using DbValue = std::variant<long long, bool, std::string>;
+        using DbRow = std::vector<std::pair<std::string, DbValue>>;
+        std::function<bool(const std::string &kind, const std::string &id, DbRow &out)> dbGet;
+        std::function<std::vector<std::string>(const std::string &kind)> dbList;
         // ask(textId, vars): queue a yes/no question after any queued say() boxes. Returns false for a text id the db doesn't know
         // (nothing is shown). `answer(true)` for Yes, `answer(false)` for No is called when the player chooses; the host then
         // carries the waiting script on.
@@ -320,6 +327,11 @@ namespace gp
             bind("player", "setFlag", l_pSetFlag);
             bind("tutorial", "once", l_tutorialOnce);
             bind("text", "get", l_textGet);
+            bind("db", "item", l_dbItem);
+            bind("db", "npc", l_dbNpc);
+            bind("db", "area", l_dbArea);
+            bind("db", "species", l_dbSpecies);
+            bind("db", "list", l_dbList);
             bind("player", "care", l_pCare);
             bind("player", "adjustCare", l_pAdjustCare);
             bind("player", "personality", l_pPersonality);
@@ -4201,6 +4213,53 @@ namespace gp
                 h.sayPortrait_.clear();
             }
             lua_pushboolean(L, shown);
+            return 1;
+        }
+        static int dbGetImpl(lua_State *L, const char *kind)
+        {
+            ScriptHost &h = self(L);
+            const char *id = luaL_checkstring(L, 1);
+            ScriptApi::DbRow row;
+            if (!h.api_.dbGet || !idCharsOk(id) || !h.api_.dbGet(kind, id, row))
+            {
+                lua_pushnil(L);
+                return 1;
+            }
+            lua_createtable(L, 0, int(row.size()));
+            for (const auto &kv : row)
+            {
+                if (const long long *n = std::get_if<long long>(&kv.second))
+                    lua_pushinteger(L, lua_Integer(*n));
+                else if (const bool *b = std::get_if<bool>(&kv.second))
+                    lua_pushboolean(L, *b);
+                else
+                    lua_pushstring(L, std::get<std::string>(kv.second).c_str());
+                lua_setfield(L, -2, kv.first.c_str());
+            }
+            return 1;
+        }
+        // db.item(itemId) -> { id, mod, name, plural, type, price, maxQty } (name and plural are the texts, not text ids), or nil for an unknown item. The data as it is after every mod.
+        static int l_dbItem(lua_State *L) { return dbGetImpl(L, "item"); }
+        // db.npc(npcId) -> { id, mod, name, area (an area id), x, y, stationary, species, halos, pitchforks, stars, lightbulbs, befriendOdds, questMin, questMax }, or nil. Where it starts, not where it is now (npc.info has that).
+        static int l_dbNpc(lua_State *L) { return dbGetImpl(L, "npc"); }
+        // db.area(areaId) -> { id, mod, name, width, height (pixels), diggable, music, objects }, or nil for an unknown area.
+        static int l_dbArea(lua_State *L) { return dbGetImpl(L, "area"); }
+        // db.species(speciesId) -> { id, mod, defaultPalette, ownIllness, health, hunger, happiness, cleanliness, tiredness (what a new pet starts with), moneyMin, moneyMax, starterRoom }, or nil.
+        static int l_dbSpecies(lua_State *L) { return dbGetImpl(L, "species"); }
+        // db.list(kind) -> { id, ... } every id of that kind: "item", "npc", "area" or "species" (the game's and every mod's). Any other kind is an error.
+        static int l_dbList(lua_State *L)
+        {
+            ScriptHost &h = self(L);
+            const std::string kind = luaL_checkstring(L, 1);
+            if (kind != "item" && kind != "npc" && kind != "area" && kind != "species")
+                return luaL_argerror(L, 1, "the kind must be \"item\", \"npc\", \"area\" or \"species\"");
+            const std::vector<std::string> ids = h.api_.dbList ? h.api_.dbList(kind) : std::vector<std::string>{};
+            lua_createtable(L, int(ids.size()), 0);
+            for (size_t i = 0; i < ids.size(); ++i)
+            {
+                lua_pushstring(L, ids[i].c_str());
+                lua_rawseti(L, -2, lua_Integer(i + 1));
+            }
             return 1;
         }
         // text.get(textId [, vars]) -> the text as a string ({names} filled, the pet's name in), or nil for an unknown id

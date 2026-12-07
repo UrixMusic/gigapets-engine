@@ -450,6 +450,23 @@ int main()
         gp::HookTargets targets;
         CHECK(gp::validateHooks(h, targets).empty());
     }
+    { // db.item / npc / area / species and db.list: the game's records as tables
+        gp::ScriptHost h;
+        h.api().dbGet = [&](const std::string &kind, const std::string &id, gp::ScriptApi::DbRow &row) {
+            if (kind == "item" && id == "base:item/1")
+            {
+                row.emplace_back("name", std::string("Bone"));
+                row.emplace_back("price", 12LL);
+                row.emplace_back("stationary", true);
+                return true;
+            }
+            return false;
+        };
+        h.api().dbList = [&](const std::string &kind) { return kind == "item" ? std::vector<std::string>{"base:item/1", "base:item/2"} : std::vector<std::string>{}; };
+        CHECK(h.runString("m", "local i = db.item('base:item/1'); assert(i.name == 'Bone' and i.price == 12 and i.stationary == true); assert(db.item('base:item/9') == nil); assert(db.npc('x:y') == nil)"));
+        CHECK(h.runString("m", "local l = db.list('item'); assert(#l == 2 and l[2] == 'base:item/2'); assert(#db.list('npc') == 0)"));
+        CHECK(!h.runString("m", "db.list('colour')")); // an unknown kind is a script error
+    }
     std::printf(fails ? "script_system_test: %d failure(s)\n" : "script_system_test: all passed\n", fails);
     return fails ? 1 : 0;
 }

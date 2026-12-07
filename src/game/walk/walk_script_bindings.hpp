@@ -90,6 +90,99 @@ inline void bindScripts(WalkServices &svc)
         q.push_back({gp::fillTemplateVars(gp::fmtAll(svc.db.textOr(id), svc.player.name), vars), nullptr, svc.scripts.takeSayPortrait()});
         return true;
     };
+    // db.item / npc / area / species and db.list: the records as the game has them (after every mod)
+    api.dbGet = [&svc](const std::string &kind, const std::string &id, gp::ScriptApi::DbRow &row)
+    {
+        using gp::ScriptApi;
+        auto put = [&row](const char *k, ScriptApi::DbValue v) { row.emplace_back(k, std::move(v)); };
+        auto text = [&svc](const std::string &t) { return t.empty() || !svc.db.hasText(t) ? std::string() : svc.db.textOr(t); };
+        const std::string mod = id.substr(0, id.find(':'));
+        if (kind == "item")
+        {
+            const gp::ItemDef *it = svc.db.item(id);
+            if (!it)
+                return false;
+            put("id", it->id);
+            put("mod", mod);
+            put("name", text(it->name));
+            put("plural", text(it->plural));
+            put("type", (long long)it->type);
+            put("price", (long long)it->price);
+            put("maxQty", (long long)it->maxQty);
+            return true;
+        }
+        if (kind == "npc")
+        {
+            const gp::NpcDef *n = svc.db.npc(id);
+            if (!n)
+                return false;
+            const gp::AreaDef *a = svc.db.areaByLegacy(n->area);
+            put("id", n->id);
+            put("mod", mod);
+            put("name", text(n->nameText));
+            put("area", a ? a->id : std::string());
+            put("x", (long long)n->x);
+            put("y", (long long)n->y);
+            put("stationary", n->stationary);
+            put("species", n->speciesId);
+            put("halos", (long long)n->halos);
+            put("pitchforks", (long long)n->pitchforks);
+            put("stars", (long long)n->stars);
+            put("lightbulbs", (long long)n->lightbulbs);
+            put("befriendOdds", (long long)n->befriendOdds);
+            put("questMin", (long long)n->questMin);
+            put("questMax", (long long)n->questMax);
+            return true;
+        }
+        if (kind == "area")
+        {
+            const gp::AreaDef *a = svc.db.area(id);
+            if (!a)
+                return false;
+            put("id", a->id);
+            put("mod", mod);
+            put("name", text(a->name));
+            put("width", (long long)a->widthPx());
+            put("height", (long long)a->heightPx());
+            put("diggable", a->diggable);
+            put("music", (long long)a->music);
+            put("objects", (long long)a->objects.size());
+            return true;
+        }
+        const gp::SpeciesDef *s = svc.db.species(id);
+        if (!s)
+            return false;
+        put("id", s->id);
+        put("mod", mod);
+        put("defaultPalette", (long long)s->defaultPalette);
+        put("ownIllness", (long long)s->ownIllness);
+        put("health", (long long)s->startHealth);
+        put("hunger", (long long)s->startHunger);
+        put("happiness", (long long)s->startHappiness);
+        put("cleanliness", (long long)s->startCleanliness);
+        put("tiredness", (long long)s->startTiredness);
+        put("moneyMin", (long long)s->startMoneyMin);
+        put("moneyMax", (long long)s->startMoneyMax);
+        put("starterRoom", s->starterRoom);
+        return true;
+    };
+    api.dbList = [&svc](const std::string &kind)
+    {
+        std::vector<std::string> out;
+        if (kind == "item")
+            for (const gp::ItemDef &i : svc.db.items())
+                out.push_back(i.id);
+        else if (kind == "npc")
+            for (const gp::NpcDef *n : svc.db.allNpcs())
+                out.push_back(n->id);
+        else if (kind == "area")
+            for (const auto &kv : svc.db.allAreas())
+                out.push_back(kv.first);
+        else if (kind == "species")
+            for (const gp::SpeciesDef *s : svc.db.allSpecies())
+                out.push_back(s->id);
+        return out;
+    };
     api.textGet = [&svc](const std::string &id, const gp::ScriptApi::SayVars &vars, std::string &out)
     {
         if (!svc.db.hasText(id))
