@@ -8,7 +8,7 @@ It is also not sandboxed at all. That is why it never loads without the player s
 
 There are two ways to name the function to replace:
 
-- **Typed (`GP_HOOK`, recommended).** You write `&gp::clearFrame` and the compiler checks your replacement's signature against it. No mangled names. See "A typed mod".
+- **Typed (`GP_HOOK_FN` with a generated tag, recommended).** You write `gp::GpFn_clearFrame` and the compiler checks your replacement's signature against it. No mangled names to find. See "A typed mod".
 - **By mangled name (`api->detour`).** A string such as `"_ZN2gp10clearFrameEP12SDL_Renderer"`. It needs no import library and no declarations, and it never checks the signature. It is what the first example below uses.
 
 ## A first native mod
@@ -43,38 +43,52 @@ extern "C" __declspec(dllexport) void gp_mod_init(const GpNativeApi *api)
 
 ## A typed mod
 
-`modding/examples/native_typed/` does the border colour again, with `GP_HOOK`:
+`modding/examples/native_typed/` does the border colour again, with a **generated tag** for the function:
 
 ```cpp
 #include <SDL.h>
-#include "mods/native_hooks.hpp"                // GP_HOOK, GP_ORIGINAL, GP_NATIVE_MOD
-
-namespace gp { void clearFrame(SDL_Renderer *ren); }    // declared here, NOT #included (see below)
+#include "mods/native_hooks.hpp"                // GP_HOOK_FN, GP_ORIGINAL_FN, GP_NATIVE_MOD
+#include "mods/native_decls.hpp"                // generated: a tag for each engine function (gp::GpFn_clearFrame ...)
 
 static void myClear(SDL_Renderer *ren)
 {
-    // ... draw the border your way, or call the game's:  GP_ORIGINAL(&gp::clearFrame)(ren);
+    // ... draw the border your way, or call the game's:  GP_ORIGINAL_FN(gp::GpFn_clearFrame)(ren);
 }
 
 GP_NATIVE_MOD(api)                              // = the version marker and gp_mod_init, with the api in hand
 {
-    api->log(GP_HOOK(&gp::clearFrame, myClear) ? "hooked" : "could not hook");
+    api->log(GP_HOOK_FN(gp::GpFn_clearFrame, myClear) ? "hooked" : "could not hook");
 }
 ```
 
-- `GP_HOOK(&target, replacement)` replaces the function. The replacement must have the **same signature**; a mismatch is a compile error, not a crash.
-- `GP_ORIGINAL(&target)` is the game's own version, with the right type. Two mods that replace the same function chain, as with `detour`.
-- A **member function** is replaced by a free function that takes the object first: `static void myDrawEvent(WorldDraw *self, const gp::WorldItem &e, float x, float y)` replaces `WorldDraw::drawEvent(const gp::WorldItem &, float, float)`. A `const` member takes `const WorldDraw *`.
-- An **overloaded** function needs a cast to say which one: `static_cast<void (WorldDraw::*)(int, float)>(&WorldDraw::drawShadow)`.
-- Build it against the import library (see "Building against the game"), so that `&gp::clearFrame` is the game's function.
+`src/mods/native_decls.hpp` is made by `python tools/gen_native_decls.py` (or `make decls`) from the headers under `src/` and the symbols the exe really exports. For each function it holds a **tag**: the mangled name, checked against the exe, and the exact signature as a function pointer type. So:
 
-### Declare what you hook; do not include its header
+- **No mangled names to find or type.** The generator found them, and only functions the game really has get a tag.
+- **The signature is checked.** `GP_HOOK_FN(tag, replacement)` is a compile error if `replacement` does not have the tag's type. `GP_ORIGINAL_FN(tag)` is the game's own version, with the right type. Two mods that replace the same function chain, as with `detour`.
+- **Use it with the engine's own headers.** The tags define no class and no function, so you include the engine headers whose types you need (the fields of `gp::WorldItem`, say) first, then `native_decls.hpp`, and the two never clash.
+- **A tag is named `GpFn_<Class>_<function>` and sits in the function's own namespace**: `gp::GpFn_clearFrame`, `GpFn_WorldDraw_drawEvent` (a global class). A member function takes the object first: `static void myDrawEvent(WorldDraw *self, const gp::WorldItem &e, float x, float y)`; a `const` member takes `const WorldDraw *`. An overload gets a numeric suffix (`..._2`); read the generated file to see which is which.
+- **No import library is needed.** The tag carries the name; the mod looks the function up when the game loads it, so it also works with a differently named exe.
 
-Much of the game is written inline in headers (a member function defined inside its class is one). A mod that includes such a header gets **its own copy** of the function, and `&gp::clearFrame` would be that copy: hooking it would change nothing the game runs. `GP_HOOK` notices (the address is inside your dll, not the game's), refuses, and says so in the log. So write the function's declaration yourself, without a body, with the same signature, as above. Types (structs, enums) can still come from the engine's headers: only functions are the problem.
+Run the generator again after the engine changes: the tags follow the source, and a function that is gone just has no tag, so the mod stops compiling instead of crashing.
+
+### What the generator leaves out
+
+Templates, virtual functions, operators, constructors, functions that return `auto` with a value (the type cannot be told without compiling the engine), anything that names a type nested in a class, and anything whose parameter types it cannot spell. The list, by reason, is printed when it runs. For those, use `api->detour` by name, or `GP_HOOK` below.
+
+### Without the generated file: `GP_HOOK`
+
+`GP_HOOK(&target, replacement)` takes the function's **address**, so the mod needs a bare declaration of it, and the game's import library:
+
+```cpp
+namespace gp { void clearFrame(SDL_Renderer *ren); }    // declared here, NOT #included
+GP_HOOK(&gp::clearFrame, myClear);
+```
+
+Declare it yourself and **do not include the header that defines it**. Much of the game is written inline in headers (a member function defined inside its class is one), and a mod that includes such a header gets its own copy of the function: `&gp::clearFrame` would be that copy, and hooking it would change nothing the game runs. `GP_HOOK` notices (the address is inside your dll, not the game's), refuses, and says so in the log. Link the dll against the import library the `NATIVE=1` build writes (see "Building against the game"). A member function is replaced by a free function that takes the object first, and an overloaded one needs a cast: `static_cast<void (WorldDraw::*)(int, float)>(&WorldDraw::drawShadow)`. This is the way when you have no generated file; the tags are easier and do not mind the headers.
 
 ### What a typed hook cannot do
 
-- Replace a function the compiler inlined everywhere; it has no address. The release build is made with `-fno-inline` for this, with the exceptions listed under "Building against the game".
+- Replace a function the compiler inlined everywhere; it has no address and no symbol. The release build is made with `-fno-inline` for this, with the exceptions listed under "Building against the game".
 - Reach a lambda or a local function (such as the one that draws a thing through its shader in `drawFrame`). Replace a function that calls it, or one it calls.
 - Tell you a struct's layout changed. Types come from the headers you build against, so rebuild after the engine changes (the version number below refuses a dll built for another version).
 
@@ -97,7 +111,7 @@ Tested by holding the right button toward a door: the pet walked out of its home
 | Call | What it does |
 |---|---|
 | `detour(symbol, replacement, &original)` | Replace the function with this **mangled name**. `original` becomes a pointer to the game's own version, so your function can call it, change its arguments, or ignore it. Returns false (and logs) if there is no such function. |
-| `detour_at(entry, replacement, &original)` | The same, for a function whose address you have. `GP_HOOK` calls this; you rarely do. (Added after `log`: a dll built before it still loads.) |
+| `detour_at(entry, replacement, &original)` | The same, for a function whose address you have. `GP_HOOK` calls this; you rarely do. (`GP_HOOK_FN` uses `detour` with the name from the tag.) (Added after `log`: a dll built before it still loads.) |
 | `symbol(name)` | The address of any function or variable the game exports, or null. |
 | `log(text)` | Writes to the game's log, tagged with the mod. |
 
@@ -106,7 +120,7 @@ Find a function's mangled name with `nm build/gigapets-native.exe | grep sickBub
 ## Building against the game
 
 - Use **the same g++** as the game was built with, and the game's `src` folder as the include path. A dll built with another compiler version can disagree about the layout of standard types.
-- For `GP_HOOK`, link the dll against the **import library** the `NATIVE=1` build writes next to the exe (`build/libgigapets-release-native.a` for the release; `build/libgigapets-native.a` for the development build): `g++ -shared mod.cpp build/libgigapets-release-native.a -o mod.dll`. It names the exe (`GigaPets.exe`), so a dll linked against one build's library belongs to that build's exe name. `native_typed/native/build.bat` does this.
+- For `GP_HOOK` (not for the generated tags), link the dll against the **import library** the `NATIVE=1` build writes next to the exe (`build/libgigapets-release-native.a` for the release; `build/libgigapets-native.a` for the development build): `g++ -shared mod.cpp build/libgigapets-release-native.a -o mod.dll`. It names the exe (`GigaPets.exe`), so a dll linked against one build's library belongs to that build's exe name. `native_typed/native/build.bat` does this.
 - The game has to be built with `make NATIVE=1` (padding at the start of every function, and its symbols exported). The released game is built this way, and without inlining (`-fno-inline`), so nearly every function has an address of its own to replace.
 - The exceptions are the audio and MIDI synthesis headers, which are always optimised and may fold small helpers into their callers. A function that was inlined cannot be replaced by name; replace its caller instead.
 - Constants (`constexpr`) are baked into the code that uses them. To change one, replace the function that uses it.

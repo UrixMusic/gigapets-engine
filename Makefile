@@ -35,4 +35,7 @@ $(OBJ)/%.o: src/app/%.cpp
 -include $(OBJS:.o=.d)
 clean:
 	rm -rf build/obj build/obj-native build/obj-release build/obj-release-native
-.PHONY: all clean
+# make decls: src/mods/native_decls.hpp, a tag for each engine function a native mod can hook (reads the exe a NATIVE=1 build made; see tools/gen_native_decls.py)
+decls:
+	python tools/gen_native_decls.py $(EXE)
+.PHONY: all clean decls

@@ -13,7 +13,10 @@
 //       api->log("hooked");
 //   }
 //
-// What it needs:
+// Two ways to name the function. GP_HOOK_FN with a generated tag (further down) is the one to use: it works with the engine's headers included and cannot pick up the
+// mod's own copy of an inline function. GP_HOOK(&Class::fn, ...), described here, takes an address and so needs a bare declaration of the function instead.
+//
+// What GP_HOOK needs:
 //  * the game built with NATIVE=1 (every function has padding in front and the exe exports its symbols), and the import library that build writes
 //    (build/libgigapets*.a, see the Makefile): link the dll against it, so that `&WorldDraw::drawEvent` is the game's function and not an undefined name.
 //    (g++ -shared mod.cpp ../build/libgigapets-release-native.a -o mod.dll)
@@ -134,6 +137,31 @@ namespace gp
         }
     };
 } // namespace gp
+
+// ---- hooking by a generated tag (mods/native_decls.hpp, made by tools/gen_native_decls.py) -------------------------------------------------------------------
+// A tag holds a function's verified mangled name and its exact signature, and nothing else: no class, no function, no address. So it can be used with the engine's own
+// headers included (for the fields of the types), and a function the engine defines inline in a header cannot hand you the mod's own copy.
+//     #include "game/npc/pending_event.hpp"                 // types first
+//     #include "mods/native_decls.hpp"                       // then the tags
+//     static void myDrawEvent(WorldDraw *self, const gp::WorldItem &e, float x, float y) { GP_ORIGINAL_FN(GpFn_WorldDraw_drawEvent)(self, e, x, y); }
+//     GP_NATIVE_MOD(api) { GP_HOOK_FN(GpFn_WorldDraw_drawEvent, myDrawEvent); }
+// A replacement whose signature differs from the tag's is a compile error. This is the same as api->detour with the name looked up for you.
+namespace gp
+{
+    template <class Tag> inline bool hookFn(typename Tag::Fn replacement)
+    {
+        const GpNativeApi *api = hooks::apiSlot();
+        if (!api)
+            return false;
+        void *o = nullptr;
+        if (!api->detour(Tag::sym, reinterpret_cast<void *>(replacement), &o))
+            return false;
+        Tag::orig = reinterpret_cast<typename Tag::Fn>(o);
+        return true;
+    }
+} // namespace gp
+#define GP_HOOK_FN(tag, replacement) ::gp::hookFn<tag>(replacement)
+#define GP_ORIGINAL_FN(tag) (tag::orig)
 
 #define GP_HOOK(target, replacement) ::gp::Hook<target>::install(replacement)
 #define GP_ORIGINAL(target) (::gp::Hook<target>::orig)
