@@ -2,8 +2,8 @@
 1 ICON "assets/gigaengine.ico"
 
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION 1,4,0,0
+PRODUCTVERSION 1,4,0,0
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
@@ -11,6 +11,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "GigaEngine"
       VALUE "ProductName", "GigaEngine"
+      VALUE "ProductVersion", "1.4"
+      VALUE "FileVersion", "1.4"
       VALUE "InternalName", "GigaEngine"
       VALUE "OriginalFilename", "GigaEngine.exe"
     END

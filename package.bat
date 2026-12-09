@@ -1,7 +1,9 @@
 @echo off
-rem Builds the release and lays out dist\GigaEngine\ (zip that folder to share it).
+rem Builds the release and lays out dist\GigaEngine\ (and dist\GigaEngine-v<version>.zip).
 rem   GigaEngine\GigaEngine.exe  SDL2.dll  rom\ (empty: the player drops the ROM here)  data\ (saves, settings)  mods\
 rem   minipets\ (one .minipet file per kind)  minipet_slot\ (empty: the player copies one file in, then presses C to Zap it in)
+rem the release number: it ends up in the zip's name and in the exe's details (assets\gigaengine.rc)
+set VERSION=1.4
 set OUT=dist\GigaEngine
 if exist dist rmdir /s /q dist
 mkdir %OUT%\rom %OUT%\data %OUT%\mods %OUT%\minipets %OUT%\minipet_slot || exit /b 1
@@ -20,5 +22,5 @@ echo @start "" "%%~dp0GigaEngine.exe" --editor> %OUT%\GigaEditr.bat
 rem the modding catalog (one page: guide, Lua API, hooks, systems, data records)
 python tools\gen_modding_docs.py && copy /y modding\GigaEngine-Modding.html %OUT%\ >nul
 if exist mods\testmod rem (the test mod is not shipped)
-powershell -NoProfile -Command "Compress-Archive -Path '%OUT%' -DestinationPath dist\GigaEngine.zip -Force"
-echo Done: dist\GigaEngine.zip
+powershell -NoProfile -Command "Compress-Archive -Path '%OUT%' -DestinationPath dist\GigaEngine-v%VERSION%.zip -Force"
+echo Done: dist\GigaEngine-v%VERSION%.zip
