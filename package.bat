@@ -3,7 +3,7 @@ rem Builds the release and lays out dist\GigaEngine\ (and dist\GigaEngine-v<vers
 rem   GigaEngine\GigaEngine.exe  SDL2.dll  rom\ (empty: the player drops the ROM here)  data\ (saves, settings)  mods\
 rem   minipets\ (one .minipet file per kind)  minipet_slot\ (empty: the player copies one file in, then presses C to Zap it in)
 rem the release number: it ends up in the zip's name and in the exe's details (assets\gigaengine.rc)
-set VERSION=1.4
+set VERSION=1.3
 set OUT=dist\GigaEngine
 if exist dist rmdir /s /q dist
 mkdir %OUT%\rom %OUT%\data %OUT%\mods %OUT%\minipets %OUT%\minipet_slot || exit /b 1
