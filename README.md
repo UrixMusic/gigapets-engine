@@ -1,6 +1,6 @@
 # GigaEngine
 
-GigaEngine is an open-source engine reimplementation of the 2006 Hasbro Plug 'n' Play game "GigaPets Explorer", built to make the game moddable. It reads the game's own data from a ROM dump you provide; no game data is included here.
+GigaEngine is an open-source engine reimplementation of the 2006 Hasbro Plug 'n' Play game "GigaPets Explorer", built to make the game moddable as easily as possible. It reads the game's own data from a ROM dump you provide; no game data is included here.
 
 ## Playing
 
