@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "species": "dragon_lizard",
+  "name": "Dragon",
+  "stats": {
+    "halos": 0,
+    "pitchforks": 0,
+    "stars": 0,
+    "lightbulbs": 0
+  },
+  "money": 0,
+  "care": {
+    "health": 50,
+    "mood": 50,
+    "hygiene": 50,
+    "hunger": 50
+  },
+  "reaction": 0,
+  "items": [],
+  "ext": {}
+}

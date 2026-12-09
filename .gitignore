@@ -30,5 +30,4 @@ docs/
 exportfolder/editor_test/
 !/tests/fixtures/**/*.json
 *.dll
-/minipets/
 /anim_sheets/
