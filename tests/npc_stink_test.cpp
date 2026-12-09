@@ -55,6 +55,33 @@ int main()
         check("but a different NPC, with the pet stinky, restarts it at 1", s.count == 1 && s.lastNpc == 9);
     }
 
+    {
+        // the mini-pet branch of condition 9 and condition 10
+        auto mini = [&](StinkTransfer &s, int checks, int quests, int hygiene, MiniLink m, bool &stinks)
+        {
+            for (int i = 0; i < checks * kStinkCheckTicks; ++i)
+                stinkTransferStep(s, quests, hygiene, -1, false, m, &stinks);
+        };
+        bool st = false;
+        StinkTransfer s;
+        mini(s, 9, 10, 0x10, {true, false}, st);
+        check("a stinky pet with a clean mini-pet out: 9 checks nothing", !st && s.miniCount == 9);
+        mini(s, 1, 10, 0x10, {true, false}, st);
+        check("the 10th dirties the mini-pet and the count restarts", st && s.miniCount == 0);
+        st = false; StinkTransfer a1;
+        mini(a1, 50, 10, 0x50, {true, false}, st);
+        check("a clean pet never dirties it", !st && a1.miniCount == 0);
+        mini(a1, 50, 3, 0x10, {true, false}, st);
+        check("3 quests or fewer: never", !st && a1.miniCount == 0);
+        mini(a1, 50, 10, 0x10, {false, false}, st);
+        check("mini-pet not out: never", !st && a1.miniCount == 0);
+        StinkTransfer d; bool st2 = false;
+        mini(d, 44, 10, 0x50, {true, true}, st2);
+        check("a dirty mini-pet adds to the shared count", d.count == 44);
+        check("which dirties a clean pet on the 45th",
+              stinkTransferStep(d, 10, 0x50, -1, false, {true, true}) == StinkEvent::None && (run(d, 1, 10, 0x50, -1, false) == StinkEvent::None));
+    }
+
     std::printf(fails ? "npc_stink_test: %d failure(s)\n" : "npc_stink_test: all passed\n", fails);
     return fails ? 1 : 0;
 }

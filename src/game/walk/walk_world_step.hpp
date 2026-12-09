@@ -68,6 +68,8 @@ struct WorldStepEnv
     int&medStuckLimit;
     int&medStuckTicks;
     Minigames &minigames;
+    std::function<void()> miniPetDirtied; // the pet's smell has passed to its mini-pet
+    std::function<gp::MiniLink()> miniPetLink; // the mini-pet as the stink check sees it
     std::function<gp::NpcActor*()> nearestNpc;
     std::function<const gp::ShopEvent*()> nearestShopItem;
     bool &npcMute;
@@ -432,7 +434,7 @@ public:
             return;
         if (statsOpen)
         {
-            if (zPressed || xPressed)
+            if (zPressed || xPressed || menuPressed)
             {
                 requestScreen([&]
                               { statsOpen = false; barBusy = 0; barAnim.visible = false; });
@@ -825,8 +827,9 @@ public:
                 if (&n == talkNpc)
                     beside = &n;
             const bool roamer = beside && !beside->def->stationary; // a stationary NPC's flags are not moods
+            bool miniStinks = false;
             switch (gp::stinkTransferStep(stinkXfer, quests.counter, player.care[gp::Cleanliness], roamer ? beside->def->index : -1,
-                                          roamer && beside->stinky))
+                                          roamer && beside->stinky, miniPetLink ? miniPetLink() : gp::MiniLink{}, &miniStinks))
             {
             case gp::StinkEvent::NpcStinks:
                 beside->stinky = true;
@@ -838,6 +841,8 @@ public:
             case gp::StinkEvent::None:
                 break;
             }
+            if (miniStinks && miniPetDirtied)
+                miniPetDirtied();
         }
 
         // ---- movement + facing + walk animation ----

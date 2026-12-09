@@ -5,6 +5,7 @@
 #include "../engine/audio/audio_clip.hpp"     // reading a mod's sound files
 #include "../engine/audio/audio_registry.hpp" // the sounds and songs of the mods
 #include "../game/npc/npc_anim_ids.hpp" // a species' art and the numbers of a mod's animations
+#include "../game/minipet/minipet.hpp"   // the mini-pet species table: the `minipet` record
 #include "../content/db.hpp"
 #include "../game/items/item_use.hpp"  // itemActions(): the registry an item's use.action is checked against
 #include "../game/ui/menu_draw.hpp" // kMenuPalette
@@ -3373,9 +3374,9 @@ namespace gp
             GP_ROLE(bedGetIn); GP_ROLE(sleepCycle); GP_ROLE(bedGetOut); GP_ROLE(idleBase); GP_ROLE(idleSide); GP_ROLE(turn180); GP_ROLE(turn90);
             GP_ROLE(settled); GP_ROLE(idleFlagA); GP_ROLE(idleFlagB); GP_ROLE(callFront); GP_ROLE(callSide);
             GP_ROLE(posSide); GP_ROLE(posDown); GP_ROLE(emoSide); GP_ROLE(emoDown); GP_ROLE(shkSide); GP_ROLE(shkDown); GP_ROLE(neg1); GP_ROLE(neg2);
-            GP_ROLE(negIO); GP_ROLE(sad); GP_ROLE(bored); GP_ROLE(reactIdleSide); GP_ROLE(reactIdleDown); GP_ROLE(introSide); GP_ROLE(introDown);
+            GP_ROLE(negIO); GP_ROLE(sad); GP_ROLE(bored); GP_ROLE(refusal); GP_ROLE(reactIdleSide); GP_ROLE(reactIdleDown); GP_ROLE(introSide); GP_ROLE(introDown);
             GP_ROLE(loadPicture); GP_ROLE(trickTurnAround); GP_ROLE(trickDirectional); GP_ROLE(trickActorReaction); GP_ROLE(dig); GP_ROLE(hopIntro);
-            GP_STYLE(walkSideStyle); GP_STYLE(eatStyle); GP_STYLE(actionStyle); GP_STYLE(boredStyle); GP_STYLE(positiveStyle); GP_STYLE(idleStyle);
+            GP_STYLE(walkSideStyle); GP_STYLE(eatStyle); GP_STYLE(actionStyle); GP_STYLE(boredStyle); GP_STYLE(refusalStyle); GP_STYLE(positiveStyle); GP_STYLE(idleStyle);
             GP_STYLE(turn90Style); GP_STYLE(turn180Style); GP_STYLE(settledStyle); GP_STYLE(idleFlagAStyle); GP_STYLE(idleFlagBStyle); GP_STYLE(callStyle);
             GP_STYLE(bowlX); GP_STYLE(bowlY); GP_STYLE(bowlSlope); GP_STYLE(digDirt); GP_STYLE(idleFlagBRate); GP_STYLE(settledRate); GP_STYLE(sleepFps);
             GP_STYLE(tiredDecay); GP_STYLE(hungerDecay); GP_STYLE(thoughtDY); GP_STYLE(overheadDY); GP_STYLE(bubbleLower); GP_STYLE(bubbleRaise);
@@ -3747,6 +3748,165 @@ namespace gp
             rep.lastWriter[id] = m.id;
         }
 
+        // ---- minipet: a mini-pet species of the mod's own (pass 3: it names anims, sounds and items) ----
+        //   { type: "minipet", mode: "add", id: "mymod:minipet/fox",
+        //     based_on: "base:minipet/hamster",        // optional: start as a copy of another species
+        //     name: "Fox", palette: 520,
+        //     sounds: [a, b, glad, letdown],           // PlayMiniPetSound 0..3: two idle chatters, a find, nothing found (a number or a sound id; -1 = none)
+        //     idle: [side, up, down], walk: [side, up, down], alt: anim,   // side = facing left, drawn mirrored facing right
+        //     found: { intro: [side, vertical], main: [side, vertical], main_rate: 14 },   // the dig reactions (-1 = no reaction)
+        //     none:  { intro: [side, vertical], main: [side, vertical] },
+        //     flip_left, hover, arrow_extra, palette_cycle: { first, count }, foods: [ "base:item/71", 64 ] }
+        // An animation takes a ROM animation number or the id of a mod's anim record. Without based_on, palette, idle and walk are required.
+        // mode "patch" changes a species that is there (the ROM's eight too: "base:minipet/hamster" ...).
+        inline bool miniPetList(const ContentDB &db, const json &v, int kind, int n, int *dst, const char *what, std::string &why)
+        {
+            if (!v.is_array() || int(v.size()) != n)
+                return why = std::string("'") + what + "' must be a list of " + std::to_string(n), false;
+            int tmp[4] = {-1, -1, -1, -1};
+            for (int i = 0; i < n; ++i)
+                if (!artNumber(db, v[size_t(i)], kind, tmp[i], why))
+                    return why = std::string("'") + what + "' " + why, false;
+            for (int i = 0; i < n; ++i)
+                dst[i] = tmp[i];
+            return true;
+        }
+        inline bool fillMiniPet(const ContentDB &db, const json &rec, minipet::SpeciesData &d, std::string &why)
+        {
+            if (rec.contains("name"))
+            {
+                if (!rec["name"].is_string() || rec["name"].get<std::string>().empty() || rec["name"].get<std::string>().size() > 32)
+                    return why = "'name' must be a short text", false;
+                d.name = rec["name"].get<std::string>();
+            }
+            if (!optInt(rec, "palette", d.palette, 0, 0x7ffff, why) || !optInt(rec, "arrow_extra", d.arrowExtra, 0, 255, why) ||
+                !optBool(rec, "flip_left", d.flipLeft, why) || !optBool(rec, "hover", d.hover, why))
+                return false;
+            if (rec.contains("sounds") && !miniPetList(db, rec["sounds"], 2, 4, d.sound, "sounds", why))
+                return false;
+            if (rec.contains("idle") && !miniPetList(db, rec["idle"], 1, 3, d.idle, "idle", why))
+                return false;
+            if (rec.contains("walk") && !miniPetList(db, rec["walk"], 1, 3, d.walk, "walk", why))
+                return false;
+            if (rec.contains("alt") && !artNumber(db, rec["alt"], 1, d.alt, why))
+                return why = "'alt' " + why, false;
+            for (const char *group : {"found", "none"})
+            {
+                if (!rec.contains(group))
+                    continue;
+                const bool found = std::string(group) == "found";
+                const json &g = rec[group];
+                if (!g.is_object())
+                    return why = std::string("'") + group + "' must be an object { intro, main }", false;
+                for (auto it = g.begin(); it != g.end(); ++it)
+                {
+                    const std::string &k = it.key();
+                    if (k == "intro")
+                    {
+                        if (!miniPetList(db, it.value(), 1, 2, found ? d.foundIntro : d.noItemIntro, "intro", why))
+                            return why = std::string("'") + group + "' " + why, false;
+                    }
+                    else if (k == "main")
+                    {
+                        if (!miniPetList(db, it.value(), 1, 2, found ? d.foundMain : d.noItemMain, "main", why))
+                            return why = std::string("'") + group + "' " + why, false;
+                    }
+                    else if (k == "main_rate" && found)
+                    {
+                        if (!optInt(g, "main_rate", d.foundMainRate, 1, 60, why))
+                            return false;
+                    }
+                    else
+                        return why = "unknown field '" + k + "' in '" + group + "'", false;
+                }
+            }
+            if (rec.contains("palette_cycle"))
+            {
+                const json &c = rec["palette_cycle"];
+                if (!c.is_object())
+                    return why = "'palette_cycle' must be an object { first, count }", false;
+                for (auto it = c.begin(); it != c.end(); ++it)
+                    if (it.key() != "first" && it.key() != "count")
+                        return why = "unknown field '" + it.key() + "' in 'palette_cycle'", false;
+                if (!optInt(c, "first", d.cycleBase, 0, 0x7ffff, why) || !optInt(c, "count", d.cycleCount, 0, 256, why))
+                    return false;
+            }
+            if (rec.contains("foods"))
+            {
+                if (!rec["foods"].is_array() || rec["foods"].size() > 16)
+                    return why = "'foods' must be a list of base item ids (or item numbers)", false;
+                std::vector<int> foods;
+                for (const json &e : rec["foods"])
+                {
+                    int n = -1;
+                    if (e.is_number_integer())
+                        n = e.get<int>();
+                    else if (e.is_string())
+                        n = legacyItemNumber(e.get<std::string>());
+                    if (n < 0)
+                        return why = "'foods' takes base items (like \"base:item/71\") or item numbers; a mod's items are always offered", false;
+                    foods.push_back(n);
+                }
+                d.foods = foods;
+            }
+            return true;
+        }
+        inline void applyMiniPet(ContentDB &db, const ModManifest &m, const fs::path &file, const json &rec, ModReport &rep)
+        {
+            static const std::set<std::string> allowed{"type", "mode", "id", "based_on", "name", "palette", "sounds", "idle", "walk", "alt", "found", "none",
+                                                        "flip_left", "hover", "arrow_extra", "palette_cycle", "foods"};
+            std::string id, why;
+            auto &table = minipet::speciesTable();
+            if (rec.contains("mode") && rec["mode"].is_string() && rec["mode"].get<std::string>() == "patch")
+            {
+                for (auto it = rec.begin(); it != rec.end(); ++it)
+                    if (!allowed.count(it.key()) || it.key() == "based_on")
+                        return err(rep, file, m.id, "unknown field '" + it.key() + "' in a minipet patch");
+                if (!rec.contains("id") || !rec["id"].is_string())
+                    return err(rep, file, m.id, "record has no string 'id'");
+                id = rec["id"].get<std::string>();
+                const int at = minipet::speciesFromId(id);
+                if (at < 0)
+                    return err(rep, file, m.id, "patch '" + id + "': no such mini-pet species");
+                minipet::SpeciesData d = table[size_t(at)];
+                if (!fillMiniPet(db, rec, d, why))
+                    return err(rep, file, m.id, "'" + id + "': " + why);
+                table[size_t(at)] = d;
+                rep.lastWriter[table[size_t(at)].recordId] = m.id;
+                return;
+            }
+            if (!beginAdd(m, file, rec, rep, "minipet", allowed, [&](const std::string &i)
+                          { return minipet::speciesFromId(i) >= 0; }, id))
+                return;
+            minipet::SpeciesData d;
+            const bool clone = rec.contains("based_on");
+            if (clone)
+            {
+                const int b = rec["based_on"].is_string() ? minipet::speciesFromId(rec["based_on"].get<std::string>()) : -1;
+                if (b < 0)
+                    return err(rep, file, m.id, "'" + id + "': 'based_on' must be the id of a mini-pet species (like \"base:minipet/hamster\")");
+                d = table[size_t(b)];
+                d.raw = -1;
+            }
+            d.id = d.recordId = id;
+            if (!fillMiniPet(db, rec, d, why))
+                return err(rep, file, m.id, "'" + id + "': " + why);
+            if (!clone)
+            {
+                if (!rec.contains("palette") || !rec.contains("idle") || !rec.contains("walk"))
+                    return err(rep, file, m.id, "'" + id + "': a mini-pet with no 'based_on' needs 'palette', 'idle' and 'walk'");
+                for (int i = 0; i < 3; ++i)
+                    if (d.idle[i] < 0 || d.walk[i] < 0)
+                        return err(rep, file, m.id, "'" + id + "': 'idle' and 'walk' need an animation for each of side, up and down");
+                if (d.alt < 0)
+                    d.alt = d.idle[2];
+            }
+            if (d.name.empty())
+                d.name = id.substr(id.rfind('/') == std::string::npos ? 0 : id.rfind('/') + 1);
+            table.push_back(std::move(d));
+            rep.lastWriter[id] = m.id;
+        }
+
         // Records that others refer to are applied first, so item.json may load before text.json or anim.json
         // and still find its references (file names sort alphabetically, which used to decide this by luck).
         //   pass 0: text, anim, tileset, collision, objtype (and every file-level error)
@@ -3760,7 +3920,7 @@ namespace gp
                 return 1;
             if (t == "shop_stock")
                 return 4; // names shops, which are made in pass 3
-            return t == "spot" || t == "find" || t == "quest_spawn" || t == "gate" || t == "minigame" || t == "species" || t == "shop" || t == "side_quest" || t == "quest_type" || t == "room" ? 3 : 2; // they name areas and items, so they come last
+            return t == "spot" || t == "find" || t == "quest_spawn" || t == "gate" || t == "minigame" || t == "species" || t == "minipet" || t == "shop" || t == "side_quest" || t == "quest_type" || t == "room" ? 3 : 2; // they name areas and items, so they come last
         }
         inline constexpr int kPasses = 5;
 
@@ -3851,6 +4011,8 @@ namespace gp
                     applyShader(db, m, file, r, rep);
                 else if (type == "species")
                     applySpecies(db, m, file, r, rep);
+                else if (type == "minipet")
+                    applyMiniPet(db, m, file, r, rep);
                 else
                     err(rep, file, m.id, "unknown record type '" + type + "'");
             }
@@ -3863,6 +4025,7 @@ namespace gp
     {
         ModReport rep;
         forgetModAudio();
+        minipet::forgetModMiniPets(); // the mini-pet species of the mods, likewise
         forgetModSpecies(); // the front end and the game each load the mods: the species of a mod must not be added twice
         if (!fs::exists(modsDir))
             return rep;

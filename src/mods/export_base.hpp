@@ -1,5 +1,5 @@
 // export_base.hpp - writes the content database as plain JSON and PNG files, so a tool (the planned GigaEditr+) can show the base
-// game without having to read the ROM itself. Run it with `gigapets rom.u7 --export-base <folder>`. The folder gets:
+// game without having to read the ROM itself. Run it with `gigaengine rom.u7 --export-base <folder>`. The folder gets:
 //   base.json            areas (size, map, objects, spawn points), object types, npcs, texts, and where every picture is
 //   tilesets/*.png       one sheet per tileset, tiles in a grid 16 wide, numbered left to right then down (the mod `tileset` layout)
 //   collision/*.png      the same layout; opaque = blocked (the mod `collision` layout)
@@ -13,6 +13,7 @@
 #include "../engine/gm_map.hpp"
 #include "../engine/audio/rom_audio.hpp"
 #include "../game/npc/npc_anim_ids.hpp"
+#include "../game/minipet/minipet.hpp" // exportMiniPets
 #include "../loaders/png.hpp"
 #include "../loaders/sprite.hpp"
 #include "manifest.hpp"
@@ -159,6 +160,8 @@ namespace gp
                     oj["quest_min"] = o.questMin;
                 if (o.questMax != 0x7fffffff)
                     oj["quest_max"] = o.questMax;
+                if (o.requiresMiniPet)
+                    oj["requires_minipet"] = true;
                 objs.push_back(oj);
             }
             j["objects"] = objs;
@@ -488,6 +491,37 @@ namespace gp
         if (!f)
             return "cannot write " + (outDir / "pets.json").string();
         f << out.dump(0);
+        return {};
+    }
+
+    // Writes <outDir>/minipets.json: the ROM's eight mini-pet species as `minipet` records (what a mod copies or patches; the ids are
+    // "base:minipet/hamster" ...). { format, minipets: [ { type, id, name, palette, sounds, idle, walk, alt, found, none, flip_left, hover,
+    // arrow_extra, palette_cycle?, foods } ] }
+    inline std::string exportMiniPets(const fs::path &outDir)
+    {
+        json list = json::array();
+        for (const minipet::SpeciesData &d : minipet::baseSpecies())
+        {
+            json j = {{"type", "minipet"}, {"id", d.recordId}, {"name", d.name}, {"palette", d.palette},
+                      {"sounds", json::array({d.sound[0], d.sound[1], d.sound[2], d.sound[3]})},
+                      {"idle", json::array({d.idle[0], d.idle[1], d.idle[2]})}, {"walk", json::array({d.walk[0], d.walk[1], d.walk[2]})}, {"alt", d.alt},
+                      {"found", {{"intro", json::array({d.foundIntro[0], d.foundIntro[1]})}, {"main", json::array({d.foundMain[0], d.foundMain[1]})}, {"main_rate", d.foundMainRate}}},
+                      {"none", {{"intro", json::array({d.noItemIntro[0], d.noItemIntro[1]})}, {"main", json::array({d.noItemMain[0], d.noItemMain[1]})}}},
+                      {"flip_left", d.flipLeft}, {"hover", d.hover}, {"arrow_extra", d.arrowExtra}};
+            if (d.cycleCount > 0)
+                j["palette_cycle"] = {{"first", d.cycleBase}, {"count", d.cycleCount}};
+            json foods = json::array();
+            for (int f : d.foods)
+                foods.push_back(legacyItemId(f));
+            j["foods"] = foods;
+            list.push_back(std::move(j));
+        }
+        std::error_code ec;
+        fs::create_directories(outDir, ec);
+        std::ofstream f(outDir / "minipets.json", std::ios::binary);
+        if (!f)
+            return "cannot write " + (outDir / "minipets.json").string();
+        f << json{{"format", 1}, {"minipets", list}}.dump(1);
         return {};
     }
 
