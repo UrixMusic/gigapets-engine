@@ -8,8 +8,8 @@
 //   right  (199,0xdc;          unknown: tile 0x5f)                 Right = trick 3
 // A known trick's icon comes from the RAM table at 0x20ae (3 sprites per species, read in MAME). Z, X and Enter close the
 // panel (click 0x59). Choosing a trick the pet has not learned runs activity 0x14: a question bubble (10), half a second,
-// then bubble 9. Choosing a learned one runs activity 0xd, the pet performing it (trick_showcase.hpp), unless the prize roll
-// (RollPetPrizeId(3)) gives an item first.
+// then bubble 9. Choosing a learned one runs activity 0xd, the pet performing it (trick_showcase.hpp), unless the refusal roll
+// (kind 3; the ROM calls it RollPetRefusal) has a sick or unhappy pet turn it down first.
 #pragma once
 #include "../npc/npc_anim_ids.hpp" // the species' tricks icons
 

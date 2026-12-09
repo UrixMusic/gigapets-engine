@@ -58,6 +58,7 @@ public:
     auto drawObject(const gp::ObjectDef &o, float camX, float camY)
     { sprites.drawObject(o, camX, camY); }
 
+    static constexpr int kAnglerIndex = 0x36;
     auto drawNpc(const gp::NpcActor &n, float camX, float camY)
     {
         const AnimRef A = npcAnim(n, std::max(n.anim.animId, 0));
@@ -74,12 +75,22 @@ public:
                           : key == 6               ? n.forcedFlip
                           : key == 7               ? !n.def->idleSideAnim.empty() && sideIdleFlip
                                                    : false;
-        const auto np = npcPosF(n);
+        auto np = npcPosF(n);
+        // Pool entry 0x36 (the angler fish) is drawn on layer 0x5000: translucent, and it bobs (RenderNPCSprite adds
+        // g_scriptedAnimOffsetTable[g_scriptedAnimFrame] to its y, frame 0..35 counting game ticks; the overhead bubble goes with it).
+        const bool angler = n.def->index == kAnglerIndex && n.def->stationary;
+        static const signed char kAnglerBob[36] = {0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 2, 2, 2, 1, 1, 1,
+                                                   0, -1, -1, -1, -2, -2, -2, -3, -3, -3, -3, -3, -2, -2, -2, -1, -1, -1};
+        if (angler)
+            np.second += float(kAnglerBob[stinkTicks % 36]);
+        const Uint8 tint = angler ? kShadowAlpha : 255; // the shadow layer's translucency
         const float x = flip ? np.first - camX + s.anchorX - s.dx - s.w
                              : np.first - camX - s.anchorX + s.dx;
         SDL_FRect r{x, np.second - camY - s.anchorY + s.dy + 1, float(s.w), float(s.h)};
+        SDL_SetTextureAlphaMod((*A.tex)[fr], tint);
         SDL_RenderCopyExF(ren, (*A.tex)[fr], nullptr, &r, 0, nullptr,
                           flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+        SDL_SetTextureAlphaMod((*A.tex)[fr], 255);
         if (n.overheadTick >= 0 && n.def->stationary) // its own overhead animation, over the NPC
         {
             const AnimRef B = animRefById(reactAnimId(n.def->behaviorFlags, n.def->appearancePalette));
@@ -88,7 +99,9 @@ public:
                 const int bf = std::min(n.overheadTick * gp::kOverheadFps / 30, int(B.size()) - 1);
                 const gp::SpriteFrame &bs = B.anim->frames[size_t(bf)];
                 SDL_FRect br{np.first - camX - bs.anchorX + bs.dx, np.second - camY - bs.anchorY + bs.dy + 1, float(bs.w), float(bs.h)};
+                SDL_SetTextureAlphaMod((*B.tex)[size_t(bf)], tint);
                 SDL_RenderCopyF(ren, (*B.tex)[size_t(bf)], nullptr, &br);
+                SDL_SetTextureAlphaMod((*B.tex)[size_t(bf)], 255);
             }
         }
         if (n.stinky && !n.def->stationary) // SpawnMessageBubble(6, ...): the stink cloud loops over a stinky NPC

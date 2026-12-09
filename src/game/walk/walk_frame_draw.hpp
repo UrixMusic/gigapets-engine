@@ -71,6 +71,8 @@ struct FrameDrawEnv
     const int (&kWalkAnim)[3];
     std::vector<Cmd>&menuCmds;
     Minigames &minigames;
+    std::function<bool(int &, int &)> miniPetDepth; // the mini-pet is out and shown: its x and y (the sort, the shader)
+    std::function<void(float, float)> drawMiniPet; // it, with its shadow (camX, camY)
     std::function<gp::NpcActor*()> nearestNpc;
     std::function<const gp::ShopEvent*()> nearestShopItem;
     std::function<AnimRef(const gp::NpcActor&, int)> npcAnim;
@@ -135,6 +137,41 @@ public:
             SDL_DestroyTexture(worldTex_);
         if (entityTex_)
             SDL_DestroyTexture(entityTex_);
+        for (Layer &l : layers_)
+            if (l.t)
+                SDL_DestroyTexture(l.t);
+    }
+    // world.ground: the tiles alone and the silhouettes of the shaded things, as pictures of the world's size (and, when the world is zoomed or turned, again of the screen's)
+    struct Layer
+    {
+        SDL_Texture *t = nullptr;
+        int w = 0, h = 0;
+    };
+    Layer layers_[4]; // 0 ground, 1 mask (world picture); 2 ground, 3 mask (screen picture, only when the world is zoomed / turned)
+    SDL_Texture *layer(int i, int w, int h)
+    {
+        Layer &l = layers_[i];
+        if (!l.t || l.w != w || l.h != h)
+        {
+            if (l.t)
+                SDL_DestroyTexture(l.t);
+            l.t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, w, h);
+            l.w = w;
+            l.h = h;
+            if (l.t)
+                SDL_SetTextureBlendMode(l.t, SDL_BLENDMODE_BLEND);
+        }
+        return l.t;
+    }
+    SDL_Texture *maskTex_ = nullptr; // (the mask being drawn this frame, null when world.ground is off)
+    void clearLayer(SDL_Texture *t, Uint8 r, Uint8 a)
+    {
+        SDL_Texture *outer = SDL_GetRenderTarget(ren);
+        SDL_SetRenderTarget(ren, t);
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+        SDL_SetRenderDrawColor(ren, r, r, r, a);
+        SDL_RenderClear(ren);
+        SDL_SetRenderTarget(ren, outer);
     }
     // The world is drawn into this picture (the size of the logical screen) when the camera is zoomed or turned, and then shown scaled / rotated (see "camera.view": zoom, angle)
     SDL_Texture *worldTex_ = nullptr;
@@ -216,6 +253,27 @@ public:
         }
         SDL_FRect dst{-camX, -camY, float(cur->img.w), float(cur->img.h)};
         SDL_RenderCopyF(ren, tex, nullptr, &dst);
+        gp::worldLayers() = {};
+        maskTex_ = nullptr;
+        SDL_Texture *groundSide = nullptr;
+        if (scripts.groundWanted() && !room) // world.ground: the tiles alone into a picture of their own, and an empty one for the things' silhouettes
+        {
+            groundSide = layer(0, tw, th);
+            maskTex_ = layer(1, tw, th);
+            if (groundSide && maskTex_)
+            {
+                SDL_Texture *outer = SDL_GetRenderTarget(ren);
+                SDL_SetRenderTarget(ren, groundSide);
+                SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+                SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+                SDL_RenderClear(ren);
+                SDL_RenderCopyF(ren, tex, nullptr, &dst);
+                SDL_SetRenderTarget(ren, outer);
+                clearLayer(maskTex_, 0, 0);
+            }
+            else
+                groundSide = maskTex_ = nullptr;
+        }
 
         for (const gp::Hole &h : events.holes())
             if (h.area == cur->def->legacyId)
@@ -355,6 +413,9 @@ public:
             items.push_back({pos.y - 1, 5, nullptr}); // just behind the pet, sorted against objects
         else if (overId == gp::kWashBubbleAnim)
             items.push_back({pos.y + 1, 5, nullptr}); // the wash bubble sits over the pet
+        int mpx = 0, mpy = 0;
+        if (miniPetDepth && miniPetDepth(mpx, mpy))
+            items.push_back({mpy, 6, nullptr}); // the mini-pet: sorted against the scenery like the pet
         items.push_back({pos.y, 2, nullptr});
         std::stable_sort(items.begin(), items.end(), [](const Item &a, const Item &b)
                          { return a.y < b.y; });
@@ -464,7 +525,25 @@ public:
             camX = sx;
             camY = sy;
             const SDL_FRect dst{wx - sx - float(kEntityPic) * 0.5f, wy - sy - float(kEntityPic) * 0.75f, float(kEntityPic), float(kEntityPic)};
-            entityGl_.applyEntity(ren, es->shader, *src, es->uniforms, float(SDL_GetTicks()) / 1000.f, entityTex_, dst, kEntityPic, kEntityPic, outer != nullptr);
+            std::vector<std::pair<std::string, SDL_Texture *>> extra; // (only when a script asked for extra pictures: world.shade's 4th argument)
+            for (const auto &[sampler, animId] : es->textures)
+            {
+                const AnimRef A = animRefById(animId);
+                if (A.size())
+                    extra.emplace_back(sampler, (*A.tex)[0]);
+            }
+            entityGl_.setEntityPos(wx, wy);
+            entityGl_.applyEntity(ren, es->shader, *src, es->uniforms, float(SDL_GetTicks()) / 1000.f, entityTex_, dst, kEntityPic, kEntityPic, outer != nullptr, extra);
+            if (maskTex_) // world.ground: its silhouette into the mask (alpha accumulates where things overlap)
+            {
+                SDL_SetRenderTarget(ren, maskTex_);
+                SDL_SetTextureBlendMode(entityTex_, SDL_BLENDMODE_BLEND);
+                const bool isThing = key.find("objtype/") != std::string::npos; // an object lies in the mask at full alpha, a character (the pet, an NPC) at 60%: a shader can tell them apart
+                SDL_SetTextureAlphaMod(entityTex_, isThing ? 255 : 153);
+                SDL_RenderCopyF(ren, entityTex_, nullptr, &dst);
+                SDL_SetTextureAlphaMod(entityTex_, 255);
+                SDL_SetRenderTarget(ren, outer);
+            }
         };
         for (const Item &it : items)
         {
@@ -492,6 +571,8 @@ public:
             }
             else if (it.kind == 4)
                 drawEvent(*static_cast<const gp::WorldItem *>(it.p), camX, camY);
+            else if (it.kind == 6)
+                shaded("minipet", float(mpx), float(mpy), [&] { drawMiniPet(camX, camY); });
             else if (it.kind == 5)
             {
                 const AnimRef A = animRefById("base:anim/" + std::to_string(overId) + "@28c");
@@ -613,6 +694,30 @@ public:
                     SDL_RenderCopyF(ren, (*A.tex)[size_t(f)], nullptr, &r);
                 }
             }
+        }
+        if (groundSide && maskTex_) // world.ground: hand the two pictures to the shaders, in the screen's place (zoomed / turned like the world)
+        {
+            if (worldTarget_)
+            {
+                SDL_Texture *go = layer(2, W, H), *mo = layer(3, W, H);
+                if (go && mo)
+                {
+                    const SDL_FRect all{0.f, 0.f, float(W), float(H)};
+                    SDL_Texture *src2[2] = {groundSide, maskTex_}, *out2[2] = {go, mo};
+                    for (int k = 0; k < 2; ++k)
+                    {
+                        clearLayer(out2[k], 0, k == 0 ? 255 : 0);
+                        SDL_SetRenderTarget(ren, out2[k]);
+                        SDL_SetTextureBlendMode(src2[k], k == 0 ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND);
+                        SDL_RenderCopyExF(ren, src2[k], nullptr, &all, double(angle), nullptr, SDL_FLIP_NONE);
+                        SDL_SetTextureBlendMode(src2[k], SDL_BLENDMODE_BLEND);
+                        SDL_SetRenderTarget(ren, worldTarget_);
+                    }
+                    gp::worldLayers() = {go, mo};
+                }
+            }
+            else
+                gp::worldLayers() = {groundSide, maskTex_};
         }
         if (worldTarget_) // the world is done: show its picture zoomed / turned about the middle of the screen
         {
@@ -825,11 +930,15 @@ public:
             }
         }
         if (barBusy == 4 && !panelClosing && !im.open && !statsOpen)
+        {
+            barGfx.anchored = true;
             for (int slot = 0; slot < gp::kTrickSlots; ++slot)
             {
                 const gp::TrickIcon ic = gp::trickIcon(sp, slot, player.trickMask, trickLay);
                 barGfx.tile(ic.sprite, 0x28c, ic.x, ic.y);
             }
+            barGfx.anchored = false;
+        }
         if (bar.isOpen() && barBusy == 2)
             gp::drawBarCursor(barGfx, rom, barInHouse, bar.selected(), barHost.pressed);
         static bool prevFullUi = false; // or a local declared before the loop

@@ -26,11 +26,9 @@ struct WalkBarHost : menubar::MenuBarHost
             return;
         std::printf("bar: StartPetActivity(0x%x, %d) at (%d,%d)\n", id, prm, x, y);
     }
-    int rollPetPrizeId(int kind) override
-    {
-        std::printf("bar: prize roll %d\n", kind);
-        return 0;
-    }
+    // The refusal roll (the ROM's RollPetRefusal, 0x048d9d): 0 = go ahead; 1 = the pet is unhappy, 2 = it is sick, and then it turns the button down
+    std::function<int(int)> onRefusalRoll;
+    int rollRefusal(int kind) override { return onRefusalRoll ? onRefusalRoll(kind) : 0; }
     void setPetBusy(int v) override { busy = v; }
     void setLoopState(int v) override { std::printf("bar: loopState=%d\n", v); }
     void setItemMenuMode(int) override {}
@@ -63,6 +61,7 @@ struct WalkBarHost : menubar::MenuBarHost
 struct WalkGfx : gp::Gfx
 {
     std::function<void(int, int, int, int)> tile;
+    bool anchored = false; // the next tiles go by the sprite's anchor too (the tricks panel's icons; the bar's cursor goes by dx/dy alone)
     void drawTile(int s, int p, int x, int y, int, int) override { tile(s, p, x, y); }
     void drawTextBox(int, int, int, int, const std::string &, int, int, int) override {}
 };

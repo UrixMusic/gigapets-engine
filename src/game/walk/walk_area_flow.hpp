@@ -155,7 +155,7 @@ public:
             bar.cancel(barBusy == 2); // same gate as X: ignored while sliding open or closing
             return;
         }
-        if (barBusy != 0 || dialogue.open() || enc || im.open || pendingExit)
+        if (barBusy != 0 || dialogue.open() || enc || im.open || statsOpen || pendingExit)
             return;
         // Not while the pet is busy with something: feeding, digging, a swift-pick drop, or a wash.
         if (S.pet.feedStep != 0 || S.pet.digStep != 0 || S.pet.swiftDropStep != 0 || S.pet.washStep != 0 || showNpc || tutStep != 0 || potionStep != 0 || barkStep != 0 || trickStep != 0 || questionStep != 0 || colorStep != 0 || holdTicks > 0)
