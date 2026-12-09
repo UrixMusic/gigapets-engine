@@ -1,4 +1,4 @@
-// Player input and stepping for the Gigapets Explorer engine (C++17, header-only).
+// Player input and stepping for GigaEngine (C++17, header-only).
 // Sources: HandlePetStageEvents (event loops + walking code at 0x142d7..0x14355),
 //          PollDirectionalInputAndTickIdle (initial held-flag poll).
 //

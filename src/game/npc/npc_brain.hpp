@@ -1,4 +1,4 @@
-// npc_brain.hpp - NPC activity selection for the Gigapets Explorer engine (C++17, header-only).
+// npc_brain.hpp - NPC activity selection for GigaEngine (C++17, header-only).
 // Port of the decision part of TickAllPets (0x03cc8e), as far as the notes cover it. Movement is npc_walk.hpp.
 //
 // RandRange(lo, hi) has an EXCLUSIVE hi: (1,101) -> 1..100, (1,4) -> 1..3, (1,100) -> 1..99.

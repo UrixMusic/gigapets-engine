@@ -1,4 +1,4 @@
-// NPC waypoint wandering for the Gigapets Explorer engine (C++17, header-only).
+// NPC waypoint wandering for GigaEngine (C++17, header-only).
 // Port of the path-advance logic duplicated twice in TickAllPets (0x03cc8e): when an NPC has reached its
 // current waypoint, the waypoint index advances, bounces or wraps. Movement itself (speed, facing, animation)
 // is NOT here: that is TickActor_RunAction.

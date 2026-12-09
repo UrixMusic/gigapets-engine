@@ -1,4 +1,4 @@
-// Sprite decoding for the Gigapets Explorer engine (C++17, header-only).
+// Sprite decoding for GigaEngine (C++17, header-only).
 // Format as worked out from the ROM editor + decompile:
 //   header  @ word 0x40000 + id*6          (see rom.hpp)
 //   piece   @ word 0x30000 + (first+k)*4:  tile, x, y, attr

@@ -18,8 +18,8 @@
 //
 // What GP_HOOK needs:
 //  * the game built with NATIVE=1 (every function has padding in front and the exe exports its symbols), and the import library that build writes
-//    (build/libgigapets*.a, see the Makefile): link the dll against it, so that `&WorldDraw::drawEvent` is the game's function and not an undefined name.
-//    (g++ -shared mod.cpp ../build/libgigapets-release-native.a -o mod.dll)
+//    (build/libgigaengine*.a, see the Makefile): link the dll against it, so that `&WorldDraw::drawEvent` is the game's function and not an undefined name.
+//    (g++ -shared mod.cpp ../build/libgigaengine-release-native.a -o mod.dll)
 //  * a member function is replaced by a free function that takes `this` first (the Windows x64 / MinGW convention the game is built with).
 //  * an overloaded function needs a cast to say which one:  static_cast<void (WorldDraw::*)(int, float)>(&WorldDraw::drawShadow)
 //  * DECLARE what you hook, do not include its header: a function the engine defines inline in a header (in-class member functions are) gets a second copy inside any mod

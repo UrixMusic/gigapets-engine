@@ -1,5 +1,5 @@
 // Tests the pure logic inside GigaEditrPlus.html (the <script id="core"> block) against a real base export.
-// Usage: node tests/gigaeditr_plus_test.js [path to the folder made by gigapets --export-base]
+// Usage: node tests/gigaeditr_plus_test.js [path to the folder made by gigaengine --export-base]
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const html = fs.readFileSync(path.join(__dirname, '..', 'modding', 'GigaEditrPlus.html'), 'utf8');
 const core = html.match(/<script id="core">([\s\S]*?)<\/script>/)[1];

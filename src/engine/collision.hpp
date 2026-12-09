@@ -1,4 +1,4 @@
-// Gigapets Explorer engine: movement/collision resolver (C++17, header-only)
+// GigaEngine: movement/collision resolver (C++17, header-only)
 // Port of the collision part of PlacePlayerAndInitCameraOnRoomEntry (Ghidra 0x01c5xx).
 // Coordinates are raw world pixels. The 0x1afa y offset (0 so far) belongs INSIDE
 // the IWorld queries, never in this code, to avoid applying it twice.

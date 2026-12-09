@@ -1,4 +1,4 @@
-// Area rendering for the Gigapets Explorer engine (C++17, header-only).
+// Area rendering for GigaEngine (C++17, header-only).
 // LEGACY ROM path: kept for the tests and tools. The game itself now renders through render_content.hpp.
 // Ported from the ROM editor's drawMap / tileCanvas / buildSprite, which are verified for every area.
 //

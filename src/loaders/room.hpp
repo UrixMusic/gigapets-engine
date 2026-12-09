@@ -1,4 +1,4 @@
-// Area / room loading for the Gigapets Explorer engine (C++17, header-only).
+// Area / room loading for GigaEngine (C++17, header-only).
 // Formats taken from the ROM editor (areas, room table, objects) and the decompile (collision).
 //
 //   tilemap offsets   word 0xf971 + area            -> map data at word 0x50000 + value (W*H words, row-major)

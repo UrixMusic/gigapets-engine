@@ -1,4 +1,4 @@
-// NPC walking for the Gigapets Explorer engine (C++17, header-only).
+// NPC walking for GigaEngine (C++17, header-only).
 // Exact port of TickActor_WalkWanderPath (0x01f0xx..0x01f119+): one call = one game tick (30 Hz).
 // Actor layout: [0]=x [1]=y [2]=facing [3]=style flag. State: +4 phase, +6 target x, +7 target y, +8 action id.
 // Facing: 0 left, 1 right, 2 up, 3 down. The style flag slows horizontal walking to 2 px and (when

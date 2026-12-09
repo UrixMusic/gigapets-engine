@@ -1,4 +1,4 @@
-// NPC spawning rules for the Gigapets Explorer engine (C++17, header-only).
+// NPC spawning rules for GigaEngine (C++17, header-only).
 // Port of SpawnPoolEntriesForStage (area filter) and SpawnPoolEntryInstance (initial instance state).
 // Pool entries are numbered 0..0x4d. Info fields come from the NPC info table (stride 16 words).
 #pragma once

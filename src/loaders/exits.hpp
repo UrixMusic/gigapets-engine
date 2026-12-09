@@ -1,4 +1,4 @@
-// Story exits for the Gigapets Explorer engine (C++17, header-only).
+// Story exits for GigaEngine (C++17, header-only).
 // Source: the tail of HandlePetStageEvents (0x14355..0x14580). After walking, the game reads
 // GetActiveStoryObjectId() (RAM 0x1aa5: the nearest interactable object whose reach box contains the
 // player) and, for specific (area, object) pairs, leaves the area loop: it sets

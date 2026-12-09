@@ -1,4 +1,4 @@
-// app_includes.hpp - the headers the game program (walk.cpp, and the main() in gigapets.cpp) needs: the engine and most of the game.
+// app_includes.hpp - the headers the game program (walk.cpp, and the main() in gigaengine.cpp) needs: the engine and most of the game.
 // Kept in one place so the program can be compiled in several .cpp files that see the same declarations.
 #pragma once
 #define NOMINMAX // windows.h first, before any "#pragma GCC optimize" in the audio headers: otherwise its inline functions are emitted in every .cpp file

@@ -1,4 +1,4 @@
-// Sprite animation state for the Gigapets Explorer engine (C++17, header-only).
+// Sprite animation state for GigaEngine (C++17, header-only).
 // Port of PlaySpriteAnimation, IsAnimationBusy and AdvanceSpriteAnimFrame (listing at 0x04dcd8).
 //
 // Timing: AdvanceSpriteAnimFrame adds g_tickDelta (measured: 2 per game tick, i.e. video frames) to a 32-bit

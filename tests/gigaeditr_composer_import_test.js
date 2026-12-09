@@ -1,5 +1,5 @@
 // Importing the game's own songs into the composer: every note keeps its time, length and pitch, and the composer's MIDI plays the same notes back.
-// Usage: node tests/gigaeditr_composer_import_test.js <folder made by gigapets rom.u7 --export-music <folder>>      (skipped if the folder is not there)
+// Usage: node tests/gigaeditr_composer_import_test.js <folder made by gigaengine rom.u7 --export-music <folder>>      (skipped if the folder is not there)
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const dir = process.argv[2] || path.join(__dirname, '..', 'build', 'songs');
 if (!fs.existsSync(dir)) { console.log('composer import test: no songs folder, skipped'); process.exit(0); }

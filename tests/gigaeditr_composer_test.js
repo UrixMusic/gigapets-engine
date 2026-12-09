@@ -1,6 +1,6 @@
 // The composer's pattern / playlist model and its MIDI file (the <script id="core"> block of GigaEditrPlus.html).
 // Usage: node tests/gigaeditr_composer_test.js [out.mid]   (writes the sample song there, so the game's own renderer can be run on it:
-//        gigapets rom.u7 --render-midi out.mid out.wav)
+//        gigaengine rom.u7 --render-midi out.mid out.wav)
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const html = fs.readFileSync(path.join(__dirname, '..', 'modding', 'GigaEditrPlus.html'), 'utf8');
 const mod = { exports: {} };

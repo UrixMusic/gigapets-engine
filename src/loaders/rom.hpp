@@ -1,4 +1,4 @@
-// ROM access for the Gigapets Explorer engine (C++17, header-only).
+// ROM access for GigaEngine (C++17, header-only).
 // The ROM is a flat dump of 16-bit little-endian words. All game addresses are
 // WORD addresses, so file byte offset = wordAddr * 2. Keep that rule in this file only.
 #pragma once

@@ -1,4 +1,4 @@
-// NPC/pet animation selection and idle state machines for the Gigapets Explorer engine (C++17, header-only).
+// NPC/pet animation selection and idle state machines for GigaEngine (C++17, header-only).
 // Ports of UpdateActorSpriteFrame, PlayDirectionalIdleAnim, PlayTurnAroundIdleAnim (animation id tables)
 // and TickActor_SettleFacing (activity 9) / TickActor_WalkInThenIdle (activity 0x19).
 //
