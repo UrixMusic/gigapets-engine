@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes src/mods/native_decls.hpp: the engine's functions as bare declarations, for native mods that use GP_HOOK.
 
-  python tools/gen_native_decls.py [build/GigaPets.exe]
+  python tools/gen_native_decls.py [build/GigaEngine.exe]
 
 Why: a mod that #includes an engine header gets its own copy of every function the header defines inline, and a hook on it changes nothing the game runs
 (see "Declare what you hook" in the native mods guide). A declaration without a body has no such copy: `&WorldDraw::drawEvent` is then the game's function.
@@ -553,7 +553,7 @@ def write_tags(final, types, skipped):
 
 
 def main():
-    exe = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build", "GigaPets.exe")
+    exe = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build", "GigaEngine.exe")
     if not os.path.exists(exe):
         sys.exit("no exe at %s (build the game with: make -j12 RELEASE=1 NATIVE=1)" % exe)
     nm = subprocess.run(["nm", exe], capture_output=True, text=True).stdout.split("\n")

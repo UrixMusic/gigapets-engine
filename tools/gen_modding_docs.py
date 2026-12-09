@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the modding catalog: modding/GigaPets-Modding.html (one self-contained page).
+"""Builds the modding catalog: modding/GigaEngine-Modding.html (one self-contained page).
 
   python tools/gen_modding_docs.py
 
@@ -16,7 +16,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "modding", "GigaPets-Modding.html")
+OUT = os.path.join(ROOT, "modding", "GigaEngine-Modding.html")
 GUIDE = os.path.join(ROOT, "modding", "guide")
 
 
@@ -448,8 +448,8 @@ document.addEventListener('keydown',function(e){if(e.key==='/'&&document.activeE
 def main():
     nav, body, missing = build()
     page = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>GigaPets Modding Catalog</title><style>%s</style></head><body>'
-            '<nav class="side"><p class="brand">GigaPets modding</p><input id="q" type="search" placeholder="Search the reference ( / )"><div id="count"></div>%s</nav>'
+            '<title>GigaEngine Modding Catalog</title><style>%s</style></head><body>'
+            '<nav class="side"><p class="brand">GigaEngine modding</p><input id="q" type="search" placeholder="Search the reference ( / )"><div id="count"></div>%s</nav>'
             '<main class="main">%s</main><script>%s</script></body></html>') % (CSS, nav, body, JS)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:

@@ -1,4 +1,4 @@
-"""Writes src/app/editor_page.inc: modding/GigaEditrPlus.html as C++ raw-string chunks, so the game's exe carries the editor (gigapets --editor serves it).
+"""Writes src/app/editor_page.inc: modding/GigaEditrPlus.html as C++ raw-string chunks, so the game's exe carries the editor (gigaengine --editor serves it).
 Run by the Makefile when the page changes:  python tools/embed_editor.py"""
 import os, sys
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

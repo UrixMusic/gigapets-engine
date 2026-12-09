@@ -1,6 +1,7 @@
 // front_frame.hpp - sliced out of runWalk() by tools/slice_walk.py: the lambdas of walk.cpp listed in the tool's spec are the methods of FrontFrame.
 // What they need from the rest of the walk session comes in through FrontFrameEnv, under the names they had, so the bodies read as before.
 #pragma once
+#include "../../engine/app_title.hpp" // kGameTitle
 #include <functional>
 #include <map>
 #include <memory>
@@ -468,9 +469,7 @@ public:
         }
         SDL_RenderPresent(ren);
 
-        std::string title = "front-end demo";
-        if (screen == Screen::Name)
-            title += "  name: [" + gfx.lastText + "]";
+        const std::string title = gp::kGameTitle;
         if (title != lastTitle)
         {
             SDL_SetWindowTitle(win, title.c_str());

@@ -1,8 +1,8 @@
-# Parallel, incremental build of the game:   make -j12      (needs w64devkit's make; build.bat gigapets still works as before)
+# Parallel, incremental build of the game:   make -j12      (needs w64devkit's make; build.bat gigaengine still works as before)
 # The program is three .cpp files compiled apart (GP_SPLIT): a change to one of them, or to a header only it uses, rebuilds just that one.
-#   make -j12                  the development build  -> build/gigapets.exe
-#   make -j12 NATIVE=1         ... with what native mods need (padding at every function, exported symbols) -> build/gigapets-native.exe
-#   make -j12 RELEASE=1 NATIVE=1   the release (optimised, no console, native mods on)             -> build/GigaPets.exe   (package.bat uses this)
+#   make -j12                  the development build  -> build/gigaengine.exe
+#   make -j12 NATIVE=1         ... with what native mods need (padding at every function, exported symbols) -> build/gigaengine-native.exe
+#   make -j12 RELEASE=1 NATIVE=1   the release (optimised, no console, native mods on)             -> build/GigaEngine.exe   (package.bat uses this)
 #   GPDEBUG=1 adds -g
 SDL    ?= D:/libs/sdl2/x86_64-w64-mingw32
 CXX    ?= g++
@@ -14,13 +14,13 @@ FLAGS  := -std=c++17 -w -DGP_NO_MAIN -DGP_SPLIT $(if $(GPDEBUG),-g) $(if $(NATIV
           $(if $(RELEASE),-O2 -DNDEBUG $(RELOPT)) -Isrc/engine -Isrc/loaders -Isrc/game -Ithird_party -I$(SDL)/include
 LIBS   := third_party/lua/liblua.a -L$(SDL)/lib -lmingw32 -lopengl32 -lSDL2main -lSDL2 -lmincore -lws2_32 -lshell32
 # NATIVE=1: every function starts with padding a native mod (manifest "native") can replace it through, and the exe exports its symbols
-# it also writes an import library, build/libgigapets<variant>.a: a native mod that uses GP_HOOK (src/mods/native_hooks.hpp) links against it
-LINK   := $(if $(NATIVE),-Wl$(comma)--export-all-symbols -Wl$(comma)--out-implib$(comma)build/libgigapets$(VARIANT).a) $(if $(RELEASE),-mwindows -static-libgcc -static-libstdc++)
+# it also writes an import library, build/libgigaengine<variant>.a: a native mod that uses GP_HOOK (src/mods/native_hooks.hpp) links against it
+LINK   := $(if $(NATIVE),-Wl$(comma)--export-all-symbols -Wl$(comma)--out-implib$(comma)build/libgigaengine$(VARIANT).a) $(if $(RELEASE),-mwindows -static-libgcc -static-libstdc++)
 OBJ    := build/obj$(VARIANT)
-OBJS   := $(OBJ)/gigapets.o $(OBJ)/walk.o $(OBJ)/frontend_demo.o $(OBJ)/editor_server.o
-EXE    := build/$(if $(RELEASE),GigaPets$(if $(NATIVE),,-plain),gigapets$(if $(NATIVE),-native)).exe
+OBJS   := $(OBJ)/gigaengine.o $(OBJ)/walk.o $(OBJ)/frontend_demo.o $(OBJ)/editor_server.o $(OBJ)/gigaengine_res.o
+EXE    := build/$(if $(RELEASE),GigaEngine$(if $(NATIVE),,-plain),gigaengine$(if $(NATIVE),-native)).exe
 
-# the editor page is carried inside the exe (gigapets --editor): src/app/editor_page.inc is made from it
+# the editor page is carried inside the exe (gigaengine --editor): src/app/editor_page.inc is made from it
 src/app/editor_page.inc: modding/GigaEditrPlus.html tools/embed_editor.py
 	python tools/embed_editor.py
 $(OBJ)/editor_server.o: src/app/editor_page.inc
@@ -32,6 +32,10 @@ $(EXE): $(OBJS)
 $(OBJ)/%.o: src/app/%.cpp
 	@mkdir -p $(OBJ)
 	$(CXX) $(FLAGS) -MMD -MP -c $< -o $@
+# the exe's icon and version details (assets/gigaengine.rc; the icon is made from assets/icon.png by tools/make_icon.py)
+$(OBJ)/gigaengine_res.o: assets/gigaengine.rc assets/gigaengine.ico
+	@mkdir -p $(OBJ)
+	windres assets/gigaengine.rc -O coff -o $@
 -include $(OBJS:.o=.d)
 clean:
 	rm -rf build/obj build/obj-native build/obj-release build/obj-release-native

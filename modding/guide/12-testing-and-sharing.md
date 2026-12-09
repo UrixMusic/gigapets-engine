@@ -2,7 +2,7 @@
 
 ## While you make it
 
-1. Put the folder in `mods/` and run `gigapets.exe rom.u7 --validate-mods`. It prints every problem (the file, the record or hook, the reason) and a count at the end; it exits with 1 if anything is wrong, so you can run it from a script.
+1. Put the folder in `mods/` and run `gigaengine.exe rom.u7 --validate-mods`. It prints every problem (the file, the record or hook, the reason) and a count at the end; it exits with 1 if anything is wrong, so you can run it from a script.
 2. Warnings are not failures: the common ones are a missing `name`, `description` or `icon.png` in the manifest, or a song using an instrument the game does not have. They are worth fixing, but the mod loads.
 3. Start the game and look at the **Mods** screen: the mod should be listed with its name, version, description and icon, and "N problems" in its info box if the loader found any when the game started.
 4. The game prints its log to the console; `print` and `log` from scripts end up there with `[yourmod]` in front.

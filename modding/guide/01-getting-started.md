@@ -54,7 +54,7 @@ Start the game. The text appears when you load or start a game, and `mymod` is l
 ## Checking your work
 
 ```
-gigapets.exe rom.u7 --validate-mods
+gigaengine.exe rom.u7 --validate-mods
 ```
 
 loads the game and every mod (data and scripts), prints each error and warning with the file it came from, and exits with 1 if anything is wrong. Run it after every change: most mistakes (a misspelt field, an unknown id, a script that does not load) are found there before you start playing.

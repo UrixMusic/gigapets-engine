@@ -430,7 +430,7 @@ def auto(spec_path):
         if r.returncode:
             print(r.stdout + r.stderr)
             return 1
-        c = subprocess.run(CXX + ['src/app/gigapets.cpp'], capture_output=True, text=True)
+        c = subprocess.run(CXX + ['src/app/gigaengine.cpp'], capture_output=True, text=True)
         errs = [l for l in c.stderr.split(NL) if 'error' in l]
         missing = sorted(set(re.findall(r"'([A-Za-z_0-9]+)' was not declared", c.stderr)))
         if not errs:

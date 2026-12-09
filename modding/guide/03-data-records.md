@@ -29,7 +29,7 @@ Patch records change what the game has: `base:area/3`, `base:room/4`, `base:item
 
 The game can write its content out for you to look at and copy from:
 
-- `gigapets.exe rom.u7 --export-base <folder>`: the base game's areas, tiles and objects as JSON and PNG.
+- `gigaengine.exe rom.u7 --export-base <folder>`: the base game's areas, tiles and objects as JSON and PNG.
 - `--export-music <folder>`: the songs as MIDI files, and where each plays.
 - `--export-instruments <folder>`: what each instrument number sounds like.
 - `--export-pet-frames <folder>`: the pets' animation frames as pictures.

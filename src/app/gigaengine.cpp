@@ -1,5 +1,5 @@
-// gigapets.cpp - the whole game in one program: front end -> gameplay -> (F10) -> front end ...
-// Usage: build gigapets rom.u7 [--slot N] [--area N] [--collision] [--smooth]
+// gigaengine.cpp - the whole game in one program: front end -> gameplay -> (F10) -> front end ...
+// Usage: build gigaengine rom.u7 [--slot N] [--area N] [--collision] [--smooth]
 //   --smooth  : optional sub-pixel camera / interpolated movement / smooth fades, in the front end and in gameplay
 //               (F4 in the front end, F5 in gameplay toggles it live)
 //   no --slot : start at the front end (logos, main menu, new/load)
@@ -60,7 +60,7 @@ int main(int argc, char **argv)
             }
         if (romPath.empty())
         {
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Gigapets",
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "GigaEngine",
                                      "ROM not found.\nPut your ROM file (rom.u7) in the \"rom\" folder next to the game and start it again.", nullptr);
             return 1;
         }
@@ -252,6 +252,8 @@ int main(int argc, char **argv)
                 if (why.empty())
                     why = gp::exportItems(db, rom, argv[i + 1]);
                 if (why.empty())
+                    why = gp::exportMiniPets(argv[i + 1]);
+                if (why.empty())
                     why = gp::exportFonts(rom, argv[i + 1]);
                 if (!why.empty())
                 {
@@ -270,7 +272,7 @@ int main(int argc, char **argv)
 
     try
     {
-        gp::AppHost host(romPath.c_str(), "gigapets");
+        gp::AppHost host(romPath.c_str(), gp::kGameTitle);
         {
             const gp::Settings s = gp::loadSettings(); // the options screen's volume and music switch
             gp::audio().open("audio");

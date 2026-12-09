@@ -115,12 +115,12 @@ Tested by holding the right button toward a door: the pet walked out of its home
 | `symbol(name)` | The address of any function or variable the game exports, or null. |
 | `log(text)` | Writes to the game's log, tagged with the mod. |
 
-Find a function's mangled name with `nm build/gigapets-native.exe | grep sickBubbleStep` (or `nm -C` to read them back). Two mods that replace the same function chain: the second one's `original` leads to the first one's replacement.
+Find a function's mangled name with `nm build/gigaengine-native.exe | grep sickBubbleStep` (or `nm -C` to read them back). Two mods that replace the same function chain: the second one's `original` leads to the first one's replacement.
 
 ## Building against the game
 
 - Use **the same g++** as the game was built with, and the game's `src` folder as the include path. A dll built with another compiler version can disagree about the layout of standard types.
-- For `GP_HOOK` (not for the generated tags), link the dll against the **import library** the `NATIVE=1` build writes next to the exe (`build/libgigapets-release-native.a` for the release; `build/libgigapets-native.a` for the development build): `g++ -shared mod.cpp build/libgigapets-release-native.a -o mod.dll`. It names the exe (`GigaPets.exe`), so a dll linked against one build's library belongs to that build's exe name. `native_typed/native/build.bat` does this.
+- For `GP_HOOK` (not for the generated tags), link the dll against the **import library** the `NATIVE=1` build writes next to the exe (`build/libgigaengine-release-native.a` for the release; `build/libgigaengine-native.a` for the development build): `g++ -shared mod.cpp build/libgigaengine-release-native.a -o mod.dll`. It names the exe (`GigaEngine.exe`), so a dll linked against one build's library belongs to that build's exe name. `native_typed/native/build.bat` does this.
 - The game has to be built with `make NATIVE=1` (padding at the start of every function, and its symbols exported). The released game is built this way, and without inlining (`-fno-inline`), so nearly every function has an address of its own to replace.
 - The exceptions are the audio and MIDI synthesis headers, which are always optimised and may fold small helpers into their callers. A function that was inlined cannot be replaced by name; replace its caller instead.
 - Constants (`constexpr`) are baked into the code that uses them. To change one, replace the function that uses it.

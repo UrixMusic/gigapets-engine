@@ -2,7 +2,7 @@
 
 ```
 src/
-  app/            the programs: gigapets.cpp (main), walk.cpp (the game), frontend_demo.cpp (title screens); app_includes.hpp, app_context.hpp
+  app/            the programs: gigaengine.cpp (main), walk.cpp (the game), frontend_demo.cpp (title screens); app_includes.hpp, app_context.hpp
   engine/
     audio/        sound and music: audio, audio_clip, audio_registry, rom_audio, midi, midi_export, instrument_export
     render/       drawing: display, gl_shader, render, render_content, room_render, sprite_cache, text_layout

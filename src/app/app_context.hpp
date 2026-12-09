@@ -1,5 +1,6 @@
 // app_context.hpp - what the front end and the gameplay share: one ROM, one window, one renderer.
 #pragma once
+#include "../engine/app_title.hpp" // kGameTitle
 #include <SDL2/SDL.h>
 
 #include <cstdio>
@@ -57,7 +58,7 @@ namespace gp
             if (SDL_Init(SDL_INIT_VIDEO) != 0)
                 throw std::runtime_error(std::string("SDL_Init: ") + SDL_GetError());
             SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER); // optional: without it there is just no controller
-            ctx.win = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 640, 480, SDL_WINDOW_RESIZABLE);
+            ctx.win = SDL_CreateWindow(title && *title ? title : kGameTitle, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 640, 480, SDL_WINDOW_RESIZABLE);
             if (ctx.win)
             {
                 // Shaders from mods need the "opengl" driver of SDL's renderer. It is chosen when a mod has a shaders folder with a .frag in it (or GP_RENDERER=opengl); GP_RENDERER=default

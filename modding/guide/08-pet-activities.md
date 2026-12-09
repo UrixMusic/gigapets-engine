@@ -8,6 +8,7 @@ unknown). Each running activity then takes one step per tick through the system 
 |---|---|---|
 | `feed` | `startActivity("feed")` | 1 the first bite plays; 2 chewing, 4..9 more bites (one `step` for all of them); 3 the happy reaction, three times, then idle (+6 mood if it was food and mood < 0x1a) |
 | `wash` | `startActivity("wash")` | 1 a sitting pet gets up, then the bubble starts; 2 the bubble plays; 3 the happy reaction (cleanliness +100, the colour goes back to the original one) |
+| `wash` (refusal) | (a sick or unhappy pet turning down a bar button or a trick; no start call) | 10 a sitting pet gets up and faces front; 11 the head-shake with its voice, then the sick or mood bubble. It shares the wash's step variable |
 | `potion` | `startActivity("potion")` | 1 turn to the front; 2 the emote reaction with the exclamation bubble, then the shocked one |
 | `bark` | `startActivity("bark")` | 1 turn to the front; 2 the species' call |
 | `question` | `startActivity("question")` | 1 the "?" bubble grows; 2 it waits (about half a second); 3 the answer bubble |
