@@ -248,7 +248,7 @@ inline void drawOptions(Gfx &g, int sel, bool pressed, const gp::Settings &o, in
         {{-1, -1, -1}, 0x1e, "opt_mouse_pointing"},
         {{-1, -1, -1}, 0x1e, "opt_mod_tick"},
         {{-1, -1, -1}, 0x1e, ""}, {{-1, -1, -1}, 0x1e, ""}, {{-1, -1, -1}, 0x1e, ""}, {{-1, -1, -1}, 0x1e, ""}, // the key rows: named below
-        {{-1, -1, -1}, 0x1e, ""}, {{-1, -1, -1}, 0x1e, ""}, {{-1, -1, -1}, 0x1e, ""},
+        {{-1, -1, -1}, 0x1e, ""}, {{-1, -1, -1}, 0x1e, ""}, {{-1, -1, -1}, 0x1e, ""}, {{-1, -1, -1}, 0x1e, ""},
         {{0x9d7, 0x9dd, 0x9ed}, 0x82, nullptr},
         {{-1, -1, -1}, 0x1e, "opt_test"}, // debug mode only
     };
@@ -2114,7 +2114,7 @@ int main(int argc, char **argv)
     }
     try
     {
-        gp::AppHost host(argv[1], "front-end demo");
+        gp::AppHost host(argv[1], gp::kGameTitle);
         runFrontEnd(host.ctx, false, false, maxFrames);
     }
     catch (const std::exception &ex)

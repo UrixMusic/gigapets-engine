@@ -58,7 +58,7 @@ namespace gp
                 return true;
             if (!mouseOn)
                 return false;
-            const bool direction = a != Action::Select && a != Action::Cancel && a != Action::Menu;
+            const bool direction = a != Action::Select && a != Action::Cancel && a != Action::Menu && a != Action::Zap;
             for (int b = 0; b < 3; ++b)
             {
                 if (!playDown_[b] || (direction ? false : (blocked_ & (1u << i)) != 0))
@@ -118,6 +118,9 @@ namespace gp
                 case SDL_CONTROLLER_BUTTON_X:
                 case SDL_CONTROLLER_BUTTON_START:
                     a = int(Action::Menu);
+                    break;
+                case SDL_CONTROLLER_BUTTON_Y: // the console's Zap button: plugs the mini-pet in or out
+                    a = int(Action::Zap);
                     break;
                 default:
                     return false;

@@ -20,8 +20,8 @@ namespace gp
     struct FixedSpawnEnv
     {
         std::function<int(int)> held;              // GetItemsHeld(item)
-        std::function<bool(int)> offered;          // HasItemBeenOffered(item): returned to the King
-        std::function<bool(int)> legacy;           // IsLegacyFlagSet(item)
+        std::function<bool(int)> offered;          // HasKingItemBeenReturned(item): returned to the King
+        std::function<bool(int)> flowerGiven;          // IsFlowerGivenToGardeniaFlagSet(item)
         std::function<bool(int)> triggered;        // HasEventBeenTriggered(n)
         std::function<int(const Id &)> itemNumber; // item id -> item number, -1 if the db doesn't know it
     };
@@ -41,7 +41,7 @@ namespace gp
             return false;
         if (s.notOffered && env.offered(item))
             return false;
-        if (s.notLegacyFlag && env.legacy(item))
+        if (s.notFlowerGiven && env.flowerGiven(item))
             return false;
         if (s.trigger >= 0 && env.triggered(s.trigger))
             return false;
@@ -170,27 +170,27 @@ namespace gp
     // The only place that decides how legacy item numbers map onto Player's string keys. itemKey() must match
     // whatever walk.cpp uses for Player::inventory keys; change it here if it differs.
     inline std::string spawnItemKey(int item) { return "base:item/" + std::to_string(item); }
-    inline std::string offeredKey(const Id &item)
+    inline std::string kingReturnedKey(const Id &item)
     {
         static const std::string pre = "base:item/";
         if (item.compare(0, pre.size(), pre) == 0)
             return "base:offered/" + item.substr(pre.size()); // same string as the old int version
         return "offered:" + item;                             // mod ids, used as written
     }
-    inline std::string offeredKey(int item) { return offeredKey(legacyItemId(item)); }       // SetItemOfferedFlag
-    inline std::string legacyKey(const Id &item) // SetLegacyFlag
+    inline std::string kingReturnedKey(int item) { return kingReturnedKey(legacyItemId(item)); }       // SetKingItemReturnedFlag
+    inline std::string flowerGivenKey(const Id &item) // SetFlowerGivenToGardeniaFlag
     {
         static const std::string pre = "base:item/";
         if (item.compare(0, pre.size(), pre) == 0)
             return "base:legacy/" + item.substr(pre.size()); // same string as the old int version
         return "legacy:" + item;                             // mod ids, used as written
     }
-    inline std::string legacyKey(int item) { return legacyKey(legacyItemId(item)); }
+    inline std::string flowerGivenKey(int item) { return flowerGivenKey(legacyItemId(item)); }
 
-    inline void markOffered(Player &p, const Id &item) { p.setFlag(offeredKey(item)); }
-    inline void markOffered(Player &p, int item) { p.setFlag(offeredKey(item)); }
-    inline void markLegacy(Player &p, const Id &item) { p.setFlag(legacyKey(item)); }
-    inline void markLegacy(Player &p, int item) { p.setFlag(legacyKey(item)); }
+    inline void markKingReturned(Player &p, const Id &item) { p.setFlag(kingReturnedKey(item)); }
+    inline void markKingReturned(Player &p, int item) { p.setFlag(kingReturnedKey(item)); }
+    inline void markFlowerGiven(Player &p, const Id &item) { p.setFlag(flowerGivenKey(item)); }
+    inline void markFlowerGiven(Player &p, int item) { p.setFlag(flowerGivenKey(item)); }
 
     // The returned env holds a reference to `p`; keep the Player alive while it is used.
     inline FixedSpawnEnv playerSpawnEnv(const Player &p)
@@ -199,9 +199,9 @@ namespace gp
         e.held = [&p](int it)
         { return p.itemCount(spawnItemKey(it)); };
         e.offered = [&p](int it)
-        { return p.hasFlag(offeredKey(it)); };
-        e.legacy = [&p](int it)
-        { return p.hasFlag(legacyKey(it)); };
+        { return p.hasFlag(kingReturnedKey(it)); };
+        e.flowerGiven = [&p](int it)
+        { return p.hasFlag(flowerGivenKey(it)); };
         e.triggered = [&p](int n)
         { return p.hasTrigger(n); };
         e.itemNumber = [](const Id &id)

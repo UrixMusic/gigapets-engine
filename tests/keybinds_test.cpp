@@ -11,13 +11,13 @@ int main()
     { std::printf("%s  %s\n", ok ? "PASS" : "FAIL", w); if (!ok) fails++; };
 
     KeyBinds k;
-    check("the defaults are the arrows, Z, X and Enter", k.key[0] == SDL_SCANCODE_UP && k.key[3] == SDL_SCANCODE_RIGHT && k.key[4] == SDL_SCANCODE_Z &&
-                                                          k.key[5] == SDL_SCANCODE_X && k.key[6] == SDL_SCANCODE_RETURN);
+    check("the defaults are the arrows, Z, X, Enter and C for Zap", k.key[0] == SDL_SCANCODE_UP && k.key[3] == SDL_SCANCODE_RIGHT && k.key[4] == SDL_SCANCODE_Z &&
+                                                          k.key[5] == SDL_SCANCODE_X && k.key[6] == SDL_SCANCODE_RETURN && k.key[7] == SDL_SCANCODE_C);
     check("a default key reads as itself", k.canonical(SDL_SCANCODE_Z, SDLK_z) == SDLK_z && k.canonical(SDL_SCANCODE_UP, SDLK_UP) == SDLK_UP);
     check("other keys pass through", k.canonical(SDL_SCANCODE_E, SDLK_e) == SDLK_e && k.canonical(SDL_SCANCODE_F4, SDLK_F4) == SDLK_F4);
 
-    check("binding Select to C", k.bind(int(Action::Select), SDL_SCANCODE_C));
-    check("C now reads as Z", k.canonical(SDL_SCANCODE_C, SDLK_c) == SDLK_z);
+    check("binding Select to V", k.bind(int(Action::Select), SDL_SCANCODE_V));
+    check("V now reads as Z", k.canonical(SDL_SCANCODE_V, SDLK_v) == SDLK_z);
     check("and Z, which belongs to nothing now, does nothing", k.canonical(SDL_SCANCODE_Z, SDLK_z) == SDLK_UNKNOWN);
 
     check("binding Up to X swaps: Cancel gets Up's old key", k.bind(int(Action::Up), SDL_SCANCODE_X) && k.key[int(Action::Up)] == SDL_SCANCODE_X &&

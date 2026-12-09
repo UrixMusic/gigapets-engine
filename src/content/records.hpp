@@ -400,7 +400,8 @@ namespace gp
         int questMin = 0, questMax = 0x7fffffff; // present while questMin <= quests completed < questMax
         bool availableAt(int quests) const { return quests >= questMin && quests < questMax; }
         bool interactive() const { return interactId >= 0; }
-        Id requiresOffered; // empty = no condition; object exists only once offeredKey(this id) is set
+        bool requiresMiniPet = false; // present only while a mini-pet is zapped in (the base game's one: the Mystery Island exit in Gigaville)
+        Id requiresOffered; // empty = no condition; object exists only once kingReturnedKey(this id) is set
         std::string goneOnFlag; // empty = no condition; the object disappears once this player flag is set (stat gates)
     };
 
@@ -509,7 +510,7 @@ namespace gp
         int trigger = -1; // < 0 = none; consumed marker is the flag triggerKey(trigger)
         bool notWhileHeld = false;
         bool notOffered = false;    // skip once returned to the King
-        bool notLegacyFlag = false; // skip once the legacy collected flag is set
+        bool notFlowerGiven = false; // skip once the legacy collected flag is set
         Id spawnOnGrantItem;        // empty = none; also spawn at once when this item is granted in `area`
     };
 

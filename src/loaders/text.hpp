@@ -116,6 +116,10 @@ constexpr WideStr kWideStrings[] = {
     {"room_already_shown",    0xb0c7},   // "This item is already displayed in your room." (furniture and beds can't be removed)
     {"room_remove_prompt",    0xb0f4},   // "Remove this item from your room?"
     {"give_prompt",           0xb25e},   // "How many do you want to give?" (the item screen's give mode)
+    {"minipet_give_ask",      0xd239},   // "Would you like to give items to your mini-pet?"
+    {"minipet_take_ask",      0xd207},   // "Would you like to take items from your mini-pet?"
+    {"minipet_give_qty",      0xb27c},   // "How many do you want to give to your mini-pet?"
+    {"minipet_take_qty",      0xb2ab},   // "How many do you want to take from your mini-pet?"
     {"give_no_bed",           0xb1e2},   // "You can't give away the bed that's currently in your room."
     {"give_no_dish",          0xb21d},   // "You can't give away the food dish that's currently in your room."
     {"sell_offer",            0xd622},   // Jeremy: "I like to buy all sorts of things. Do you have something that you would like to sell?"

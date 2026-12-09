@@ -255,6 +255,7 @@ namespace gp
     // thing (index 5, which wins over the table entries). Z on it opens the item screen in mode 2 to give it items. An unused
     // slot is "FOR RENT": an empty house with no pet, and the door is the only thing that can be selected.
     constexpr int kVisitorX = 0x28a, kVisitorY = 0xb0, kVisitorReach = 0x1e, kDecorVisitor = 5;
+    constexpr int kDecorMiniPet = 6; // the mini-pet standing in the player's own home (game/minipet/minipet.hpp: kRoomX, kRoomTalkMin, kRoomTalkMax)
     constexpr bool nearVisitor(int petX) { return petX > kVisitorX - kVisitorReach && petX < kVisitorX + kVisitorReach; }
     constexpr int visitRules(int nearby, int petX, bool hasVisitor, bool forRent)
     {

@@ -389,7 +389,7 @@ private:
         {
             const int special = pools.get("special", gp::ThreeInARow::kPrizeSpecial);
             const bool includeSpecial = e_.player.itemCount(gp::legacyItemId(special)) == 0 &&
-                                        !e_.player.hasFlag(gp::offeredKey(special));
+                                        !e_.player.hasFlag(gp::kingReturnedKey(special));
             const gp::ThreeInARow::PrizeTiers tiers{pools.list("prizeA"), pools.list("prizeB"), pools.list("prizeC"), pools.list("prizeD"), special};
             items = gp::ThreeInARow::pickPrizeItems(n, includeSpecial, rr, tiers);
         }

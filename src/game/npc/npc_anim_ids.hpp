@@ -95,6 +95,8 @@ namespace gp
         int negIO = -1;
         int sad = -1;
         int bored = -1;
+        int refusalStyle = -1; // ... indoors (the house's smaller art, PlayRefusalReactionAnim with style != 0)
+        int refusal = -1; // the head-shake "no" (PlayRefusalReactionAnim 0x0154ef): a sick or unhappy pet turning down a menu bar button
         int reactIdleSide = -1;
         int reactIdleDown = -1;
         int introSide = -1;
@@ -165,7 +167,7 @@ namespace gp
             for (int id : {walkUp, walkDown, walkSide, walkSideStyle, sitDown, sitAlt, eat, bowlBite, eatStyle, actionStyle, boredStyle, bedGetIn, sleepCycle, bedGetOut, positiveStyle, idleBase, idleSide, idleStyle, turn180, turn90, turn90Style, turn180Style, settled, settledStyle, idleFlagA, idleFlagAStyle, idleFlagB, idleFlagBStyle, callFront, callSide, callStyle})
                 if (id >= 0)
                     v.push_back(id);
-            for (int id : {posSide, posDown, emoSide, emoDown, shkSide, shkDown, neg1, neg2, negIO, sad, bored, reactIdleSide, reactIdleDown, introSide, introDown, dig, hopIntro})
+            for (int id : {posSide, posDown, emoSide, emoDown, shkSide, shkDown, neg1, neg2, negIO, sad, bored, refusal, refusalStyle, reactIdleSide, reactIdleDown, introSide, introDown, dig, hopIntro})
                 if (id >= 0)
                     v.push_back(id);
             for (int id : trickAnims())
@@ -202,7 +204,7 @@ namespace gp
             {"turn_180", &SpeciesArt::turn180}, {"turn_90", &SpeciesArt::turn90}, {"settled", &SpeciesArt::settled}, {"call_front", &SpeciesArt::callFront},
             {"call_side", &SpeciesArt::callSide}, {"happy_side", &SpeciesArt::posSide}, {"happy_down", &SpeciesArt::posDown}, {"excited_side", &SpeciesArt::emoSide},
             {"excited_down", &SpeciesArt::emoDown}, {"shocked_side", &SpeciesArt::shkSide}, {"shocked_down", &SpeciesArt::shkDown}, {"no1", &SpeciesArt::neg1},
-            {"no2", &SpeciesArt::neg2}, {"sad", &SpeciesArt::sad}, {"bored", &SpeciesArt::bored}, {"dig", &SpeciesArt::dig}};
+            {"no2", &SpeciesArt::neg2}, {"sad", &SpeciesArt::sad}, {"bored", &SpeciesArt::bored}, {"refusal", &SpeciesArt::refusal}, {"dig", &SpeciesArt::dig}};
         return roles;
     }
 
@@ -268,6 +270,8 @@ namespace gp
             return art.sad;
         case gp::ReactAnim::Bored:
             return art.bored;
+        case gp::ReactAnim::Refusal:
+            return art.refusal;
         case gp::ReactAnim::Idle:
             return side ? art.reactIdleSide : art.reactIdleDown;
         default:
@@ -485,10 +489,10 @@ namespace gp
         static const int emoS[3] = {0x2b, 0x90, 0xf7}, emoD[3] = {0x28, 0x91, 0xf6};
         static const int shkS[3] = {0x2c, 0x92, -1}, shkD[3] = {0x27, 0x93, -1};
         static const int neg1[3] = {0x19, 0x7d, 0xe4}, neg2[3] = {0x1a, 0x7e, 0xe5}, negIO[3] = {0x32, 0x98, 0xff};
-        static const int sad[3] = {0x25, 0x8f, 0xf4}, bored[3] = {0x39, 0xa0, 0x107};
+        static const int sad[3] = {0x25, 0x8f, 0xf4}, bored[3] = {0x39, 0xa0, 0x107}, refusal[3] = {0x23, 0x8d, 0xef}, refusalStyle[3] = {0x3e, 0xa6, 0x10e};
         static const int idS[3] = {0x30, 0x97, 0xfe}, idD[3] = {0x2f, 0x96, 0xfd};
         a.posSide = posS[i]; a.posDown = posD[i]; a.emoSide = emoS[i]; a.emoDown = emoD[i]; a.shkSide = shkS[i]; a.shkDown = shkD[i];
-        a.neg1 = neg1[i]; a.neg2 = neg2[i]; a.negIO = negIO[i]; a.sad = sad[i]; a.bored = bored[i]; a.reactIdleSide = idS[i]; a.reactIdleDown = idD[i];
+        a.neg1 = neg1[i]; a.neg2 = neg2[i]; a.negIO = negIO[i]; a.sad = sad[i]; a.bored = bored[i]; a.refusal = refusal[i]; a.refusalStyle = refusalStyle[i]; a.reactIdleSide = idS[i]; a.reactIdleDown = idD[i];
         a.introSide = i == 2 ? 0x101 : -1; a.introDown = i == 2 ? 0x100 : -1; // the panda's intro / outro art; the others have none
         a.facesRight = i == 2;
         static const int tMain[3][3] = {{0x1b, 0x81, 0xfc}, {0x24, 0x84, 0xe7}, {0x21, 0x89, 0xf0}};

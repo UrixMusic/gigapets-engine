@@ -10,6 +10,7 @@
 #pragma once
 #include <cstdint>
 #include <cstddef>
+#include <array>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -107,6 +108,11 @@ class TrickShowcase;
 struct UiScreen;
 struct WorldItem;
 class WorldItems;
+namespace minipet {
+class Follower;
+struct MiniPetFile;
+class Slot;
+}
 namespace rau {
 class RomAudio;
 class SongPlayer;
@@ -121,6 +127,8 @@ class Interactions;
 namespace gp { using Id = std::string; } 
 
 namespace gp {
+namespace minipet {
+}
 namespace rau {
 }
 }
@@ -152,7 +160,13 @@ namespace gp { struct GpFn_Audio_close { using Fn = void (*)(Audio *); static co
 namespace gp { struct GpFn_Audio_mix { using Fn = void (*)(Audio *, int16_t *, size_t); static constexpr const char *sym = "_ZN2gp5Audio3mixEPsy"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_Audio_playMusic { using Fn = void (*)(Audio *, int); static constexpr const char *sym = "_ZN2gp5Audio9playMusicEi"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_Audio_playSfx { using Fn = void (*)(Audio *, int, int); static constexpr const char *sym = "_ZN2gp5Audio7playSfxEii"; static inline Fn orig = nullptr; }; }
+namespace gp { struct GpFn_Audio_playSfxPitched { using Fn = void (*)(Audio *, int, int, float); static constexpr const char *sym = "_ZN2gp5Audio14playSfxPitchedEiif"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_Audio_setLive { using Fn = void (*)(Audio *, bool); static constexpr const char *sym = "_ZN2gp5Audio7setLiveEb"; static inline Fn orig = nullptr; }; }
+namespace gp { struct GpFn_Audio_setMusicFade { using Fn = void (*)(Audio *, float); static constexpr const char *sym = "_ZN2gp5Audio12setMusicFadeEf"; static inline Fn orig = nullptr; }; }
+namespace gp { struct GpFn_Audio_setMusicInstruments { using Fn = void (*)(Audio *, const std::vector<std::pair<int, int>> &, const std::vector<int> &); static constexpr const char *sym = "_ZN2gp5Audio19setMusicInstrumentsERKSt6vectorISt4pairIiiESaIS3_EERKS1_IiSaIiEE"; static inline Fn orig = nullptr; }; }
+namespace gp { struct GpFn_Audio_setMusicPitch { using Fn = void (*)(Audio *, float); static constexpr const char *sym = "_ZN2gp5Audio13setMusicPitchEf"; static inline Fn orig = nullptr; }; }
+namespace gp { struct GpFn_Audio_setMusicSpeed { using Fn = void (*)(Audio *, float); static constexpr const char *sym = "_ZN2gp5Audio13setMusicSpeedEf"; static inline Fn orig = nullptr; }; }
+namespace gp { struct GpFn_Audio_setMusicTempo { using Fn = void (*)(Audio *, float); static constexpr const char *sym = "_ZN2gp5Audio13setMusicTempoEf"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_Audio_setMusicVolume { using Fn = void (*)(Audio *, int); static constexpr const char *sym = "_ZN2gp5Audio14setMusicVolumeEi"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_Audio_setRetro { using Fn = void (*)(Audio *, bool); static constexpr const char *sym = "_ZN2gp5Audio8setRetroEb"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_Audio_setSfxVolume { using Fn = void (*)(Audio *, int); static constexpr const char *sym = "_ZN2gp5Audio12setSfxVolumeEi"; static inline Fn orig = nullptr; }; }
@@ -202,8 +216,13 @@ namespace gp { namespace rau { struct GpFn_RomAudio_music { using Fn = std::vect
 namespace gp { namespace rau { struct GpFn_RomAudio_programCount { using Fn = size_t (*)(const RomAudio *); static constexpr const char *sym = "_ZNK2gp3rau8RomAudio12programCountEv"; static inline Fn orig = nullptr; }; } }
 namespace gp { namespace rau { struct GpFn_RomAudio_sfx { using Fn = std::vector<float> (*)(const RomAudio *, int, int); static constexpr const char *sym = "_ZNK2gp3rau8RomAudio3sfxEii"; static inline Fn orig = nullptr; }; } }
 namespace gp { namespace rau { struct GpFn_RomAudio_songCount { using Fn = size_t (*)(const RomAudio *); static constexpr const char *sym = "_ZNK2gp3rau8RomAudio9songCountEv"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace rau { struct GpFn_SongPlayer_identity { using Fn = std::array<int, 32> (*)(); static constexpr const char *sym = "_ZN2gp3rau10SongPlayer8identityEv"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace rau { struct GpFn_SongPlayer_instrumentFor { using Fn = int (*)(const SongPlayer *, int); static constexpr const char *sym = "_ZNK2gp3rau10SongPlayer13instrumentForEi"; static inline Fn orig = nullptr; }; } }
 namespace gp { namespace rau { struct GpFn_SongPlayer_playable { using Fn = bool (*)(const SongPlayer *); static constexpr const char *sym = "_ZNK2gp3rau10SongPlayer8playableEv"; static inline Fn orig = nullptr; }; } }
 namespace gp { namespace rau { struct GpFn_SongPlayer_render { using Fn = void (*)(SongPlayer *, float *, size_t); static constexpr const char *sym = "_ZN2gp3rau10SongPlayer6renderEPfy"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace rau { struct GpFn_SongPlayer_setInstruments { using Fn = void (*)(SongPlayer *, const std::array<int, 32> &, uint32_t); static constexpr const char *sym = "_ZN2gp3rau10SongPlayer14setInstrumentsERKSt5arrayIiLy32EEj"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace rau { struct GpFn_SongPlayer_setPitch { using Fn = void (*)(SongPlayer *, double); static constexpr const char *sym = "_ZN2gp3rau10SongPlayer8setPitchEd"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace rau { struct GpFn_SongPlayer_setTempo { using Fn = void (*)(SongPlayer *, double); static constexpr const char *sym = "_ZN2gp3rau10SongPlayer8setTempoEd"; static inline Fn orig = nullptr; }; } }
 namespace gp { namespace rau { struct GpFn_zoneSong { using Fn = int (*)(int); static constexpr const char *sym = "_ZN2gp3rau8zoneSongEi"; static inline Fn orig = nullptr; }; } }
 namespace gp { namespace gm { struct GpFn_drumToRom { using Fn = int (*)(int); static constexpr const char *sym = "_ZN2gp2gm9drumToRomEi"; static inline Fn orig = nullptr; }; } }
 namespace gp { namespace gm { struct GpFn_instrumentFromName { using Fn = int (*)(const std::string &); static constexpr const char *sym = "_ZN2gp2gm18instrumentFromNameERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE"; static inline Fn orig = nullptr; }; } }
@@ -232,6 +251,7 @@ namespace gp { struct GpFn_logicalW { using Fn = int & (*)(); static constexpr c
 namespace gp { struct GpFn_useUiScreen { using Fn = void (*)(SDL_Renderer *); static constexpr const char *sym = "_ZN2gp11useUiScreenEP12SDL_Renderer"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_useWholeScreen { using Fn = void (*)(SDL_Renderer *); static constexpr const char *sym = "_ZN2gp14useWholeScreenEP12SDL_Renderer"; static inline Fn orig = nullptr; }; }
 struct GpFn_GlShaderPass_available { using Fn = bool (*)(GlShaderPass *, SDL_Renderer *); static constexpr const char *sym = "_ZN12GlShaderPass9availableEP12SDL_Renderer"; static inline Fn orig = nullptr; };
+struct GpFn_GlShaderPass_setEntityPos { using Fn = void (*)(GlShaderPass *, float, float); static constexpr const char *sym = "_ZN12GlShaderPass12setEntityPosEff"; static inline Fn orig = nullptr; };
 struct GpFn_SpriteCache_animRef { using Fn = AnimRef (*)(SpriteCache *, const gp::Id &); static constexpr const char *sym = "_ZN11SpriteCache7animRefERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE"; static inline Fn orig = nullptr; };
 struct GpFn_SpriteCache_animTextures { using Fn = const std::vector<SDL_Texture *> * (*)(SpriteCache *, const gp::Id &); static constexpr const char *sym = "_ZN11SpriteCache12animTexturesERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE"; static inline Fn orig = nullptr; };
 struct GpFn_SpriteCache_clear { using Fn = void (*)(SpriteCache *); static constexpr const char *sym = "_ZN11SpriteCache5clearEv"; static inline Fn orig = nullptr; };
@@ -344,6 +364,47 @@ namespace gp { struct GpFn_ThreeInARow_item { using Fn = int (*)(const ThreeInAR
 namespace gp { struct GpFn_ThreeInARow_rewards { using Fn = std::vector<int> (*)(const ThreeInARow *); static constexpr const char *sym = "_ZNK2gp11ThreeInARow7rewardsEv"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_TrickGuess_markRight { using Fn = bool (*)(const TrickGuess *, int); static constexpr const char *sym = "_ZNK2gp10TrickGuess9markRightEi"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_TrickGuess_slotLayout { using Fn = void (*)(int, int &, int &); static constexpr const char *sym = "_ZN2gp10TrickGuess10slotLayoutEiRiS1_"; static inline Fn orig = nullptr; }; }
+namespace gp { namespace minipet { struct GpFn_Follower_advanceQuirks { using Fn = void (*)(Follower *); static constexpr const char *sym = "_ZN2gp7minipet8Follower13advanceQuirksEv"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_enterRoom { using Fn = void (*)(Follower *); static constexpr const char *sym = "_ZN2gp7minipet8Follower9enterRoomEv"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_frameFor { using Fn = int (*)(const Follower *, int); static constexpr const char *sym = "_ZNK2gp7minipet8Follower8frameForEi"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_leaveRoom { using Fn = void (*)(Follower *, int, int); static constexpr const char *sym = "_ZN2gp7minipet8Follower9leaveRoomEii"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_playAlt { using Fn = void (*)(Follower *); static constexpr const char *sym = "_ZN2gp7minipet8Follower7playAltEv"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_playEffect { using Fn = void (*)(Follower *, bool); static constexpr const char *sym = "_ZN2gp7minipet8Follower10playEffectEb"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_playForPose { using Fn = void (*)(Follower *, int); static constexpr const char *sym = "_ZN2gp7minipet8Follower11playForPoseEi"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_rand { using Fn = int (*)(const Follower *, int, int); static constexpr const char *sym = "_ZNK2gp7minipet8Follower4randEii"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_react { using Fn = void (*)(Follower *, bool); static constexpr const char *sym = "_ZN2gp7minipet8Follower5reactEb"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_reseed { using Fn = void (*)(Follower *, int, int); static constexpr const char *sym = "_ZN2gp7minipet8Follower6reseedEii"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_seed { using Fn = void (*)(Follower *, int, int); static constexpr const char *sym = "_ZN2gp7minipet8Follower4seedEii"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_setEffectFrames { using Fn = void (*)(Follower *, int); static constexpr const char *sym = "_ZN2gp7minipet8Follower15setEffectFramesEi"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_sound { using Fn = void (*)(const Follower *, int); static constexpr const char *sym = "_ZNK2gp7minipet8Follower5soundEi"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_stepRead { using Fn = void (*)(Follower *); static constexpr const char *sym = "_ZN2gp7minipet8Follower8stepReadEv"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_tick { using Fn = void (*)(Follower *, int, int, int); static constexpr const char *sym = "_ZN2gp7minipet8Follower4tickEiii"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_tickReaction { using Fn = void (*)(Follower *); static constexpr const char *sym = "_ZN2gp7minipet8Follower12tickReactionEv"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_tickRoom { using Fn = void (*)(Follower *); static constexpr const char *sym = "_ZN2gp7minipet8Follower8tickRoomEv"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_zapIn { using Fn = void (*)(Follower *, int, int, int); static constexpr const char *sym = "_ZN2gp7minipet8Follower5zapInEiii"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Follower_zapOut { using Fn = void (*)(Follower *); static constexpr const char *sym = "_ZN2gp7minipet8Follower6zapOutEv"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_MiniPetFile_cleanName { using Fn = std::string (*)(const std::string &); static constexpr const char *sym = "_ZN2gp7minipet11MiniPetFile9cleanNameERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_MiniPetFile_load { using Fn = bool (*)(MiniPetFile *, const std::string &, std::string *); static constexpr const char *sym = "_ZN2gp7minipet11MiniPetFile4loadERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEPS7_"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_MiniPetFile_mirror { using Fn = bool (*)(MiniPetFile *, int, int); static constexpr const char *sym = "_ZN2gp7minipet11MiniPetFile6mirrorEii"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_acceptsItem { using Fn = bool (*)(int, int, int, int); static constexpr const char *sym = "_ZN2gp7minipet11acceptsItemEiiii"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_forgetModMiniPets { using Fn = void (*)(); static constexpr const char *sym = "_ZN2gp7minipet17forgetModMiniPetsEv"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_speciesCount { using Fn = int (*)(); static constexpr const char *sym = "_ZN2gp7minipet12speciesCountEv"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_speciesFromId { using Fn = int (*)(const std::string &); static constexpr const char *sym = "_ZN2gp7minipet13speciesFromIdERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Slot_addStored { using Fn = void (*)(Slot *, const std::string &, int); static constexpr const char *sym = "_ZN2gp7minipet4Slot9addStoredERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEi"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Slot_checkPlugged { using Fn = void (*)(Slot *); static constexpr const char *sym = "_ZN2gp7minipet4Slot12checkPluggedEv"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Slot_ensureFolders { using Fn = void (*)(const Slot *); static constexpr const char *sym = "_ZNK2gp7minipet4Slot13ensureFoldersEv"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Slot_error { using Fn = const std::string & (*)(const Slot *); static constexpr const char *sym = "_ZNK2gp7minipet4Slot5errorB5cxx11Ev"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Slot_files { using Fn = std::vector<std::string> (*)(const Slot *); static constexpr const char *sym = "_ZNK2gp7minipet4Slot5filesB5cxx11Ev"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Slot_flush { using Fn = void (*)(Slot *); static constexpr const char *sym = "_ZN2gp7minipet4Slot5flushEv"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Slot_holderPath { using Fn = std::string (*)(const Slot *); static constexpr const char *sym = "_ZNK2gp7minipet4Slot10holderPathB5cxx11Ev"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Slot_join { using Fn = std::string (*)(const Slot *, const char *); static constexpr const char *sym = "_ZNK2gp7minipet4Slot4joinB5cxx11EPKc"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Slot_mirror { using Fn = void (*)(Slot *, int, int); static constexpr const char *sym = "_ZN2gp7minipet4Slot6mirrorEii"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Slot_reseed { using Fn = void (*)(Slot *, int, int); static constexpr const char *sym = "_ZN2gp7minipet4Slot6reseedEii"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Slot_setCare { using Fn = void (*)(Slot *, int, int); static constexpr const char *sym = "_ZN2gp7minipet4Slot7setCareEii"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Slot_slotPath { using Fn = std::string (*)(const Slot *); static constexpr const char *sym = "_ZNK2gp7minipet4Slot8slotPathB5cxx11Ev"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Slot_stopLink { using Fn = void (*)(Slot *); static constexpr const char *sym = "_ZN2gp7minipet4Slot8stopLinkEv"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Slot_stored { using Fn = int (*)(const Slot *, const std::string &); static constexpr const char *sym = "_ZNK2gp7minipet4Slot6storedERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE"; static inline Fn orig = nullptr; }; } }
+namespace gp { namespace minipet { struct GpFn_Slot_tick { using Fn = void (*)(Slot *, int, int, int, bool); static constexpr const char *sym = "_ZN2gp7minipet4Slot4tickEiiib"; static inline Fn orig = nullptr; }; } }
 namespace gp { struct GpFn_Dialogue_choose { using Fn = void (*)(Dialogue *, int); static constexpr const char *sym = "_ZN2gp8Dialogue6chooseEi"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_Dialogue_open { using Fn = bool (*)(const Dialogue *); static constexpr const char *sym = "_ZNK2gp8Dialogue4openEv"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_Dialogue_pick { using Fn = void (*)(Dialogue *, int); static constexpr const char *sym = "_ZN2gp8Dialogue4pickEi"; static inline Fn orig = nullptr; }; }
@@ -355,8 +416,8 @@ namespace gp { struct GpFn_classifyReaction { using Fn = int (*)(int, int); stat
 namespace gp { struct GpFn_EncounterSequence_enter { using Fn = void (*)(EncounterSequence *, int); static constexpr const char *sym = "_ZN2gp17EncounterSequence5enterEi"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_EncounterSequence_finish { using Fn = void (*)(EncounterSequence *); static constexpr const char *sym = "_ZN2gp17EncounterSequence6finishEv"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_EncounterSequence_milestoneEvent { using Fn = int (*)(int); static constexpr const char *sym = "_ZN2gp17EncounterSequence14milestoneEventEi"; static inline Fn orig = nullptr; }; }
-namespace gp { struct GpFn_legacyKey { using Fn = std::string (*)(int); static constexpr const char *sym = "_ZN2gp9legacyKeyB5cxx11Ei"; static inline Fn orig = nullptr; }; }
-namespace gp { struct GpFn_offeredKey { using Fn = std::string (*)(int); static constexpr const char *sym = "_ZN2gp10offeredKeyB5cxx11Ei"; static inline Fn orig = nullptr; }; }
+namespace gp { struct GpFn_flowerGivenKey { using Fn = std::string (*)(int); static constexpr const char *sym = "_ZN2gp14flowerGivenKeyB5cxx11Ei"; static inline Fn orig = nullptr; }; }
+namespace gp { struct GpFn_kingReturnedKey { using Fn = std::string (*)(int); static constexpr const char *sym = "_ZN2gp15kingReturnedKeyB5cxx11Ei"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_spawnItemKey { using Fn = std::string (*)(int); static constexpr const char *sym = "_ZN2gp12spawnItemKeyB5cxx11Ei"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_NpcActor_advanceAnim { using Fn = void (*)(NpcActor *, int); static constexpr const char *sym = "_ZN2gp8NpcActor11advanceAnimEi"; static inline Fn orig = nullptr; }; }
 namespace gp { struct GpFn_NpcActor_animBusy { using Fn = bool (*)(NpcActor *); static constexpr const char *sym = "_ZN2gp8NpcActor8animBusyEv"; static inline Fn orig = nullptr; }; }
@@ -533,7 +594,7 @@ struct GpFn_WalkBarHost_openTricksPanel { using Fn = void (*)(WalkBarHost *); st
 struct GpFn_WalkBarHost_playOpenAnim { using Fn = void (*)(WalkBarHost *, int); static constexpr const char *sym = "_ZN11WalkBarHost12playOpenAnimEi"; static inline Fn orig = nullptr; };
 struct GpFn_WalkBarHost_playSound { using Fn = void (*)(WalkBarHost *, int, int); static constexpr const char *sym = "_ZN11WalkBarHost9playSoundEii"; static inline Fn orig = nullptr; };
 struct GpFn_WalkBarHost_requestRedraw { using Fn = void (*)(WalkBarHost *); static constexpr const char *sym = "_ZN11WalkBarHost13requestRedrawEv"; static inline Fn orig = nullptr; };
-struct GpFn_WalkBarHost_rollPetPrizeId { using Fn = int (*)(WalkBarHost *, int); static constexpr const char *sym = "_ZN11WalkBarHost14rollPetPrizeIdEi"; static inline Fn orig = nullptr; };
+struct GpFn_WalkBarHost_rollRefusal { using Fn = int (*)(WalkBarHost *, int); static constexpr const char *sym = "_ZN11WalkBarHost11rollRefusalEi"; static inline Fn orig = nullptr; };
 struct GpFn_WalkBarHost_setItemMenuCategory { using Fn = void (*)(WalkBarHost *, int); static constexpr const char *sym = "_ZN11WalkBarHost19setItemMenuCategoryEi"; static inline Fn orig = nullptr; };
 struct GpFn_WalkBarHost_setItemMenuMode { using Fn = void (*)(WalkBarHost *, int); static constexpr const char *sym = "_ZN11WalkBarHost15setItemMenuModeEi"; static inline Fn orig = nullptr; };
 struct GpFn_WalkBarHost_setLoopState { using Fn = void (*)(WalkBarHost *, int); static constexpr const char *sym = "_ZN11WalkBarHost12setLoopStateEi"; static inline Fn orig = nullptr; };
@@ -560,14 +621,17 @@ struct GpFn_WorldDraw_drawWorldSprite { using Fn = void (*)(WorldDraw *, const g
 struct GpFn_WorldDraw_shadowFor { using Fn = int (*)(WorldDraw *, const gp::Id &); static constexpr const char *sym = "_ZN9WorldDraw9shadowForERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE"; static inline Fn orig = nullptr; };
 struct GpFn_EncounterHostBindings_host_classifyRun { using Fn = void (*)(EncounterHostBindings *, int, int, int &, int &); static constexpr const char *sym = "_ZN21EncounterHostBindings16host_classifyRunEiiRiS0_"; static inline Fn orig = nullptr; };
 struct GpFn_EncounterHostBindings_host_eventRun { using Fn = void (*)(EncounterHostBindings *, const char *, int); static constexpr const char *sym = "_ZN21EncounterHostBindings13host_eventRunEPKci"; static inline Fn orig = nullptr; };
+struct GpFn_EncounterHostBindings_host_npc_soundActiveRun { using Fn = bool (*)(EncounterHostBindings *, int); static constexpr const char *sym = "_ZN21EncounterHostBindings23host_npc_soundActiveRunEi"; static inline Fn orig = nullptr; };
 struct GpFn_EncounterHostBindings_host_npc_soundRun { using Fn = void (*)(EncounterHostBindings *, int, int); static constexpr const char *sym = "_ZN21EncounterHostBindings17host_npc_soundRunEii"; static inline Fn orig = nullptr; };
 struct GpFn_EncounterHostBindings_host_petEngageRun { using Fn = void (*)(EncounterHostBindings *); static constexpr const char *sym = "_ZN21EncounterHostBindings17host_petEngageRunEv"; static inline Fn orig = nullptr; };
 struct GpFn_EncounterHostBindings_host_petFaceRun { using Fn = void (*)(EncounterHostBindings *, bool); static constexpr const char *sym = "_ZN21EncounterHostBindings15host_petFaceRunEb"; static inline Fn orig = nullptr; };
 struct GpFn_EncounterHostBindings_host_petIdleRun { using Fn = void (*)(EncounterHostBindings *); static constexpr const char *sym = "_ZN21EncounterHostBindings15host_petIdleRunEv"; static inline Fn orig = nullptr; };
 struct GpFn_EncounterHostBindings_host_pet_settleRun { using Fn = bool (*)(EncounterHostBindings *); static constexpr const char *sym = "_ZN21EncounterHostBindings18host_pet_settleRunEv"; static inline Fn orig = nullptr; };
+struct GpFn_EncounterHostBindings_host_pet_soundActiveRun { using Fn = bool (*)(EncounterHostBindings *, int); static constexpr const char *sym = "_ZN21EncounterHostBindings23host_pet_soundActiveRunEi"; static inline Fn orig = nullptr; };
 struct GpFn_EncounterHostBindings_host_pet_soundRun { using Fn = void (*)(EncounterHostBindings *, int, int); static constexpr const char *sym = "_ZN21EncounterHostBindings17host_pet_soundRunEii"; static inline Fn orig = nullptr; };
 struct GpFn_EncounterHostBindings_sfx { using Fn = void (*)(EncounterHostBindings *, int, int); static constexpr const char *sym = "_ZN21EncounterHostBindings3sfxEii"; static inline Fn orig = nullptr; };
 struct GpFn_EncounterHostBindings_walkAxis { using Fn = bool (*)(EncounterHostBindings *, int, bool); static constexpr const char *sym = "_ZN21EncounterHostBindings8walkAxisEib"; static inline Fn orig = nullptr; };
+struct GpFn_FrameDraw_layer { using Fn = SDL_Texture * (*)(FrameDraw *, int, int, int); static constexpr const char *sym = "_ZN9FrameDraw5layerEiii"; static inline Fn orig = nullptr; };
 struct GpFn_FrameDraw_worldTarget { using Fn = SDL_Texture * (*)(FrameDraw *, int, int); static constexpr const char *sym = "_ZN9FrameDraw11worldTargetEii"; static inline Fn orig = nullptr; };
 namespace walk { struct GpFn_Interactions_interact { using Fn = bool (*)(Interactions *, const gp::Id &, const gp::ObjectDef &); static constexpr const char *sym = "_ZN4walk12Interactions8interactERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERKN2gp9ObjectDefE"; static inline Fn orig = nullptr; }; }
 namespace walk { struct GpFn_Interactions_registerBaseActions { using Fn = void (*)(Interactions *); static constexpr const char *sym = "_ZN4walk12Interactions19registerBaseActionsEv"; static inline Fn orig = nullptr; }; }
@@ -578,6 +642,7 @@ struct GpFn_ItemScreen_sellSelected { using Fn = void (*)(ItemScreen *, const gp
 struct GpFn_ItemScreen_sfx { using Fn = void (*)(ItemScreen *, int, int); static constexpr const char *sym = "_ZN10ItemScreen3sfxEii"; static inline Fn orig = nullptr; };
 struct GpFn_ItemScreen_useFurnishing { using Fn = void (*)(ItemScreen *, const gp::ItemDef &); static constexpr const char *sym = "_ZN10ItemScreen13useFurnishingERKN2gp7ItemDefE"; static inline Fn orig = nullptr; };
 struct GpFn_ItemScreen_useSelectedItem { using Fn = void (*)(ItemScreen *); static constexpr const char *sym = "_ZN10ItemScreen15useSelectedItemEv"; static inline Fn orig = nullptr; };
+struct GpFn_ItemScreen_xferSelected { using Fn = void (*)(ItemScreen *, const gp::ItemDef &); static constexpr const char *sym = "_ZN10ItemScreen12xferSelectedERKN2gp7ItemDefE"; static inline Fn orig = nullptr; };
 namespace walk { struct GpFn_completeSideQuest { using Fn = void (*)(WalkServices &, const gp::SideQuestDef &, const gp::NpcDef *); static constexpr const char *sym = "_ZN4walk17completeSideQuestER12WalkServicesRKN2gp12SideQuestDefEPKNS2_6NpcDefE"; static inline Fn orig = nullptr; }; }
 namespace walk { struct GpFn_finishTrickLesson { using Fn = void (*)(WalkServices &, const gp::NpcDef &, int, bool); static constexpr const char *sym = "_ZN4walk17finishTrickLessonER12WalkServicesRKN2gp6NpcDefEib"; static inline Fn orig = nullptr; }; }
 namespace walk { struct GpFn_giveFriendGift { using Fn = void (*)(WalkServices &); static constexpr const char *sym = "_ZN4walk14giveFriendGiftER12WalkServices"; static inline Fn orig = nullptr; }; }
@@ -589,6 +654,7 @@ namespace walk { struct GpFn_talkToNpc { using Fn = void (*)(WalkServices &, gp:
 namespace walk { struct GpFn_tryTrickTeacher { using Fn = bool (*)(WalkServices &, gp::NpcActor &); static constexpr const char *sym = "_ZN4walk15tryTrickTeacherER12WalkServicesRN2gp8NpcActorE"; static inline Fn orig = nullptr; }; }
 struct GpFn_PetActivities_chewSound { using Fn = void (*)(PetActivities *); static constexpr const char *sym = "_ZN13PetActivities9chewSoundEv"; static inline Fn orig = nullptr; };
 struct GpFn_PetActivities_closeTrickPanel { using Fn = void (*)(PetActivities *); static constexpr const char *sym = "_ZN13PetActivities15closeTrickPanelEv"; static inline Fn orig = nullptr; };
+struct GpFn_PetActivities_getUpFacingFront { using Fn = bool (*)(PetActivities *); static constexpr const char *sym = "_ZN13PetActivities16getUpFacingFrontEv"; static inline Fn orig = nullptr; };
 struct GpFn_PetActivities_petSound { using Fn = void (*)(PetActivities *, int, int); static constexpr const char *sym = "_ZN13PetActivities8petSoundEii"; static inline Fn orig = nullptr; };
 struct GpFn_PetActivities_pickTrick { using Fn = void (*)(PetActivities *, int); static constexpr const char *sym = "_ZN13PetActivities9pickTrickEi"; static inline Fn orig = nullptr; };
 struct GpFn_PetActivities_playFeedHappy { using Fn = void (*)(PetActivities *); static constexpr const char *sym = "_ZN13PetActivities13playFeedHappyEv"; static inline Fn orig = nullptr; };
@@ -600,6 +666,7 @@ struct GpFn_PetActivities_startFeed { using Fn = void (*)(PetActivities *); stat
 struct GpFn_PetActivities_startMedicine { using Fn = void (*)(PetActivities *, int); static constexpr const char *sym = "_ZN13PetActivities13startMedicineEi"; static inline Fn orig = nullptr; };
 struct GpFn_PetActivities_startPotionReaction { using Fn = void (*)(PetActivities *); static constexpr const char *sym = "_ZN13PetActivities19startPotionReactionEv"; static inline Fn orig = nullptr; };
 struct GpFn_PetActivities_startQuestion { using Fn = void (*)(PetActivities *); static constexpr const char *sym = "_ZN13PetActivities13startQuestionEv"; static inline Fn orig = nullptr; };
+struct GpFn_PetActivities_startRefusal { using Fn = void (*)(PetActivities *, int); static constexpr const char *sym = "_ZN13PetActivities12startRefusalEi"; static inline Fn orig = nullptr; };
 struct GpFn_PetActivities_startWash { using Fn = void (*)(PetActivities *); static constexpr const char *sym = "_ZN13PetActivities9startWashEv"; static inline Fn orig = nullptr; };
 struct GpFn_PetActivities_startWorldTutorial { using Fn = void (*)(PetActivities *, int); static constexpr const char *sym = "_ZN13PetActivities18startWorldTutorialEi"; static inline Fn orig = nullptr; };
 struct GpFn_PetActivities_tickBark { using Fn = void (*)(PetActivities *); static constexpr const char *sym = "_ZN13PetActivities8tickBarkEv"; static inline Fn orig = nullptr; };
@@ -626,12 +693,14 @@ struct GpFn_RoomController_enterRoom { using Fn = void (*)(RoomController *, int
 struct GpFn_RoomController_equipSlot { using Fn = void (*)(RoomController *, RoomView &, int, int); static constexpr const char *sym = "_ZN14RoomController9equipSlotER8RoomViewii"; static inline Fn orig = nullptr; };
 struct GpFn_RoomController_leaveRoom { using Fn = void (*)(RoomController *); static constexpr const char *sym = "_ZN14RoomController9leaveRoomEv"; static inline Fn orig = nullptr; };
 struct GpFn_RoomController_loadTheirItems { using Fn = void (*)(RoomController *, int); static constexpr const char *sym = "_ZN14RoomController14loadTheirItemsEi"; static inline Fn orig = nullptr; };
+struct GpFn_RoomController_refusalBegin { using Fn = void (*)(RoomController *, RoomView &); static constexpr const char *sym = "_ZN14RoomController12refusalBeginER8RoomView"; static inline Fn orig = nullptr; };
 struct GpFn_RoomController_reopenItemScreen { using Fn = void (*)(RoomController *); static constexpr const char *sym = "_ZN14RoomController16reopenItemScreenEv"; static inline Fn orig = nullptr; };
 struct GpFn_RoomController_roomQuitRun { using Fn = void (*)(RoomController *); static constexpr const char *sym = "_ZN14RoomController11roomQuitRunEv"; static inline Fn orig = nullptr; };
 struct GpFn_RoomController_roomTutorial { using Fn = void (*)(RoomController *); static constexpr const char *sym = "_ZN14RoomController12roomTutorialEv"; static inline Fn orig = nullptr; };
 struct GpFn_RoomController_setBowl { using Fn = void (*)(RoomController *, RoomView &, int); static constexpr const char *sym = "_ZN14RoomController7setBowlER8RoomViewi"; static inline Fn orig = nullptr; };
 struct GpFn_RoomController_sfx { using Fn = void (*)(RoomController *, int, int); static constexpr const char *sym = "_ZN14RoomController3sfxEii"; static inline Fn orig = nullptr; };
 struct GpFn_RoomController_startEating { using Fn = void (*)(RoomController *, RoomView &, bool); static constexpr const char *sym = "_ZN14RoomController11startEatingER8RoomViewb"; static inline Fn orig = nullptr; };
+struct GpFn_RoomController_startRoomRefusal { using Fn = void (*)(RoomController *, RoomView &, int); static constexpr const char *sym = "_ZN14RoomController16startRoomRefusalER8RoomViewi"; static inline Fn orig = nullptr; };
 struct GpFn_RoomController_startSleep { using Fn = void (*)(RoomController *, RoomView &, bool); static constexpr const char *sym = "_ZN14RoomController10startSleepER8RoomViewb"; static inline Fn orig = nullptr; };
 struct GpFn_RoomController_startTutorial { using Fn = void (*)(RoomController *, RoomView &, int); static constexpr const char *sym = "_ZN14RoomController13startTutorialER8RoomViewi"; static inline Fn orig = nullptr; };
 struct GpFn_RoomController_tutorialBegin { using Fn = void (*)(RoomController *, RoomView &); static constexpr const char *sym = "_ZN14RoomController13tutorialBeginER8RoomView"; static inline Fn orig = nullptr; };

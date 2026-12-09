@@ -38,7 +38,7 @@ namespace gp
         static constexpr int kPrizeB[4] = {0x9F, 0xA0, 0xA1, 0xA2};
         static constexpr int kPrizeC[8] = {0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C, 0x9D};
         static constexpr int kPrizeD[5] = {0x04, 0x08, 0x0C, 0x10, 0x10B};
-        static constexpr int kPrizeSpecial = 0xb1; // goes first unless held or already offered (HasItemBeenOffered)
+        static constexpr int kPrizeSpecial = 0xb1; // goes first unless held or already offered (HasKingItemBeenReturned)
 
         // The prize pools as vectors (the db's minigame record builds them; the arrays above are the base game's).
         struct PrizeTiers

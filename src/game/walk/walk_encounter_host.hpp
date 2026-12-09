@@ -260,6 +260,14 @@ public:
         gp::audio().playSfx(gp::petVoiceId(gp::knownSpecies(s) ? s : playerSpecies, c), vol < 0x20 ? 0xbe : vol);
     }
 
+    // IsCategorySoundActive(species, category) for the pet and for the NPC in the encounter
+    bool host_pet_soundActiveRun(int c) { return gp::audio().sfxActive(gp::petVoiceId(playerSpecies, c)); }
+    bool host_npc_soundActiveRun(int c)
+    {
+        const int s = encNpc->def->speciesOrAnim == 0xfffe ? playerSpecies : encNpc->def->speciesOrAnim;
+        return gp::audio().sfxActive(gp::petVoiceId(gp::knownSpecies(s) ? s : playerSpecies, c));
+    }
+
     auto host_npc_settleRun()
     { return encNpc->settled(); }
 

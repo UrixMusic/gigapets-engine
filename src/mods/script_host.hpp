@@ -176,6 +176,10 @@ namespace gp
         // Called for every script error as it happens ("[mod] what: message"), so runtime errors in hooks are not
         // silent. Errors are also always collected in ScriptHost::errors().
         std::function<void(int id, int volume)> playSound; // sound.play: a sound effect of the game (the ROM's numbers, or a mod's sound by its id)
+        std::function<void(int id, int vol, float semitones)> playSoundPitched; // sound.play with a pitch change (never called for 0)
+        std::function<void(int which, float v)> musicTune; // sound.musicSpeed (0) / musicTempo (1) / musicPitch (2)
+        std::function<void(float level)> musicFade; // sound.musicFade
+        std::function<void(const std::vector<std::pair<int, int>> &swaps, const std::vector<int> &mute)> musicInstruments; // sound.musicInstruments
         std::function<void(int song)> playMusic;           // sound.music: a song (the ROM's number, or a mod's music by its id); -1 stops the music
         std::function<void(const std::string &message)> onError;
     };
@@ -313,6 +317,7 @@ namespace gp
             bind("player", "posF", l_petPosF);
             bind("options", "add", l_optionsAdd);
             bind("world", "shade", l_worldShade);
+            bind("world", "ground", l_worldGround);
             bind("input", "mouse", l_inputMouse);
             bind("input", "block", l_inputBlock);
             bind("ui", "targets", l_uiTargets);
@@ -370,6 +375,11 @@ namespace gp
             bind("Scene", "hooks", l_sceneHooks);
             bind("sound", "play", l_soundPlay);
             bind("sound", "music", l_soundMusic);
+            bind("sound", "musicSpeed", l_soundMusicSpeed);
+            bind("sound", "musicTempo", l_soundMusicTempo);
+            bind("sound", "musicPitch", l_soundMusicPitch);
+            bind("sound", "musicFade", l_soundMusicFade);
+            bind("sound", "musicInstruments", l_soundMusicInstruments);
             bind("scene", "open", l_scOpen);
             bind("scene", "close", l_scClose);
             bind("scene", "isOpen", l_scIsOpen);
@@ -2472,7 +2482,7 @@ namespace gp
             return 1;
         }
 
-        // sound.play(id [, volume = 255]): a sound effect of the game by its number (0 to 511; 0x59 is the menu click, 0x15 a match chime, 0x53 a pickup).
+        // sound.play(id [, volume = 255 [, semitones = 0]]): a sound effect of the game by its number (0 to 511; 0x59 is the menu click, 0x15 a match chime, 0x53 a pickup).
         static int l_soundPlay(lua_State *L)
         {
             ScriptHost &h = self(L);
@@ -2489,8 +2499,80 @@ namespace gp
             }
             const int vol = int(luaL_optinteger(L, 2, 255));
             luaL_argcheck(L, vol >= 0 && vol <= 255, 2, "a volume from 0 to 255");
-            if (h.api_.playSound)
+            const double semis = luaL_optnumber(L, 3, 0.0);
+            luaL_argcheck(L, semis >= -48 && semis <= 48, 3, "a pitch change in semitones from -48 to 48");
+            if (semis != 0 && h.api_.playSoundPitched)
+                h.api_.playSoundPitched(id, vol, float(semis));
+            else if (h.api_.playSound)
                 h.api_.playSound(id, vol);
+            return 0;
+        }
+        // sound.musicSpeed(x): the music, when it is a clip (a file, or a ROM song not played as it goes), at x times its speed; speed and pitch go
+        // together like a tape (0.85 = 15% slower and about 2.8 semitones lower). 1 = as recorded. Stays set until changed; ease it from a script.
+        static int l_soundMusicSpeed(lua_State *L)
+        {
+            const double x = luaL_checknumber(L, 1);
+            luaL_argcheck(L, x >= 0.25 && x <= 4, 1, "a speed from 0.25 to 4");
+            if (self(L).api_.musicTune)
+                self(L).api_.musicTune(0, float(x));
+            return 0;
+        }
+        // sound.musicTempo(x): a song played as it goes (the MIDI-made music) at x times its written speed. Only the timing changes: the
+        // instruments keep their pitch and sound. 1 = as written.
+        static int l_soundMusicTempo(lua_State *L)
+        {
+            const double x = luaL_checknumber(L, 1);
+            luaL_argcheck(L, x >= 0.25 && x <= 4, 1, "a tempo from 0.25 to 4");
+            if (self(L).api_.musicTune)
+                self(L).api_.musicTune(1, float(x));
+            return 0;
+        }
+        // sound.musicFade(x): the music's level, 0..1 (1 = normal), for fading it from a script. Stays set until changed.
+        static int l_soundMusicFade(lua_State *L)
+        {
+            const double x = luaL_checknumber(L, 1);
+            if (self(L).api_.musicFade)
+                self(L).api_.musicFade(float(std::clamp(x, 0.0, 1.0)));
+            return 0;
+        }
+        // sound.musicInstruments([swaps [, muted]]): for songs played as they go. swaps = { [0] = 5, [2] = 7 } plays the ROM's instrument 0 as 5, 2 as 7
+        // (the numbers of base:instrument/N); muted = { 1 } leaves instrument 1 out. Applies to notes from then on; no arguments puts it back.
+        static int l_soundMusicInstruments(lua_State *L)
+        {
+            std::vector<std::pair<int, int>> sw;
+            std::vector<int> mu;
+            if (lua_istable(L, 1))
+            {
+                lua_pushnil(L);
+                while (lua_next(L, 1))
+                {
+                    if (lua_isnumber(L, -2) && lua_isnumber(L, -1))
+                        sw.push_back({int(lua_tointeger(L, -2)), int(lua_tointeger(L, -1))});
+                    lua_pop(L, 1);
+                }
+            }
+            if (lua_istable(L, 2))
+            {
+                lua_pushnil(L);
+                while (lua_next(L, 2))
+                {
+                    if (lua_isnumber(L, -1))
+                        mu.push_back(int(lua_tointeger(L, -1)));
+                    lua_pop(L, 1);
+                }
+            }
+            if (self(L).api_.musicInstruments)
+                self(L).api_.musicInstruments(sw, mu);
+            return 0;
+        }
+        // sound.musicPitch(semitones): the same songs transposed by this many semitones (-24 to 24, fractions allowed; drums stay). The notes keep
+        // their length. 0 = as written. Notes already sounding finish at their old pitch.
+        static int l_soundMusicPitch(lua_State *L)
+        {
+            const double x = luaL_checknumber(L, 1);
+            luaL_argcheck(L, x >= -24 && x <= 24, 1, "semitones from -24 to 24");
+            if (self(L).api_.musicTune)
+                self(L).api_.musicTune(2, float(x));
             return 0;
         }
         // sound.music(song): starts a song, looped: the ROM's number (0..63) or a mod's music by its id; nil or false stops the music.
@@ -3166,6 +3248,7 @@ namespace gp
         {
             std::string shader;
             std::vector<std::pair<std::string, std::vector<float>>> uniforms;
+            std::vector<std::pair<std::string, std::string>> textures; // optional: sampler name -> id of a picture (an anim record) the shader reads with canvas(sampler, uv)
         };
         std::map<std::string, EntityShade> entityShades_;
         const EntityShade *entityShade(const std::string &id) const
@@ -3174,8 +3257,20 @@ namespace gp
             return it == entityShades_.end() ? nullptr : &it->second;
         }
         bool anyEntityShade() const { return !entityShades_.empty(); }
+        // world.ground(true): the walking world also keeps two side pictures each frame for shaders to read as canvases (see l_worldGround)
+        bool groundWanted() const { return groundWanted_; }
+        bool groundWanted_ = false;
 
     private:
+        // world.ground(on): while on, every frame of the walking world also makes two pictures that a shader can read in g.shader's textures:
+        // "world:ground" is the area's tiles alone (no objects, characters or shadows, before any mod drawing), and "world:mask" holds the silhouettes of the things drawn
+        // through world.shade (their alpha: 1 inside the picture of the thing, 0 elsewhere). With them a shader can tell ground from things standing on it, and read
+        // the ground's own shape. Off by default; the world itself is drawn exactly as before. They are the size of the view, in the same place as frame().
+        static int l_worldGround(lua_State *L)
+        {
+            self(L).groundWanted_ = lua_toboolean(L, 1) != 0;
+            return 0;
+        }
         static int l_worldShade(lua_State *L)
         {
             ScriptHost &h = self(L);
@@ -3207,8 +3302,8 @@ namespace gp
                         nameOk = nameOk && (std::isalnum(static_cast<unsigned char>(c)) || c == '_');
                     if (!nameOk)
                         luaL_error(L, "world.shade: '%s' is not a uniform name (letters, digits, _)", name.c_str());
-                    if (e.uniforms.size() >= 16)
-                        luaL_error(L, "world.shade: at most 16 uniforms");
+                    if (e.uniforms.size() >= 32)
+                        luaL_error(L, "world.shade: at most 32 uniforms");
                     std::vector<float> v;
                     if (lua_isnumber(L, -1))
                         v.push_back(float(lua_tonumber(L, -1)));
@@ -3231,6 +3326,33 @@ namespace gp
                     e.uniforms.emplace_back(name, std::move(v));
                     lua_pop(L, 1);
                 }
+            }
+            // optional 4th argument { textures = { sampler = "anim id" } }: pictures (an anim record's first frame) the shader can read besides the thing's own, up to 3
+            if (!lua_isnoneornil(L, 4))
+            {
+                luaL_checktype(L, 4, LUA_TTABLE);
+                lua_getfield(L, 4, "textures");
+                if (!lua_isnil(L, -1))
+                {
+                    luaL_checktype(L, -1, LUA_TTABLE);
+                    lua_pushnil(L);
+                    while (lua_next(L, -2))
+                    {
+                        if (lua_type(L, -2) != LUA_TSTRING || lua_type(L, -1) != LUA_TSTRING)
+                            luaL_error(L, "world.shade: textures = { samplerName = \"anim id\" }");
+                        const std::string sampler = lua_tostring(L, -2), animId = lua_tostring(L, -1);
+                        bool nameOk = !sampler.empty() && sampler.size() <= 40 && !std::isdigit(static_cast<unsigned char>(sampler[0]));
+                        for (char c : sampler)
+                            nameOk = nameOk && (std::isalnum(static_cast<unsigned char>(c)) || c == '_');
+                        if (!nameOk || !idCharsOk(animId.c_str()) || animId.size() > 100)
+                            luaL_error(L, "world.shade: a sampler is a name (letters, digits, _) and a picture an anim id");
+                        if (e.textures.size() >= 3)
+                            luaL_error(L, "world.shade: at most 3 extra textures");
+                        e.textures.emplace_back(sampler, animId);
+                        lua_pop(L, 1);
+                    }
+                }
+                lua_pop(L, 1);
             }
             h.entityShades_[target] = std::move(e);
             return 0;

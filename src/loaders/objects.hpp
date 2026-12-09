@@ -1,4 +1,4 @@
-// Object overlay collision for the Gigapets Explorer engine (C++17, header-only).
+// Object overlay collision for GigaEngine (C++17, header-only).
 // Port of CullVisibleNPCs (0x1c7e4, builds the on-screen list at RAM 0xbbb) and
 // CheckObjectCollisionAtPoint (0x1c2xx). Overlay pixels come from decodeSprite().
 //
@@ -123,7 +123,7 @@ inline int findNearestInteractable(const Area& area, const std::vector<int>& vis
         if (o.interactId == 0xffff) continue;                 // scenery
         if (doneBits.isActive(idx)) continue;                 // GetProgressBit(idx) == 1 -> skip
         const int dx = std::abs(playerX - o.x), dy = std::abs(playerY - o.y);
-        if (dx >= o.reachX || dy >= o.reachY) continue;       // must be inside the reach box
+        if (dx >= int16_t(o.reachX) || dy >= int16_t(o.reachY)) continue; // must be inside the reach box (signed words: 0xffff is -1, never)
         const uint16_t d2 = uint16_t(uint16_t(dx * dx) + uint16_t(dy * dy));
         if (d2 < bestD2) { best = idx; bestD2 = d2; }
     }

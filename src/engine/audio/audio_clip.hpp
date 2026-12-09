@@ -23,7 +23,7 @@
 #pragma push_macro("CHECK")
 #undef CHECK
 #define STB_VORBIS_NO_PUSHDATA_API
-#if defined(GP_SPLIT) && !defined(GP_STB_IMPL) // the program in several .cpp files: gigapets.cpp holds the one copy of the decoder, the others only its declarations
+#if defined(GP_SPLIT) && !defined(GP_STB_IMPL) // the program in several .cpp files: gigaengine.cpp holds the one copy of the decoder, the others only its declarations
 #define STB_VORBIS_HEADER_ONLY
 #endif
 #include "../../../third_party/stb/stb_vorbis.c"
@@ -65,6 +65,41 @@ namespace gp
             out[i * 2 + 1] += int32_t(float(c.pcm[pos * 2 + 1]) * gain);
             ++pos;
         }
+        return pos;
+    }
+
+    // mixClip at another speed: `rate` clip frames per output frame (1 = as recorded; 0.8 plays it slower and lower like a tape). The position is
+    // `pos` + `frac` (a fraction of a frame) and both come back updated. Samples in between are read by interpolation.
+    inline size_t mixClipRate(const AudioClip &c, size_t pos, double &frac, bool loop, double rate, float gain, int32_t *out, size_t frames)
+    {
+        const size_t n = c.frames();
+        if (n == 0)
+            return 0;
+        const size_t end = c.loopEnd > 0 && c.loopEnd <= n ? c.loopEnd : n;
+        const size_t start = c.loopStart < end ? c.loopStart : 0;
+        double p = double(pos) + frac;
+        for (size_t i = 0; i < frames; ++i)
+        {
+            while (loop && p >= double(end))
+                p -= double(end - start);
+            if (p >= double(n))
+            {
+                frac = 0;
+                return n;
+            }
+            const size_t a = size_t(p);
+            const float t = float(p - double(a));
+            size_t b = a + 1;
+            if (b >= end && loop)
+                b = start;
+            else if (b >= n)
+                b = a;
+            for (size_t k = 0; k < 2; ++k)
+                out[i * 2 + k] += int32_t((float(c.pcm[a * 2 + k]) * (1.f - t) + float(c.pcm[b * 2 + k]) * t) * gain);
+            p += rate;
+        }
+        pos = size_t(p);
+        frac = p - double(pos);
         return pos;
     }
 

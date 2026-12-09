@@ -27,7 +27,7 @@ namespace menubar
         Act act;
         int arg;       // game state / activity id / dialogue id
         int category;  // g_itemMenuCategory for State 0xe, else 0
-        int prizeKind; // RollPetPrizeId(kind) first; -1 = no roll
+        int refusalKind; // the refusal roll (host_.rollRefusal(kind)) first; -1 = no roll
         // Activity coords (house buttons 5 and 6 only)
         int x = 0, y = 0;
     };
@@ -37,9 +37,9 @@ namespace menubar
     inline constexpr std::array<BarButton, 7> kOutside = {{
         {Act::State, 0xf, 0, -1},     // 0 stats        (itemMenuMode = 0)
         {Act::State, 0xe, 0, -1},     // 1 items, cat 0
-        {Act::State, 0xe, 1, 0},      // 2 items, cat 1 (prize roll 0)
+        {Act::State, 0xe, 1, 0},      // 2 items, cat 1 (refusal roll 0)
         {Act::Activity, 0x27, 0, -1}, // 3 StartPetActivity(0x27)
-        {Act::State, 0xe, 2, 2},      // 4 items, cat 2 (prize roll 2)
+        {Act::State, 0xe, 2, 2},      // 4 items, cat 2 (refusal roll 2)
         {Act::Tricks, 0, 0, -1},      // 5 tricks panel
         {Act::GoHome, 0, 0, -1},      // 6 state = MapLocationToGameState(slot)
     }};
@@ -85,7 +85,8 @@ namespace menubar
         virtual ~MenuBarHost() = default;
         virtual void switchGameState(int s) = 0;
         virtual void startPetActivity(int id, int param = 0, int x = 0, int y = 0) = 0;
-        virtual int rollPetPrizeId(int kind) = 0; // 0 = no prize
+        // The refusal roll (the ROM calls it RollPetRefusal, 0x048d9d: an early misreading). 0 = go ahead; 1 = the pet is unhappy, 2 = it is sick: it turns the button down.
+        virtual int rollRefusal(int kind) = 0;
         virtual void setPetBusy(int v) = 0;       // g_isPetBusy
         virtual void setLoopState(int v) = 0;     // *loopState
         virtual void setItemMenuMode(int m) = 0;  // g_itemMenuMode
@@ -185,12 +186,12 @@ namespace menubar
                 return;
             }
 
-            if (b.prizeKind >= 0)
+            if (b.refusalKind >= 0)
             {
-                int prize = host_.rollPetPrizeId(b.prizeKind);
-                if (prize != 0)
+                int why = host_.rollRefusal(b.refusalKind);
+                if (why != 0)
                 {
-                    host_.startPetActivity(0x10, prize);
+                    host_.startPetActivity(0x10, why); // the refusal sequence
                     finish();
                     return;
                 }

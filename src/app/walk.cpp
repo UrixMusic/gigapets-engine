@@ -204,6 +204,7 @@ static void grantStarterItems(gp::Player &p, const std::vector<gp::ItemDef> &def
 #include "../game/walk/walk_area_flow.hpp"
 #include "../game/walk/walk_script_world_bindings.hpp"
 #include "../game/walk/walk_art_import.hpp"
+#include "../game/minipet/minipet_slot.hpp" // the mini-pet: its slot folder, its follower (docs/minipet.md)
 int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
 {
     // globals from the standalone days: reset so a second run (after going back to the menu) starts clean
@@ -344,7 +345,7 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
                 const unsigned bits = unsigned(sd.getInt(key)) & 0xfff;
                 for (int i = 0; i < 12 && i < int(s->items.size()); ++i)
                     if (bits >> i & 1)
-                        player.setFlag(gp::offeredKey(s->items[size_t(i)])); // OR-merge: never clears
+                        player.setFlag(gp::kingReturnedKey(s->items[size_t(i)])); // OR-merge: never clears
             };
             convert("kingFlags", "base:offers/king");
             convert("gardenFlags", "base:offers/gardenia");
@@ -396,7 +397,7 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
             gp::applyStockRules(db.stockRules(), shopStock, ev,
                                 [&](const gp::Id &shop) -> gp::Id { const gp::ShopDef *s = db.shop(shop); return s ? s->area : gp::Id(); },
                                 [&](const gp::Id &i) { return player.itemCount(i) > 0; },
-                                [&](const gp::Id &i) { return player.hasFlag(gp::offeredKey(i)); });
+                                [&](const gp::Id &i) { return player.hasFlag(gp::kingReturnedKey(i)); });
         };
 
         auto petFellIll = [&] // SetActiveIllness: the cure goes to the pharmacy
@@ -665,7 +666,7 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
         SDL_Renderer *ren = ctx.ren;                     // window + renderer belong to the AppHost
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0"); // nearest (SDL's default): keeps pixel art crisp at fractional positions
         SDL_RenderSetLogicalSize(ren, W, H);
-        SDL_SetWindowTitle(ctx.win, "walk");
+        SDL_SetWindowTitle(ctx.win, gp::kGameTitle);
         SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, cur->img.w, cur->img.h);
         SDL_UpdateTexture(tex, nullptr, cur->img.rgba.data(), cur->img.w * 4);
 
@@ -942,7 +943,7 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
                 return;
             }
             const gp::SpriteFrame &s = A.anim->frames[0];
-            SDL_Rect r{x + s.dx, y + s.dy, s.w, s.h};
+            SDL_Rect r{x - (barGfx.anchored ? s.anchorX : 0) + s.dx, y - (barGfx.anchored ? s.anchorY : 0) + s.dy, s.w, s.h};
             SDL_RenderCopy(ren, (*A.tex)[0], nullptr, &r);
         };
         std::unique_ptr<ItemScreen> itemScreenCtl; // built below, once everything it takes is declared (walk_items.hpp)
@@ -1014,6 +1015,19 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
         { return std::uniform_int_distribution<int>(lo, hi)(digGen); };
         auto sfx = [](int id, int vol = 255)
         { gp::audio().playSfx(id, vol); };
+        // The mini-pet (docs/minipet.md): a .minipet file in the slot folder is the docked handheld, Zap connects it, it trails the pet.
+        gp::minipet::Slot miniPetSlot;
+        miniPetSlot.sfx = [&](int id) { sfx(id, 255); };
+        miniPetSlot.stopSfx = [](int id) { gp::audio().stopSfx(id); };
+        miniPetSlot.sfxActive = [](int id) { return gp::audio().sfxActive(id); };
+        miniPetSlot.follower.playSound = [&](int id) { sfx(id, 255); };
+        miniPetSlot.follower.randRange = [&](int lo, int hi) { return randIn(lo, hi); };
+        miniPetSlot.ensureFolders();
+        player.personalityMirror = [&](int stat, int delta) { miniPetSlot.mirror(stat, delta); }; // AdjustPersonalityStat's mirror onto a mini-pet that is out
+        struct MiniPetMirrorGuard // player outlives this run: don't leave it calling into a slot that is gone
+        {
+            ~MiniPetMirrorGuard() { player.personalityMirror = nullptr; }
+        } miniPetMirrorGuard;
         // UpdateStatChangeNotification: the world's loop and the rooms' loop both call it every tick
         auto tickStatNotice = [&]
         {
@@ -1377,6 +1391,7 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
 
         host.pet.busy = [&]() { return (*encounterHostBindingsCtl).host_pet_busyRun(); };
         host.pet.sound = [&](int c, int vol) { return (*encounterHostBindingsCtl).host_pet_soundRun(c, vol); };
+        host.pet.soundActive = [&](int c) { return (*encounterHostBindingsCtl).host_pet_soundActiveRun(c); };
         host.pet.bubble = [&](int id) { return (*encounterHostBindingsCtl).host_pet_bubbleRun(id); };
         host.pet.rand = [&](int lo, int hi) { return (*encounterHostBindingsCtl).host_pet_randRun(lo, hi); };
 
@@ -1392,6 +1407,7 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
         { return hi <= lo ? lo : lo + std::rand() % (hi - lo); }; // RandRange: hi exclusive
         bool npcMute = false; // an idle NPC off screen makes no sound
         host.npc.sound = [&](int c, int vol) { return (*encounterHostBindingsCtl).host_npc_soundRun(c, vol); };
+        host.npc.soundActive = [&](int c) { return (*encounterHostBindingsCtl).host_npc_soundActiveRun(c); };
         host.npc.bubble = [](int id)
         { std::printf("npc bubble 0x%x\n", id); };
         host.npc.settle = [&]() { return (*encounterHostBindingsCtl).host_npc_settleRun(); };
@@ -1484,11 +1500,19 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
             PetActivitiesEnv env{animDone, animFrame, animId, animLoop, animRefById, animReverse, bar, barAnim, barBusy, barkSeq, barkStep, cameraShake, colorDir, colorIdx, colorStep, colorTicks, db, dialogue, enc, exclaimTicks, faceLeft, facing, feedCount, feedFood, feedHappy, feedRepeats, feedStep, gameTicks, getAnim, host, hungerDecayAccum, hungerTimer, importPetAnims, machineColours, moodTimer, overId, overTicks, panelAnim, panelClosing, petPal, petTrick, playAnim, pose, potionSeq, potionStep, questionBubble, questionStep, questionTicks, reactAnimId, restIdleId, restIdleRate, rom, room, saveGame, scripts, settings, settlePhase, sfx, sickTimer, sp, stinkTicks, thoughtIcon, thoughtTicks, tiredDecayAccum, tiredTimer, trickLay, trickLevel, trickStep, tutEvent, tutNudge, tutStep, tutTicks, walkTicks, washSeq, washStep};
             petActivitiesCtl = std::make_unique<PetActivities>(std::move(env));
         }
-        barHost.onActivity = [&](int id, int, int, int)
+        // The refusal roll for the bar's buttons and the tricks (the ROM's RollPetRefusal, 0x048d9d): a sick pet (2), or an unhappy one (Happiness below 0x1a, 1), turns it down half the time
+        // (RandRange(1, 0x65) < 0x33). It works the same in a house.
+        barHost.onRefusalRoll = [&](int)
+        {
+            const int id = !player.isHealthy() ? 2 : player.care[gp::Happiness] < 0x1a ? 1 : 0;
+            return id != 0 && 1 + std::rand() % 100 <= 50 ? id : 0;
+        };
+        petActivitiesCtl->refusalRoll = barHost.onRefusalRoll;
+        barHost.onActivity = [&](int id, int prm, int, int)
         {
             if (room) // the house bar's buttons
             {
-                if (roomActivity && roomActivity(id))
+                if (roomActivity && roomActivity(id == 0x10 ? 0x100 + prm : id)) // (a refusal goes in as 0x100 + why)
                     return true;
                 if (id == 4) // go out: the pet walks to the door and leaves
                 {
@@ -1497,6 +1521,11 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
                 }
                 else
                     std::printf("bar: activity 0x%x (sleep) isn't built for rooms yet\n", id);
+                return true;
+            }
+            if (id == 0x10) // StartPetActivity(0x10, why): the pet turns the button down
+            {
+                petActivitiesCtl->startRefusal(prm);
                 return true;
             }
             if (id != gp::kWashActivity)
@@ -1784,6 +1813,7 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
         { return clampCam(pos.x - W / 2, cur->img.w, W); };
         auto camNowY = [&]
         { return clampCam(pos.y - gp::tuning().camY, cur->img.h, H); };
+        auto miniPetPresent = [&] { return miniPetSlot.follower.active() && miniPetSlot.follower.state() != gp::minipet::State::ZapOut; };
         refreshBits = [&]
         {
             for (const gp::Id &sid : db.offerSetIds())
@@ -1792,9 +1822,10 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
             for (const gp::ObjectDef &o : cur->def->objects)
             {
                 const bool needsOffer = !o.requiresOffered.empty();
-                const bool offered = needsOffer && player.hasFlag(gp::offeredKey(o.requiresOffered));
+                const bool offered = needsOffer && player.hasFlag(gp::kingReturnedKey(o.requiresOffered));
                 const bool gone = !o.goneOnFlag.empty() && player.hasFlag(o.goneOnFlag);
-                cur->runtime->setHidden(o.id, (needsOffer && !offered) || !o.availableAt(quests.counter + gateBias) || gone);
+                cur->runtime->setHidden(o.id, (needsOffer && !offered) || !o.availableAt(quests.counter + gateBias) || gone ||
+                                                    (o.requiresMiniPet && !miniPetPresent()));
             }
             cur->runtime->updateVisible(camNowX(), camNowY(), W, H);
         };
@@ -1804,6 +1835,20 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
             gp::ScriptApi &sapi = scripts.api();
             sapi.playSound = [&](int id, int vol)
             { sfx(id, vol); };
+            sapi.playSoundPitched = [](int id, int vol, float semis)
+            { gp::audio().playSfxPitched(id, vol, semis); };
+            sapi.musicFade = [](float f) { gp::audio().setMusicFade(f); };
+            sapi.musicInstruments = [](const std::vector<std::pair<int, int>> &sw, const std::vector<int> &mu)
+            { gp::audio().setMusicInstruments(sw, mu); };
+            sapi.musicTune = [](int which, float v)
+            {
+                if (which == 0)
+                    gp::audio().setMusicSpeed(v);
+                else if (which == 1)
+                    gp::audio().setMusicTempo(v);
+                else
+                    gp::audio().setMusicPitch(v);
+            };
             sapi.playMusic = [&](int song)
             {
                 if (song < 0)
@@ -2189,17 +2234,194 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
             worldDrawCtl = std::make_unique<WorldDraw>(std::move(env));
         }
 
+        // The mini-pet in the world: where it is for the depth sort, and its drawing (with its shadow, unless it is the zap effect).
+        auto miniPetDepth = [&](int &x, int &y) -> bool
+        {
+            if (room || !miniPetSlot.follower.active())
+                return false; // (indoors the room draws it, at its own spot)
+            const auto L = miniPetSlot.follower.look();
+            x = L.x;
+            y = L.y;
+            return true;
+        };
+        auto drawMiniPet = [&](float camX, float camY)
+        {
+            const auto L = miniPetSlot.follower.look();
+            const gp::Id key = gp::animKey(L.animId, L.palette);
+            AnimRef A = animRefById(key);
+            if (A.size() == 0) // the mini-pet's art is brought in the first time it is needed (only the pet's and the NPCs' are at start)
+            {
+                try
+                {
+                    gp::importAnim(rom, db, L.animId, L.palette);
+                }
+                catch (const std::exception &)
+                {
+                }
+                A = animRefById(key);
+            }
+            if (A.size() == 0)
+                return;
+            if (L.effect || L.oneShot)
+                miniPetSlot.follower.setEffectFrames(int(A.size()));
+            const int f = miniPetSlot.follower.frameFor(int(A.size()));
+            const gp::SpriteFrame &s = A.anim->frames[size_t(f)];
+            if (!L.effect)
+                drawShadow(s.w, float(L.x), float(L.y), false, camX, camY);
+            // Over its head (DrawMiniPetAtTrailPosition): the stink cloud while its reaction value is under 26, and the wash bubble while the pet is
+            // being washed and it is dirty too. Drawn before the mini-pet, at its y less its sprite's height (the pixie's hover is not part of that).
+            const bool dirty = !L.effect && miniPetSlot.live() && miniPetSlot.live()->care[size_t(gp::minipet::kCareHygiene)] < gp::minipet::kDirtyBelow;
+            if (dirty)
+            {
+                const int aid = washStep == 2 ? gp::kWashBubbleAnim : gp::kStinkAnim;
+                const AnimRef C = animRefById(reactAnimId(aid, 0x28c));
+                if (C.size() > 0)
+                {
+                    const int cf = washStep == 2 ? std::min(overTicks * 14 / 30, int(C.size()) - 1) : (int(gameTicks / 2) * gp::kStinkFps / 30) % int(C.size());
+                    const gp::SpriteFrame &cs = C.anim->frames[size_t(cf)];
+                    const float cy = float(L.y - L.hoverDY - s.h);
+                    SDL_FRect cr{L.x - camX - float(cs.anchorX) + cs.dx, cy - camY - float(cs.anchorY) + cs.dy, float(cs.w), float(cs.h)};
+                    SDL_RenderCopyF(ren, (*C.tex)[size_t(cf)], nullptr, &cr);
+                }
+            }
+            const float ax = float(s.anchorX), ay = float(s.anchorY);
+            const float dx = L.mirrored ? L.x - camX + ax - s.dx - s.w : L.x - camX - ax + s.dx;
+            const float dy = L.y - camY - ay + s.dy;
+            SDL_FRect r{dx, dy, float(s.w), float(s.h)};
+            SDL_RenderCopyExF(ren, (*A.tex)[size_t(f)], nullptr, &r, 0, nullptr, L.mirrored ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+        };
+
+        // The Zap key (the console controller's Zap button): the Zap action, C unless rebound on the options screen.
+        auto zapMiniPet = [&]
+        {
+            if (barBusy != 0 || (room && room->phase != RoomView::Phase::Idle) || enc || showNpc || statsOpen || dialogue.open() || pendingExit || fade.a > 0.0)
+                return; // only from the walking world, not from a menu, a talk, a room or a screen change
+            if (room && !miniPetSlot.follower.inRoom())
+                miniPetSlot.follower.enterRoom(); // (still off: only notes that it is indoors, so the zap-in plays there)
+            switch (miniPetSlot.zap(pos.x, pos.y))
+            {
+            case gp::minipet::ZapResult::TooMany:
+                dialogue.show(gp::messageBox(gp::minipet::kTooManyText));
+                break;
+            case gp::minipet::ZapResult::BadFile:
+                dialogue.show(gp::messageBox("This minipet file could not be read: " + miniPetSlot.error()));
+                break;
+            default:
+                break;
+            }
+        };
+        // Once per game tick, after the world's step: the follower reads where the pet is and which way it faces.
+        bool miniPetWasPresent = false;
+        int miniPetXfer = 0;           // the item screen is for the mini-pet: 1 giving to it, 2 taking from it
+        bool miniPetXferSeen = false;  // ... and has been up, so a closed screen means it is over
+        std::string miniPetArea;
+        bool miniPetWasInRoom = false;
+        auto miniPetStep = [&]
+        {
+            const bool inRoom = bool(room);
+            if (miniPetXfer != 0)
+            {
+                miniPetXferSeen = miniPetXferSeen || im.open;
+                if (!inRoom || (miniPetXferSeen && !im.open))
+                    miniPetXfer = 0;
+            }
+            if (const bool here = miniPetPresent(); here != miniPetWasPresent) // the Mystery Island exit follows it
+            {
+                miniPetWasPresent = here;
+                if (refreshBits)
+                    refreshBits();
+            }
+            const std::string area = cur && cur->def ? std::string(cur->def->id) : std::string();
+            if (inRoom != miniPetWasInRoom) // into a room it stands at its spot there; out again, next to the pet
+            {
+                miniPetWasInRoom = inRoom;
+                if (inRoom)
+                    miniPetSlot.follower.enterRoom();
+                else
+                    miniPetSlot.follower.leaveRoom(pos.x, pos.y);
+            }
+            else if (!inRoom && area != miniPetArea) // a new area: it stands next to the pet again
+                miniPetSlot.reseed(pos.x, pos.y);
+            miniPetArea = area;
+            if (inRoom && !miniPetSlot.follower.inRoom())
+                miniPetSlot.follower.enterRoom(); // zapped in while indoors
+            const bool walking = pose == Pose::Move || pose == Pose::Wait;
+            const int poseId = !walking ? gp::minipet::kPoseRest : facing == 2 ? (faceLeft ? 0 : 1) : facing == 0 ? 2 : 3; // 0 left, 1 right, 2 up, 3 down
+            miniPetSlot.tick(pos.x, pos.y, poseId, inRoom);
+        };
+        std::function<void()> miniPetDirtied = [&] // condition 10: SetMiniPetReactionIndicatorActive(1)
+        {
+            if (miniPetSlot.live())
+                miniPetSlot.setCare(gp::minipet::kCareHygiene, gp::minipet::kStinkyValue);
+        };
+        std::function<gp::MiniLink()> miniPetLink = [&]
+        {
+            gp::MiniLink m;
+            m.out = miniPetPresent();
+            m.dirty = miniPetSlot.live() && miniPetSlot.live()->care[size_t(gp::minipet::kCareHygiene)] < gp::minipet::kDirtyBelow;
+            return m;
+        };
+        worldActionsCtl->miniPetDig = [&](bool found) { miniPetSlot.follower.react(found); }; // the mini-pet's reaction to a dig
+        petActivitiesCtl->miniPetWashed = [&]
+        {
+            if (miniPetSlot.live() && miniPetSlot.live()->care[size_t(gp::minipet::kCareHygiene)] < gp::minipet::kDirtyBelow)
+                miniPetSlot.setCare(gp::minipet::kCareHygiene, gp::minipet::kWashedValue);
+        };
+        roomCtl.drawMiniPet = drawMiniPet;
+        roomCtl.miniPetOut = [&] { return miniPetSlot.follower.active(); };
+        roomCtl.miniPetHeight = [&]
+        {
+            const auto L = miniPetSlot.follower.look();
+            const AnimRef A = animRefById(gp::animKey(L.animId, L.palette));
+            return (A.size() > 0 ? A.anim->frames[0].h : 0) + miniPetSlot.follower.arrowExtra();
+        };
+        // Z on the mini-pet: "Would you like to give items to your mini-pet?", and if not, "... take items from ...?"; Yes opens the item screen
+        // in its give (1) or take (2) mode. Counts live in the .minipet file.
+        itemScreenCtl->xferMode = [&] { return miniPetXfer; };
+        itemScreenCtl->xferAccepts = [&](const gp::ItemDef &d)
+        {
+            if (d.id.rfind("base:", 0) != 0)
+                return true; // a mod's item: up to the mod to say (it can decline through the item's hooks); the ROM list is for the base ones
+            return miniPetSlot.live() && gp::minipet::acceptsItem(miniPetSlot.live()->species, d.index, d.type, d.w9);
+        };
+        itemScreenCtl->xferStored = [&](const std::string &id) { return miniPetSlot.stored(id); };
+        itemScreenCtl->xferMove = [&](const std::string &id, int n) { miniPetSlot.addStored(id, n); };
+        roomCtl.miniPetTalk = [&]
+        {
+            auto ask = [&](const char *key, std::function<void()> yes, std::function<void()> no)
+            {
+                gp::DialogueBox b = gp::messageBox(db.textOr(std::string("base:str/") + key));
+                b.kind = gp::BoxKind::Confirm;
+                b.onYes = std::move(yes);
+                b.onNo = std::move(no);
+                dialogue.show(std::move(b));
+            };
+            auto open = [&](int mode)
+            {
+                miniPetXfer = mode;
+                miniPetXferSeen = false;
+                requestScreen([&]
+                              {
+                    im = {};
+                    im.open = true;
+                    im.category = barHost.category;
+                    im.filtered = buildFiltered(im.category); });
+            };
+            ask("minipet_give_ask", [=] { open(1); }, [=]
+                { ask("minipet_take_ask", [=] { open(2); }, [] {}); });
+        };
+
         std::unique_ptr<FrameDraw> frameDrawCtl; // built below, once everything it takes is declared (walk_frame_draw.hpp)
         auto drawFrame = [&]() -> decltype(auto) { return (*frameDrawCtl).drawFrame(); };
         {
-            FrameDrawEnv env{H, W, acc, animFrame, animId, animRefById, bar, barAnim, barAnimRef, barBusy, barGfx, barHost, barInHouse, bgTex, blasts, cur, db, dialogue, digAnimDY, digStep, drawDialogue, drawEvent, drawGroundSprite, drawItemShadow, drawNpc, drawNpcShadow, drawObject, drawQuestHud, drawRoom, drawScriptCmds, drawScriptObjectives, drawShadow, drawShadowSprite, drawUiF, emptyText, enc, events, exclaimTicks, faceLeft, facing, fade, fadeLast, feedStep, flipMode, freq, gameTicks, getAnim, holeFills, im, itemDefs, itemGfx, itemName, itemRows, itemSlot, itemWindow, kEvPal, kFrameRate, kHoleFillFps, kHoleSprite, kWalkAnim, menuCmds, minigames, nearestNpc, nearestShopItem, npcAnim, npcAt, npcPosF, npcs, numbers, offX, offY, overId, overTicks, ownedCount, panelAnim, panelClosing, pending, pendingExit, petPal, playAnim, playerSpecies, pos, pose, prevPos, questionBubble, questionStep, questionTicks, quests, reactAnimId, ren, renderAlpha, rom, room, sceneActive, scripts, sfx, shadowFor, shakeDy, showNpc, smoothAt, sp, statNotice, statsBgTex, statsOpen, stinkTicks, tabAnimId, tex, text, thoughtIcon, thoughtTicks, tickHz, trickLay, uiIdP, walkTicks};
+            FrameDrawEnv env{H, W, acc, animFrame, animId, animRefById, bar, barAnim, barAnimRef, barBusy, barGfx, barHost, barInHouse, bgTex, blasts, cur, db, dialogue, digAnimDY, digStep, drawDialogue, drawEvent, drawGroundSprite, drawItemShadow, drawNpc, drawNpcShadow, drawObject, drawQuestHud, drawRoom, drawScriptCmds, drawScriptObjectives, drawShadow, drawShadowSprite, drawUiF, emptyText, enc, events, exclaimTicks, faceLeft, facing, fade, fadeLast, feedStep, flipMode, freq, gameTicks, getAnim, holeFills, im, itemDefs, itemGfx, itemName, itemRows, itemSlot, itemWindow, kEvPal, kFrameRate, kHoleFillFps, kHoleSprite, kWalkAnim, menuCmds, minigames, miniPetDepth, drawMiniPet, nearestNpc, nearestShopItem, npcAnim, npcAt, npcPosF, npcs, numbers, offX, offY, overId, overTicks, ownedCount, panelAnim, panelClosing, pending, pendingExit, petPal, playAnim, playerSpecies, pos, pose, prevPos, questionBubble, questionStep, questionTicks, quests, reactAnimId, ren, renderAlpha, rom, room, sceneActive, scripts, sfx, shadowFor, shakeDy, showNpc, smoothAt, sp, statNotice, statsBgTex, statsOpen, stinkTicks, tabAnimId, tex, text, thoughtIcon, thoughtTicks, tickHz, trickLay, uiIdP, walkTicks};
             frameDrawCtl = std::make_unique<FrameDraw>(std::move(env));
         }
 
         std::unique_ptr<WorldStep> worldStepCtl; // built below, once everything it takes is declared (walk_world_step.hpp)
         auto stepWorld = [&]() -> decltype(auto) { return (*worldStepCtl).stepWorld(); };
         {
-            WorldStepEnv env{W, afterPickup, animDone, animFrame, animId, animLoop, animRate, animRefById, animReverse, animTicks, bar, barAnim, barAnimRef, barBusy, barHost, barkStep, blockedExit, buyFromShop, cameraShake, closeTrickPanel, colorStep, cur, db, dialogue, digStep, enc, encNpc, events, exitsArmed, faceLeft, facing, fade, feedStep, gameTickN, gameTicks, getAnim, giveMode, holdDone, holdNpc, holdTicks, host, idleThreshold, idleTicks, im, interactions, isRestIdle, itemLeave, itemMenuTick, itemName, kBarRate, kMaxNpcs, kSettleTicks, kWalkAnim, lastKeys, lastSaveTick, medStuck, medStuckLimit, medStuckTicks, minigames, nearestNpc, nearestShopItem, npcMute, npcPrev, npcRng, npcs, nudge, overId, overTicks, ownedCount, panelAnim, panelClosing, pendingBarState, pendingExit, pendingScreen, pickTrick, playAnim, pos, pose, potionStep, pressCancelInWorld, prevDirs, prevPos, prevX, prevZ, questionStep, quests, queue, reactAnimId, refreshBits, requestGoTo, requestScreen, restIdleId, restIdleRate, rom, room, roomTutorial, runBarState, saveGame, sceneActive, scriptLock, scriptNpc, scripts, sellMode, settings, settleTicks, sfx, shakeDy, shopRestockAccum, shopRnd, shopStock, showDone, showLevel, showNpc, showStarted, showcase, sp, speedMul, startDig, startWorldTutorial, statNotice, statsOpen, stinkXfer, svc, swiftDropStep, tickBark, tickBlasts, tickColorMachine, tickDig, tickFeed, tickHoleFills, tickPotion, tickQuestion, tickRoom, tickStatNotice, tickSwiftDrop, tickThoughtBubble, tickTrick, tickWash, tickWorldTutorial, trickStep, tryPickup, tutNudge, tutStep, updateNpcAnim, useSelectedItem, walkTicks, washStep, world};
+            WorldStepEnv env{W, afterPickup, animDone, animFrame, animId, animLoop, animRate, animRefById, animReverse, animTicks, bar, barAnim, barAnimRef, barBusy, barHost, barkStep, blockedExit, buyFromShop, cameraShake, closeTrickPanel, colorStep, cur, db, dialogue, digStep, enc, encNpc, events, exitsArmed, faceLeft, facing, fade, feedStep, gameTickN, gameTicks, getAnim, giveMode, holdDone, holdNpc, holdTicks, host, idleThreshold, idleTicks, im, interactions, isRestIdle, itemLeave, itemMenuTick, itemName, kBarRate, kMaxNpcs, kSettleTicks, kWalkAnim, lastKeys, lastSaveTick, medStuck, medStuckLimit, medStuckTicks, minigames, miniPetDirtied, miniPetLink, nearestNpc, nearestShopItem, npcMute, npcPrev, npcRng, npcs, nudge, overId, overTicks, ownedCount, panelAnim, panelClosing, pendingBarState, pendingExit, pendingScreen, pickTrick, playAnim, pos, pose, potionStep, pressCancelInWorld, prevDirs, prevPos, prevX, prevZ, questionStep, quests, queue, reactAnimId, refreshBits, requestGoTo, requestScreen, restIdleId, restIdleRate, rom, room, roomTutorial, runBarState, saveGame, sceneActive, scriptLock, scriptNpc, scripts, sellMode, settings, settleTicks, sfx, shakeDy, shopRestockAccum, shopRnd, shopStock, showDone, showLevel, showNpc, showStarted, showcase, sp, speedMul, startDig, startWorldTutorial, statNotice, statsOpen, stinkXfer, svc, swiftDropStep, tickBark, tickBlasts, tickColorMachine, tickDig, tickFeed, tickHoleFills, tickPotion, tickQuestion, tickRoom, tickStatNotice, tickSwiftDrop, tickThoughtBubble, tickTrick, tickWash, tickWorldTutorial, trickStep, tryPickup, tutNudge, tutStep, updateNpcAnim, useSelectedItem, walkTicks, washStep, world};
             worldStepCtl = std::make_unique<WorldStep>(std::move(env));
         }
 
@@ -2248,6 +2470,8 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
                 }
                 else if (e.type == SDL_KEYDOWN && !e.key.repeat)
                 {
+                    if (e.key.keysym.scancode == gp::keys().key[size_t(gp::Action::Zap)])
+                        zapMiniPet();
                     SDL_Keycode dk = gp::keys().canonical(e.key.keysym.scancode, e.key.keysym.sym); // a rebound key acts as its action's default
                     if (!gp::debugMode() && dk != SDLK_RETURN && dk != SDLK_TAB)
                         dk = SDLK_UNKNOWN; // the developer keys need debug mode (typed on the main menu)
@@ -2416,11 +2640,13 @@ int runWalk(gp::AppContext &ctx, int slot, int startArea, bool showCollision)
             {
                 acc -= 1.0 / tickHz();
                 stepWorld();
+                miniPetStep();
             }
 
             drawFrame();
         }
         saveGame();
+        miniPetSlot.flush(); // a mini-pet that is out keeps what it picked up
         // the renderer outlives this run now, so free what we made
         SDL_DestroyTexture(tex);
         SDL_DestroyTexture(bgTex);
@@ -2460,7 +2686,7 @@ int main(int argc, char **argv)
     }
     try
     {
-        gp::AppHost host(argv[1], "walk");
+        gp::AppHost host(argv[1], gp::kGameTitle);
         return runWalk(host.ctx, slot, std::atoi(argv[2]), showCollision) == gp::kRunError ? 1 : 0;
     }
     catch (const std::exception &e)

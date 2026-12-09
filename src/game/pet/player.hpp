@@ -183,12 +183,16 @@ namespace gp
 
         // Port of AdjustPersonalityStat (player part only). Changing halos or lightbulbs
         // clears "encountered" for every unfriended NPC, so they get a fresh intro.
-        // Not handled here: SavePetStatsToSlot, the mini-pet mirror, CheckStatsAndMoneyGate.
+        // The mini-pet mirror is personalityMirror (game/minipet): it is told the change while a mini-pet is out.
+        // Not handled here: SavePetStatsToSlot, CheckStatsAndMoneyGate.
+        std::function<void(int, int)> personalityMirror; // (stat, delta)
         void adjustPersonality(PersonalityStat s, int delta)
         {
             if (deltaFilter)
                 delta = deltaFilter(1, int(s), delta);
             personality[s] = std::clamp(personality[s] + delta, 0, tuning().maxPersonality);
+            if (personalityMirror)
+                personalityMirror(int(s), delta);
             if (s == Halos || s == Lightbulbs)
                 clearEncounteredForUnfriended();
         }

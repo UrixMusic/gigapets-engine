@@ -992,6 +992,14 @@ namespace gp
             {9, 0xb8, 0x43, kAny},
             {9, 0xb9, 0, 0x43},
         };
+        // The exit to Mystery Island (area 0, object 0x68) is only there while a mini-pet is zapped in: Game_ProcessTick clears its
+        // present bit every tick without one, and zapping in sets it (0x01b053, MiniPet_ZapInOrOut). The sign next to it says
+        // "Passengers must be with a mini-pet."
+        if (const AreaDef *a0 = db.areaByLegacy(0))
+            if (AreaDef *m0 = db.areaMutable(a0->id))
+                for (ObjectDef &o : m0->objects)
+                    if (o.legacySlot == 0x68)
+                        o.requiresMiniPet = true;
         for (const Gate &g : kGates)
         {
             const AreaDef *a = db.areaByLegacy(g.area);

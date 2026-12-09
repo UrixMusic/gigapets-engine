@@ -88,6 +88,7 @@ struct PetActivitiesEnv
 class PetActivities : public PetActivitiesEnv
 {
 public:
+    std::function<void()> miniPetWashed; // the pet has been washed (set by runWalk)
     explicit PetActivities(PetActivitiesEnv env) : PetActivitiesEnv(std::move(env)) {}
     void playAnim(int aid, bool loop, int rate, Pose p, std::vector<AnimStep> next = {}) { playAnimFn(aid, loop, rate, p, next); }
     void sfx(int id, int vol = 255) { sfxFn(id, vol); }
@@ -410,8 +411,10 @@ public:
                        {
             if (c.num("known") == 0)
                 startQuestion();
+            else if (const int refuse = refusalRoll ? refusalRoll(3) : 0) // refusal roll (kind 3): a sick or unhappy pet may turn the trick down
+                startRefusal(refuse);
             else
-                startTrick(std::clamp(int(c.num("level")), 1, 3)); // (the prize roll, RollPetPrizeId(3), isn't wired)
+                startTrick(std::clamp(int(c.num("level")), 1, 3));
                        });
     }
 
@@ -544,6 +547,36 @@ public:
         }
     }
 
+    // The refusal (the roll, the ROM's RollPetRefusal, returned 1 = unhappy or 2 = sick, so the bar button / trick is turned down: StartPetActivity(0x10) =
+    // TickActor_RefusalEncounterSequence 0x01633d). It runs in the wash's step variable, as steps 10 and 11: the pet gets up and faces front,
+    // shakes its head (ReactionSeq Refusal), then the matching thought bubble goes up if there is none.
+    int refusePrize = 0;
+    std::function<int(int)> refusalRoll; // the refusal roll (kind of button): 0 = go ahead; set after construction
+    void startRefusal(int why)
+    {
+        refusePrize = why;
+        washStep = 10;
+    }
+
+    // TickActor_ReactionState: a sitting pet gets up first, then it faces front. True once it is ready.
+    bool getUpFacingFront()
+    {
+        const gp::SitPhase ph = gp::sitPhase(sp, animId, pose == Pose::Idle, pose == Pose::Special, animDone);
+        if (ph == gp::SitPhase::Sitting)
+        {
+            playAnim(gp::artOf(sp).sitAlt, false, 14, Pose::Special);
+            return false;
+        }
+        if (ph != gp::SitPhase::None) // sitting down or getting up: wait
+            return false;
+        // Always front-on: after walking sideways the pet settles facing the front, but our `facing` stays
+        // "side" until something resets it, and the idle and the happy reaction would turn sideways.
+        facing = 1;
+        walkTicks = 0;
+        playAnim(restIdleId(), true, restIdleRate(), Pose::Idle);
+        return true;
+    }
+
     auto startWash()
     {
         // the engine system "pet.wash": the pet is washed (bar button 4); cancel or replace and it is not (a mod may do its own: player.adjustCare ...)
@@ -561,19 +594,8 @@ public:
             return;
         case 1: // TickActor_ReactionState: a sitting pet gets up first, then the bubble starts
         {
-            const gp::SitPhase ph = gp::sitPhase(sp, animId, pose == Pose::Idle, pose == Pose::Special, animDone);
-            if (ph == gp::SitPhase::Sitting)
-            {
-                playAnim(gp::artOf(sp).sitAlt, false, 14, Pose::Special);
+            if (!getUpFacingFront())
                 break;
-            }
-            if (ph != gp::SitPhase::None) // sitting down or getting up: wait
-                break;
-            // Always front-on: after walking sideways the pet settles facing the front, but our `facing` stays
-            // "side" until something resets it, and the idle and the happy reaction would turn sideways.
-            facing = 1;
-            walkTicks = 0;
-            playAnim(restIdleId(), true, restIdleRate(), Pose::Idle);
             overId = gp::kWashBubbleAnim;
             overTicks = 0;
             washStep = 2;
@@ -586,6 +608,8 @@ public:
                 break;
             overId = -1;
             gp::applyWash(player); // +100 hygiene, original colour back
+            if (miniPetWashed)
+                miniPetWashed(); // SetMiniPetReactionIndicatorActive(0): a dirty mini-pet is clean again
             const int pal = gp::washedPalette(player, petPal);
             if (pal != petPal) // the potion colour comes off
             {
@@ -606,6 +630,24 @@ public:
                 washStep = 0;
                 saveGame();
             }
+            break;
+        case 10: // the refusal: get up and face front
+            if (!getUpFacingFront())
+                break;
+            washSeq = std::make_unique<gp::ReactionSeq>(gp::ReactionSeq::Kind::Refusal);
+            washStep = 11;
+            break;
+        case 11: // the head-shake, then the bubble over the pet (sick for 2, mood for 1) unless one is already up
+            if (washSeq && !washSeq->tick(host.pet))
+                break;
+            washSeq.reset();
+            if (thoughtIcon < 0 && !room)
+            {
+                thoughtTicks = 0;
+                showThought(refusePrize == 2 ? "sick" : "mood");
+            }
+            host.petIdle();
+            washStep = 0;
             break;
         }
     }

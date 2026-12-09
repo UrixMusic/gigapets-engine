@@ -15,7 +15,7 @@ namespace gp
         {
             kNotHeld = 1,
             kNotOffered = 2,
-            kNotLegacy = 4
+            kNotFlowerGiven = 4
         };
         struct Row
         {
@@ -49,14 +49,14 @@ namespace gp
         };
         // Legacy items lying on the ground (state 2): placed while not held and the legacy flag is clear.
         static const Row kLegacy[] = {
-            {4, 224, 554, 288, 0, -1, kNotHeld | kNotLegacy, 0},
-            {6, 225, 2252, 231, 0, -1, kNotHeld | kNotLegacy, 0},
-            {2, 226, 748, 215, 0, -1, kNotHeld | kNotLegacy, 0},
-            {6, 227, 246, 225, 0, -1, kNotHeld | kNotLegacy, 0},
-            {5, 228, 1004, 1416, 0, -1, kNotHeld | kNotLegacy, 0},
-            {9, 231, 1088, 961, 0, -1, kNotHeld | kNotLegacy, 0},
-            {7, 233, 1399, 2201, 0, -1, kNotHeld | kNotLegacy, 0},
-            {8, 234, 126, 451, 0, -1, kNotHeld | kNotLegacy, 0},
+            {4, 224, 554, 288, 0, -1, kNotHeld | kNotFlowerGiven, 0},
+            {6, 225, 2252, 231, 0, -1, kNotHeld | kNotFlowerGiven, 0},
+            {2, 226, 748, 215, 0, -1, kNotHeld | kNotFlowerGiven, 0},
+            {6, 227, 246, 225, 0, -1, kNotHeld | kNotFlowerGiven, 0},
+            {5, 228, 1004, 1416, 0, -1, kNotHeld | kNotFlowerGiven, 0},
+            {9, 231, 1088, 961, 0, -1, kNotHeld | kNotFlowerGiven, 0},
+            {7, 233, 1399, 2201, 0, -1, kNotHeld | kNotFlowerGiven, 0},
+            {8, 234, 126, 451, 0, -1, kNotHeld | kNotFlowerGiven, 0},
         };
 
         std::vector<FixedSpotDef> out;
@@ -74,7 +74,7 @@ namespace gp
             s.trigger = r.trigger;
             s.notWhileHeld = (r.flags & kNotHeld) != 0;
             s.notOffered = (r.flags & kNotOffered) != 0;
-            s.notLegacyFlag = (r.flags & kNotLegacy) != 0;
+            s.notFlowerGiven = (r.flags & kNotFlowerGiven) != 0;
             s.spawnOnGrantItem = r.grant ? legacyItemId(r.grant) : Id();
             out.push_back(std::move(s));
         };

@@ -196,9 +196,18 @@ public:
         glPopAttrib();
     }
 
+    // Where the next applyEntity's thing stands in the area (its feet, world pixels): a shader that declares `uniform vec2 entityPos;` reads it, so it can tell where in the world it is drawing.
+    void setEntityPos(float x, float y)
+    {
+        entityX_ = x;
+        entityY_ = y;
+    }
+    float entityX_ = 0.f, entityY_ = 0.f;
+
     // One thing of the world (`entity`: its own picture on a transparent SDL texture) drawn again through the shader over `dst` (logical coordinates), blended over what is there.
     // Here `frame(p)` is that picture (same orientation as `uv`), `resolution` is the picture's size in the logical screen.
-    void applyEntity(SDL_Renderer *ren, const std::string &id, const std::string &source, const Uniforms &uniforms, float seconds, SDL_Texture *entity, const SDL_FRect &dst, int picW, int picH, bool toTarget = false)
+    void applyEntity(SDL_Renderer *ren, const std::string &id, const std::string &source, const Uniforms &uniforms, float seconds, SDL_Texture *entity, const SDL_FRect &dst, int picW, int picH, bool toTarget = false,
+                     const std::vector<std::pair<std::string, SDL_Texture *>> &textures = {}) // (textures: extra pictures the shader reads, each on its own unit, like apply())
     {
         if (!available(ren))
             return;
@@ -243,8 +252,21 @@ public:
         {
             glUseProgram_(p.program);
             glUniform1i_(loc(p, "tex"), 0);
+            std::vector<SDL_Texture *> boundExtra;
+            for (size_t i = 0; i < textures.size() && i < 3; ++i)
+            {
+                glActiveTexture_(GL_TEXTURE1 + GLenum(i));
+                float ew = 0.f, eh = 0.f;
+                if (textures[i].second && SDL_GL_BindTexture(textures[i].second, &ew, &eh) == 0)
+                {
+                    boundExtra.push_back(textures[i].second);
+                    glUniform1i_(loc(p, textures[i].first), GLint(i + 1));
+                }
+            }
+            glActiveTexture_(GL_TEXTURE0);
             glUniform2f_(loc(p, "resolution"), float(picW), float(picH));
             glUniform1f_(loc(p, "time"), seconds);
+            glUniform2f_(loc(p, "entityPos"), entityX_, entityY_); // (only if the shader declares it: where the thing stands in the world, see setEntityPos)
             for (const auto &[name, v] : uniforms)
             {
                 const GLint l = loc(p, name);
@@ -271,6 +293,8 @@ public:
             glVertex2f(1.f, 1.f);
             glEnd();
             glUseProgram_(0);
+            for (SDL_Texture *t : boundExtra)
+                SDL_GL_UnbindTexture(t);
             SDL_GL_UnbindTexture(entity);
         }
         glPopAttrib();

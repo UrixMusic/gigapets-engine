@@ -102,6 +102,7 @@ namespace gp
             uint32_t introLen = 0, bodyLen = 0, base = 0;
             const std::vector<float> *data = nullptr; // a mod's sample
             double noteStep = 0; // the step the note's own pitch gives (a relative bend is cents above it)
+            double tempo = 1, pmul = 1; // the song's tempo and pitch change when the note started (the live player's; 1 = as written)
             bool done = true;
             double baseStep() const { return noteStep; }
         };
@@ -747,11 +748,11 @@ namespace gp
                         return;
                     }
                     if (p.bends)
-                        while (p.bi < p.bends->size() && (*p.bends)[p.bi].t <= p.when + t)
+                        while (p.bi < p.bends->size() && (*p.bends)[p.bi].t <= p.when + t * p.tempo)
                         {
                             const Bend &bd = (*p.bends)[p.bi];
                             if (bd.t >= p.when - 0.001)
-                                p.step = bd.rel ? (p.baseStep() * std::pow(2.0, bd.v / 1200.0)) : bd.v * 281250.0 / 524288.0 / rate;
+                                p.step = bd.rel ? (p.baseStep() * std::pow(2.0, bd.v / 1200.0)) : bd.v * 281250.0 / 524288.0 / rate * p.pmul;
                             ++p.bi;
                         }
                     if (!e.hasLoop && p.pos >= p.introLen)
@@ -830,11 +831,24 @@ namespace gp
             bool playable() const { return body_ > 0 && !S_.ev.empty(); }
 
             // Adds the next `frames` frames of the song to `out` (stereo float, already holding what else is playing).
+            // The song's speed (1 = as written; the notes come faster or slower, the instruments keep their sound) and a pitch change in
+            // semitones (the notes are higher or lower, not shorter or longer). Either can change as it plays. Drums are not transposed.
+            void setTempo(double t) { tempo_ = std::clamp(t, 0.1, 8.0); }
+            void setPitch(double semitones) { semis_ = std::clamp(semitones, -36.0, 36.0); }
+            // Instruments (the ROM's 0..31) played as another one (swap[i] = instrument number to use) or not at all (bit i of `mute`), from the next
+            // note on. Identity and 0 = as written.
+            void setInstruments(const std::array<int, 32> &swap, uint32_t mute)
+            {
+                swap_ = swap;
+                mute_ = mute;
+            }
+
             void render(float *out, size_t frames)
             {
                 if (!playable())
                     return;
                 const size_t end = pos_ + frames;
+                const double songEnd = songPos_ + double(frames) * tempo_; // how far along the written song this stretch of output gets
                 for (;;)
                 {
                     if (ev_ >= S_.ev.size()) // the song's notes are all started: the next time round begins at the end of the body
@@ -845,15 +859,16 @@ namespace gp
                     }
                     const Event &q = S_.ev[ev_];
                     const size_t i0 = size_t(std::max(0.0, q.t / kTicksPerSecond) * rate_);
-                    if (base_ + i0 >= end)
+                    if (double(base_ + i0) >= songEnd)
                         break;
                     ++ev_;
-                    start(q, base_ + i0, i0);
+                    start(q, pos_ + size_t(std::max(0.0, (double(base_ + i0) - songPos_) / tempo_)), i0);
                 }
                 for (Playing &p : voices_)
                     ra_.run(p, out, pos_, frames, rate_);
                 voices_.erase(std::remove_if(voices_.begin(), voices_.end(), [](const Playing &p) { return p.done; }), voices_.end());
                 pos_ = end;
+                songPos_ = songEnd;
             }
 
         private:
@@ -868,23 +883,43 @@ namespace gp
                 }
                 if (q.k != 'n')
                     return;
-                const size_t maxLen = total_ > i0l ? total_ - i0l : 0;
+                if (q.ch != 9 && muted(prog_[size_t(q.ch & 15)]))
+                    return;
+                const size_t maxLen = total_ > i0l ? size_t(double(total_ - i0l) / tempo_) : 0;
                 const float gain = float((q.vol * q.vel) >> 7) / 127.f * gain_;
                 if (q.ch == 9)
                 {
                     if (q.pb >= 0 && q.pb < int(ra_.drumCount()))
                         voices_.push_back(ra_.begin(*ra_.drum(size_t(q.pb)), rate_, i0g, when, 1.0, gain, q.pan, 0, nullptr, maxLen));
                 }
-                else if (const Sample *e = ra_.pick(prog_[size_t(q.ch & 15)], q.pb))
-                    voices_.push_back(ra_.begin(*e, rate_, i0g, when, std::pow(2.0, (q.pb - e->root) / 12.0), gain, q.pan, q.dur / kTicksPerSecond,
-                                                &bends_[size_t(q.ch & 15)], maxLen));
+                else if (const Sample *e = ra_.pick(instrumentFor(prog_[size_t(q.ch & 15)]), q.pb))
+                {
+                    Playing p = ra_.begin(*e, rate_, i0g, when, std::pow(2.0, (q.pb - e->root + semis_) / 12.0), gain, q.pan, q.dur / kTicksPerSecond / tempo_,
+                                          &bends_[size_t(q.ch & 15)], maxLen);
+                    p.tempo = tempo_;
+                    p.pmul = std::pow(2.0, semis_ / 12.0);
+                    voices_.push_back(std::move(p));
+                }
             }
+
+            int instrumentFor(int pr) const { return pr >= 0 && pr < 32 ? swap_[size_t(pr)] : pr; }
+            bool muted(int pr) const { return pr >= 0 && pr < 32 && ((mute_ >> pr) & 1u); }
 
             const RomAudio &ra_;
             Song S_;
             int rate_;
             float gain_;
             size_t body_ = 0, total_ = 0, pos_ = 0, base_ = 0, ev_ = 0;
+            std::array<int, 32> swap_ = identity();
+            uint32_t mute_ = 0;
+            static std::array<int, 32> identity()
+            {
+                std::array<int, 32> a{};
+                for (int i = 0; i < 32; ++i)
+                    a[size_t(i)] = i;
+                return a;
+            }
+            double tempo_ = 1, semis_ = 0, songPos_ = 0; // songPos_: frames of the written song played so far (= pos_ at tempo 1)
             std::array<int, 16> prog_{};
             std::array<std::vector<Bend>, 16> bends_;
             std::vector<Playing> voices_;

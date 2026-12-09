@@ -49,7 +49,8 @@ namespace gp
         };
         static constexpr P kNone[] = {
             {0x17, 0}, {0x32, 6}, {0x32, 0}, {0x26, 1}, {5, 3}, {0x5d, 1}, {0x3a, 3}, {0x1b, 2}, {0x49, 5}, {0x4a, 5}, {3, 1},
-            {0xe6, 9}, {0x17, 1}, {2, 8}, {4, 5}, {0, 7}, {0x76, 0}, {6, 0}, {0x2b, 6}, {0x1b, 3}, {0, 0x22}};
+            {0xe6, 9}, {0x17, 1}, {2, 8}, {4, 5}, {0, 7}, {0x76, 0}, {6, 0}, {0x2b, 6}, {0x1b, 3}, {0, 0x22},
+            {0x68, 0}, {6, 4}}; // the last two: the dock exits to and from Mystery Island (area 0 object 0x68, area 4 object 6)
         for (const P &p : kNone)
             if (p.slot == slot && p.area == area)
                 return true;

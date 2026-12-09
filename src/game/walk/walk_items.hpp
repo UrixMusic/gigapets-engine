@@ -1,6 +1,7 @@
 // walk_items.hpp - sliced out of runWalk() by tools/slice_walk.py: the lambdas of walk.cpp listed in the tool's spec are the methods of ItemScreen.
 // What they need from the rest of the walk session comes in through ItemScreenEnv, under the names they had, so the bodies read as before.
 #pragma once
+#include "../minipet/minipet.hpp"
 #include <functional>
 #include <map>
 #include <memory>
@@ -49,6 +50,11 @@ struct ItemScreenEnv
     std::function<void(RoomView &, int)> startRoomMedicine;
     WalkServices &svc;
     int&walkTicks;
+    // The mini-pet's give / take screens (set by runWalk after the screen is made): 0 off, 1 giving to it, 2 taking from it.
+    std::function<int()> xferMode;
+    std::function<bool(const gp::ItemDef &)> xferAccepts; // does the mini-pet take this item (Item_IsRoomRestricted)
+    std::function<int(const std::string &)> xferStored;      // how many of an item (by id) it holds
+    std::function<void(const std::string &, int)> xferMove;  // +n stored (given), -n (taken)
 };
 
 class ItemScreen : public ItemScreenEnv
@@ -61,6 +67,8 @@ public:
     {
         if (id < 0 || id >= int(itemDefs.size()))
             return 0;
+        if (xferMode && xferMode() == 2) // taking from the mini-pet: what it holds is what is listed
+            return xferStored(itemDefs[size_t(id)].id);
         return player.itemCount(itemDefs[size_t(id)].id);
     }
 
@@ -76,6 +84,11 @@ public:
                 continue;
             if (sellMode && gp::sellExcludedType(d.type)) // mode 1 hides maps, quest and special items, potions
                 continue;
+            if (xferMode && xferMode() == 1) // giving to the mini-pet: only what it takes
+            {
+                if (!xferAccepts(d) || xferStored(d.id) >= gp::minipet::kItemMax)
+                    continue;
+            }
             if (giveMode)
             {
                 bool placed = false; // Inventory_FindSlotByItemId: is it one of my room's furnishings?
@@ -286,6 +299,47 @@ public:
         dialogue.show(std::move(b));
     }
 
+    // Mode 3 / 4 (the mini-pet): the picker ("How many do you want to give to / take from your mini-pet?"), then the count moves
+    // between the bag and the file. A bag holds at most the item's max quantity; the mini-pet 99.
+    auto xferSelected(const gp::ItemDef &d)
+    {
+        const bool giving = xferMode() == 1;
+        const int stored = xferStored(d.id), owned = player.itemCount(d.id);
+        const int most = giving ? std::min(owned, gp::minipet::kItemMax - stored)
+                                : std::min(stored, d.maxQty > 0 ? d.maxQty - owned : stored);
+        if (most < 1)
+            return;
+        gp::DialogueBox b = gp::messageBox(db.textOr(giving ? "base:str/minipet_give_qty" : "base:str/minipet_take_qty"));
+        b.kind = gp::BoxKind::Quantity;
+        b.qty = 1;
+        b.qtyMax = most;
+        b.onQuantity = [&, idx = d.index, giving](int qty)
+        {
+            const gp::ItemDef &g = itemDefs[size_t(idx)];
+            if (giving)
+                player.removeItem(g.id, qty);
+            else
+                player.addItem(g.id, qty);
+            xferMove(g.id, giving ? qty : -qty);
+            saveGame();
+            im.filtered = buildFiltered(im.category);
+            if (im.filtered.empty())
+            {
+                im.open = false;
+                barBusy = 0;
+                barAnim.visible = false;
+                return;
+            }
+            const int i = std::min((im.selRow - 1) * 6 + im.selCol - 1, int(im.filtered.size()) - 1);
+            im.selRow = i / 6 + 1;
+            im.selCol = i % 6 + 1;
+            im.firstRow = std::max(1, std::min(im.firstRow, im.selRow));
+            if (im.selRow > im.firstRow + 2)
+                im.firstRow = im.selRow - 2;
+        };
+        dialogue.show(std::move(b));
+    }
+
     // ItemMenuScreen mode 1: the bed and food dish in your room can't be sold; otherwise ask how many (1 up to what you
     // hold), then Item_ProcessSale: the items go and int(qty * price * 0.8) Bucks come in.
     auto sellSelected(const gp::ItemDef &d)
@@ -341,6 +395,12 @@ public:
         if (sellMode) // Jeremy's item screen: choosing an item offers to sell it
         {
             sellSelected(d);
+            return;
+        }
+
+        if (xferMode && xferMode() != 0) // the mini-pet's screens: choosing an item moves some of it
+        {
+            xferSelected(d);
             return;
         }
 

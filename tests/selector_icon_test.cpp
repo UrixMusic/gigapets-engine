@@ -38,6 +38,7 @@ int main()
         for (const P &p : all)
             every = every && objectHasNoMarker(p.slot, p.area);
         check("all 21 (slot, area) pairs from the ROM are in the list", every);
+        check("the two Mystery Island dock exits (area 0 object 0x68, area 4 object 6) have no ring either", objectHasNoMarker(0x68, 0) && objectHasNoMarker(6, 4) && !objectHasNoMarker(0x68, 1) && !objectHasNoMarker(6, 0x14));
         check("slot 0 in area 0 is not (0 is only listed for areas 7 and 0x22)", !objectHasNoMarker(0, 0) && !objectHasNoMarker(0, 1));
     }
 

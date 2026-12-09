@@ -70,7 +70,8 @@ public:
             const ObjectDef& o = *objs_[size_t(idx)];
             if (!o.interactive() || isDone(o.id)) continue;
             const int dx = std::abs(px - o.x), dy = std::abs(py - o.y);
-            if (dx >= o.reachX || dy >= o.reachY) continue;
+            // the reach words are signed 16-bit in the ROM, so 0xffff ("no reach") is -1 and nothing is ever inside it
+            if (dx >= int16_t(o.reachX) || dy >= int16_t(o.reachY)) continue;
             const uint16_t d2 = uint16_t(uint16_t(dx * dx) + uint16_t(dy * dy));
             if (d2 < bestD2) { best = &o; bestD2 = d2; }
         }

@@ -20,7 +20,8 @@ namespace gp
         Bored,
         Sad,
         SadOutro, // the sad art played last frame to first (the ROM sets flags = 4 on its second play)
-        EmoteOutro // the emote art played last frame to first: seen in MAME after a colour potion (hold, then back out)
+        EmoteOutro, // the emote art played last frame to first: seen in MAME after a colour potion (hold, then back out)
+        Refusal     // the head-shake "no" (PlayRefusalReactionAnim)
     };
 
     // Which reactions play last frame to first (animation flag 4 in the ROM). One rule for the pet and for NPCs.
@@ -34,6 +35,7 @@ namespace gp
         std::function<bool(ReactAnim, int)> play; // start it; false = the actor has no such animation
         std::function<bool()> busy;               // IsAnimationBusy
         std::function<void(int, int)> sound;      // (category, id): placeholder until there is audio
+        std::function<bool(int)> soundActive;     // IsCategorySoundActive(species, category): that voice is still playing (optional: unset = never)
         std::function<void(int)> bubble;          // SpawnMessageBubble(id)
         std::function<bool()> settle;             // TickActor_SettleFacing: true once facing down
         std::function<int(int, int)> rand;        // RandRange(lo, hi), inclusive
@@ -49,7 +51,8 @@ namespace gp
             Negative,
             Emote,
             Sad,
-            Bored
+            Bored,
+            Refusal
         };
         static constexpr int kGapTicksPerUnit = 3; // GUESS: noise gap = RandRange(2,6) / 10 s at 30 ticks/s
         static constexpr int kHalfSecond = 15;     // 0.5 s (0x3f000000), tick counter / 59.94
@@ -72,6 +75,8 @@ namespace gp
                 return sad(io);
             case Kind::Bored:
                 return bored(io);
+            case Kind::Refusal:
+                return refusal(io);
             }
             return true;
         }
@@ -165,7 +170,8 @@ namespace gp
                 break;
             case 3:
                 io.play(ReactAnim::Negative, left_ == special_ ? 1 : variant_);
-                io.sound(7, 0xbe);
+                if (!io.soundActive || !io.soundActive(7)) // PlayNegativeReactionAnim: the growl is not started over itself
+                    io.sound(7, 0xbe);
                 step_ = 4;
                 break;
             case 4:
@@ -258,6 +264,25 @@ namespace gp
                 step_ = 4;
                 break;
             case 4:
+                if (!io.busy())
+                    return true;
+                break;
+            }
+            return false;
+        }
+
+        // TickActor_RefusalReaction (0x01eb6d): PlayRefusalReactionAnim, the pet's voice category 0xc at full volume, then wait for the animation to finish.
+        bool refusal(ActorIO &io)
+        {
+            switch (step_)
+            {
+            case 1:
+                if (!io.play(ReactAnim::Refusal, 0))
+                    return true; // no such art: nothing to show
+                io.sound(0xc, 0xff);
+                step_ = 2;
+                break;
+            case 2:
                 if (!io.busy())
                     return true;
                 break;

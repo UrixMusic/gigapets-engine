@@ -66,6 +66,7 @@ class WorldActions : public WorldActionsEnv
 {
 public:
     explicit WorldActions(WorldActionsEnv env) : WorldActionsEnv(std::move(env)) {}
+    std::function<void(bool)> miniPetDig; // the dig's result, for the mini-pet's reaction (set by runWalk)
     void sfx(int id, int vol = 255) { sfxFn(id, vol); }
     void playAnim(int aid, bool loop, int rate, Pose p, std::vector<AnimStep> next = {}) { playAnimFn(aid, loop, rate, p, next); }
 
@@ -177,12 +178,12 @@ public:
         const gp::PickupOutcome o = events.pickup(idx, pe);
         if (o.result == gp::PickupResult::Granted && pickedItem >= 0 && pickedItem < int(itemDefs.size()))
         {
-            // Spots with notLegacyFlag stay gone once their item has been picked up (SetLegacyFlag).
+            // Spots with notFlowerGiven stay gone once their item has been picked up (SetFlowerGivenToGardeniaFlag).
             const gp::Id &pickedId = itemDefs[size_t(pickedItem)].id;
             for (const gp::FixedSpotDef *s : db.fixedSpotsIn(area))
-                if (s->notLegacyFlag && s->item == pickedId)
+                if (s->notFlowerGiven && s->item == pickedId)
                 {
-                    gp::markLegacy(player, pickedId);
+                    gp::markFlowerGiven(player, pickedId);
                     break;
                 }
         }
@@ -191,9 +192,9 @@ public:
         if (o.result == gp::PickupResult::Granted)
             afterPickup = true; // ProcessStoryModeObjectInteraction: IsFirstTimeEvent(0xf) right after the item is granted
         if (o.result == gp::PickupResult::NeedItem)
-            dialogue.show(gp::messageBox("You need " + itemName(o.needItem) + " first.")); // placeholder text
+            dialogue.show(gp::messageBox("You don't know how to pick this flower type yet...")); // ROM string 0x00d268
         else if (o.result == gp::PickupResult::AtCapacity)
-            dialogue.show(gp::messageBox("You can't carry any more.")); // placeholder text
+            dialogue.show(gp::messageBox("You can only carry " + std::to_string(pe.capacity(pickedItem)) + " " + itemName(pickedItem) + ".")); // ROM string 0x00d29d "You can only carry %d %s."
     }
 
     auto tickHoleFills()
@@ -276,6 +277,8 @@ public:
                                  found && r.item >= 0 && r.item < int(itemDefs.size()) ? itemDefs[size_t(r.item)].id : gp::Id());
             if (r.triggerSet)
                 std::printf("trigger flags 0x%x (SavePetStatusBlock)\n", bits);
+            if (miniPetDig)
+                miniPetDig(found); // PlayDigForItemRoutine: the mini-pet reacts to an item, or to nothing
             animDone = true;
             digStep = 5;
             break;

@@ -62,6 +62,10 @@ int main()
     CHECK(b.translate(e) && isKey(e, true, Action::Menu));
     e = button(SDL_CONTROLLERBUTTONUP, SDL_CONTROLLER_BUTTON_START);
     b.translate(e);
+    e = button(SDL_CONTROLLERBUTTONDOWN, SDL_CONTROLLER_BUTTON_Y); // Zap
+    CHECK(b.translate(e) && isKey(e, true, Action::Zap) && b.held(Action::Zap));
+    e = button(SDL_CONTROLLERBUTTONUP, SDL_CONTROLLER_BUTTON_Y);
+    CHECK(b.translate(e) && isKey(e, false, Action::Zap) && !b.held(Action::Zap));
     e = button(SDL_CONTROLLERBUTTONDOWN, SDL_CONTROLLER_BUTTON_LEFTSTICK); // a button the game has no use for
     CHECK(!b.translate(e));
 

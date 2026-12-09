@@ -43,7 +43,7 @@ namespace gp
         int modTickRate = 60;      // how often a mod's fine tick hooks run at most, a second: 30, 60, 120 or 240 (mods ask for a rate; this is the player's ceiling)
         bool mousePointing = true; // hover highlights and a click presses the menu entry under the cursor (the bar, the items, boxes, the title screens)
         bool mouse = false;        // the mouse plays the game: left button Select, middle Menu, right tap Cancel, right hold walks toward the cursor, wheel Up / Down
-        std::array<int, 7> keys{}; // the SDL scancodes of Up, Down, Left, Right, Select, Cancel and Menu; 0 = the default key
+        std::array<int, 8> keys{}; // the SDL scancodes of Up, Down, Left, Right, Select, Cancel, Menu and Zap; 0 = the default key
     };
 
     // The rates a mod's fine tick hooks can run at (Options: Mod Tick Rate)
@@ -129,8 +129,8 @@ namespace gp
             s.modTickRate = sanitizeTickRate(d.getInt("modTickRate", 60));
         if (d.has("windowMode"))
             s.windowMode = std::clamp(d.getInt("windowMode", 0), 0, kWindowModeCount - 1);
-        static const char *const kKeyNames[7] = {"key_up", "key_down", "key_left", "key_right", "key_select", "key_cancel", "key_menu"};
-        for (int a = 0; a < 7; ++a)
+        static const char *const kKeyNames[8] = {"key_up", "key_down", "key_left", "key_right", "key_select", "key_cancel", "key_menu", "key_zap"};
+        for (int a = 0; a < 8; ++a)
             if (d.has(kKeyNames[a]))
                 s.keys[size_t(a)] = d.getInt(kKeyNames[a], 0);
         return s;
@@ -158,20 +158,20 @@ namespace gp
         d.setInt("mouseWheel", s.mouseWheel ? 1 : 0);
         d.setInt("mousePointing", s.mousePointing ? 1 : 0);
         d.setInt("modTickRate", s.modTickRate);
-        static const char *const kKeyNames[7] = {"key_up", "key_down", "key_left", "key_right", "key_select", "key_cancel", "key_menu"};
-        for (int a = 0; a < 7; ++a)
+        static const char *const kKeyNames[8] = {"key_up", "key_down", "key_left", "key_right", "key_select", "key_cancel", "key_menu", "key_zap"};
+        for (int a = 0; a < 8; ++a)
             d.setInt(kKeyNames[a], s.keys[size_t(a)]);
         return saveToFile(path, d);
     }
 
     // ---- the options screen's rules ----
     // The list: music volume, sound effects volume, master volume, tutorials, interpolation, scale, scale mode, window mode,
-    // aspect ratio, retro audio, music playback, controller, mouse, the three mouse buttons, the wheel and menu pointing, the seven key bindings, Done. Only kOptVisible rows fit under the logo; the list scrolls to keep the selected row in view.
+    // aspect ratio, retro audio, music playback, controller, mouse, the three mouse buttons, the wheel and menu pointing, the eight key bindings, Done. Only kOptVisible rows fit under the logo; the list scrolls to keep the selected row in view.
     constexpr int kOptMusic = 0, kOptSfx = 1, kOptVolume = 2, kOptTutorials = 3, kOptInterpolate = 4, kOptScale = 5, kOptScaleMode = 6,
                   kOptWindowMode = 7, kOptAspect = 8, kOptRetro = 9, kOptLive = 10, kOptController = 11, kOptMouse = 12, kOptMouseLeft = 13, kOptMouseRight = 14, kOptMouseMiddle = 15, kOptMouseWheel = 16, kOptMousePointing = 17, kOptModTick = 18,
-                  kOptKeyFirst = 19, kOptKeyLast = 25, kOptDone = 26, kOptRows = 27;
+                  kOptKeyFirst = 19, kOptKeyLast = 26, kOptDone = 27, kOptRows = 28;
     // One more row after Done, only with debug mode on (game/debug_mode.hpp): the ROM's test mode (game/test_mode.hpp).
-    constexpr int kOptTestMode = 27, kOptRowsDebug = 28;
+    constexpr int kOptTestMode = 28, kOptRowsDebug = 29;
     constexpr int kOptVisible = 5;
     // Rows a mod added (options.add) sit between the last key row and Done, so Done and the debug row move down by their number `n`.
     constexpr int optDone(int n) { return kOptDone + n; }

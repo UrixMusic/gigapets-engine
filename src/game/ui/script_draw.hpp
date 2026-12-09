@@ -14,6 +14,20 @@
 #include "../../engine/render/sprite_cache.hpp" // AnimRef
 #include "../../mods/script_host.hpp"    // DrawCmd
 
+namespace gp
+{
+    // The pictures the walking world keeps for shaders when a mod asks (world.ground): the canvases "world:ground" and "world:mask" (null when there are none this frame).
+    struct WorldLayers
+    {
+        SDL_Texture *ground = nullptr, *mask = nullptr;
+    };
+    inline WorldLayers &worldLayers()
+    {
+        static WorldLayers w;
+        return w;
+    }
+} // namespace gp
+
 class ScriptDrawer
 {
 public:
@@ -162,7 +176,12 @@ public:
                     for (const auto &[sampler, canvasName] : c.shaderTex)
                     {
                         const auto it = canvases_.find(canvasName);
-                        if (it != canvases_.end() && it->second.tex)
+                        if (canvasName == "world:ground" || canvasName == "world:mask")
+                        {
+                            if (SDL_Texture *wt = canvasName == "world:ground" ? gp::worldLayers().ground : gp::worldLayers().mask)
+                                texs.emplace_back(sampler, wt);
+                        }
+                        else if (it != canvases_.end() && it->second.tex)
                             texs.emplace_back(sampler, it->second.tex);
                     }
                     shader(c, texs);

@@ -162,6 +162,53 @@ namespace gp
             musicVol_ = std::clamp(percent, 0, 100) / 100.f;
             unlock();
         }
+        // Music speed for a song that is a clip (a file, or a baked ROM song): 1 = as recorded; below 1 it plays slower and lower like a slowing tape.
+        void setMusicSpeed(float speed)
+        {
+            lock();
+            musicSpeed_ = std::clamp(speed, 0.25f, 4.f);
+            unlock();
+        }
+        // The same for a song played as it goes (setLive): the notes come at `tempo` times the written speed and are `semitones` higher or lower,
+        // each on its own and without stretching any sound. Both can change while it plays.
+        void setMusicTempo(float tempo)
+        {
+            lock();
+            liveTempo_ = std::clamp(tempo, 0.25f, 4.f);
+            unlock();
+        }
+        void setMusicPitch(float semitones)
+        {
+            lock();
+            livePitch_ = std::clamp(semitones, -24.f, 24.f);
+            unlock();
+        }
+        // A level for the music on top of its volume (0..1), for fading it by hand.
+        void setMusicFade(float f)
+        {
+            lock();
+            musicFade_ = std::clamp(f, 0.f, 1.f);
+            unlock();
+        }
+        // For a song played as it goes: instrument `from` plays as instrument `to` (the ROM's numbers 0..31), and the instruments in `mute` are
+        // left out. Both empty = as written.
+        void setMusicInstruments(const std::vector<std::pair<int, int>> &swaps, const std::vector<int> &mute)
+        {
+            std::array<int, 32> sw;
+            for (int i = 0; i < 32; ++i)
+                sw[size_t(i)] = i;
+            for (const auto &kv : swaps)
+                if (kv.first >= 0 && kv.first < 32 && kv.second >= 0 && kv.second < 32)
+                    sw[size_t(kv.first)] = kv.second;
+            uint32_t m = 0;
+            for (int i : mute)
+                if (i >= 0 && i < 32)
+                    m |= 1u << i;
+            lock();
+            liveSwap_ = sw;
+            liveMute_ = m;
+            unlock();
+        }
         void setSfxVolume(int percent)
         {
             lock();
@@ -171,7 +218,9 @@ namespace gp
 
         // A sound effect by the ROM's id.
         // volume is PlaySoundEffect's second argument (0..255; the ROM uses 0xbe, 0xc8, 0xff...).
-        void playSfx(int id, int volume = 255)
+        void playSfx(int id, int volume = 255) { playSfxPitched(id, volume, 0.f); }
+        // The same, `semitones` higher (and shorter) or lower, speed and pitch together (0 = as recorded).
+        void playSfxPitched(int id, int volume, float semitones)
         {
             if (!dev_)
                 return;
@@ -185,7 +234,7 @@ namespace gp
                 if (w.clip && w.id == id)
                     same = &w;
             Voice &v = same ? *same : freeVoice();
-            v = Voice{c, 0, false, false, id, std::clamp(volume, 0, 255) / 255.f};
+            v = Voice{c, 0, false, false, id, std::clamp(volume, 0, 255) / 255.f, semitones == 0.f ? 1.0 : std::pow(2.0, double(std::clamp(semitones, -48.f, 48.f)) / 12.0)};
             unlock();
         }
 
@@ -300,6 +349,7 @@ namespace gp
             bool loop = false, music = false;
             int id = -1;
             float gain = 1.f;
+            double rate = 1.0, frac = 0; // clip frames per output frame (a pitched sound effect, the music's speed) and the fraction of a frame played
         };
 
         void lock()
@@ -337,19 +387,28 @@ namespace gp
             for (Voice &v : voices_)
                 if (v.clip)
                 {
-                    v.pos = mixClip(*v.clip, v.pos, false, volume_ * sfxVol_ * v.gain, acc.data(), frames);
+                    v.pos = v.rate == 1.0 ? mixClip(*v.clip, v.pos, false, volume_ * sfxVol_ * v.gain, acc.data(), frames)
+                                          : mixClipRate(*v.clip, v.pos, v.frac, false, v.rate, volume_ * sfxVol_ * v.gain, acc.data(), frames);
                     if (v.pos >= v.clip->frames())
                         v = Voice{};
                 }
             if (musicVoice_.clip && musicOn_)
-                musicVoice_.pos = mixClip(*musicVoice_.clip, musicVoice_.pos, true, volume_ * musicVol_, acc.data(), frames);
+            {
+                if (musicSpeed_ == 1.f && musicVoice_.frac == 0)
+                    musicVoice_.pos = mixClip(*musicVoice_.clip, musicVoice_.pos, true, volume_ * musicVol_ * musicFade_, acc.data(), frames);
+                else
+                    musicVoice_.pos = mixClipRate(*musicVoice_.clip, musicVoice_.pos, musicVoice_.frac, true, double(musicSpeed_), volume_ * musicVol_ * musicFade_, acc.data(), frames);
+            }
             if (musicLive_ && musicOn_)
             {
                 std::vector<float> f(frames * 2, 0.f);
+                musicLive_->setTempo(liveTempo_);
+                musicLive_->setPitch(livePitch_);
+                musicLive_->setInstruments(liveSwap_, liveMute_);
                 musicLive_->render(f.data(), frames);
                 const float goal = liveGoal_.load(std::memory_order_acquire); // 0: the scan for how loud the song gets is still running
                 const float k = 1.f / (kRate * 0.7f);
-                const float level = volume_ * musicVol_ * liveBase_ * 32000.f;
+                const float level = volume_ * musicVol_ * musicFade_ * liveBase_ * 32000.f;
                 for (size_t i = 0; i < frames; ++i)
                 {
                     if (goal > 0)
@@ -844,6 +903,10 @@ namespace gp
         std::thread worker_;
         Voice musicVoice_;
         bool live_ = false;
+        float musicFade_ = 1.f;
+        std::array<int, 32> liveSwap_ = [] { std::array<int, 32> a{}; for (int i = 0; i < 32; ++i) a[size_t(i)] = i; return a; }();
+        uint32_t liveMute_ = 0;
+        float musicSpeed_ = 1.f, liveTempo_ = 1.f, livePitch_ = 0.f; // see setMusicSpeed / setMusicTempo / setMusicPitch
         int customGen_ = -1;      // the registry's generation the ROM engine's instruments were made from
         bool hadCustom_ = false;  // it holds mod instruments or drums
         std::unique_ptr<rau::SongPlayer> musicLive_; // the music playing as it goes (setLive), else null

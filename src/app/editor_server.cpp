@@ -395,7 +395,7 @@ namespace
                 return reply(c, 200, "application/json", lintLua(r.body));
             if (rel == "docs") // the modding guide, when it is there (next to the exe, or in modding/ while developing)
             {
-                for (const char *p : {"GigaPets-Modding.html", "modding/GigaPets-Modding.html"})
+                for (const char *p : {"GigaEngine-Modding.html", "modding/GigaEngine-Modding.html"})
                 {
                     std::ifstream f(p, std::ios::binary);
                     if (!f)
@@ -543,6 +543,8 @@ namespace
                 why = gp::exportPets(db, rom, dir);
             if (why.empty())
                 why = gp::exportItems(db, rom, dir);
+            if (why.empty())
+                why = gp::exportMiniPets(dir);
             if (why.empty())
                 why = gp::exportFonts(rom, dir);
             if (why.empty())

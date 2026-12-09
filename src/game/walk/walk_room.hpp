@@ -5,6 +5,7 @@
 // same as before. Include in walk.cpp after the types it uses (Pose, AnimStep, ItemMenu, AnimRef, WalkState, WalkServices).
 #pragma once
 #include <functional>
+#include "../minipet/minipet.hpp"
 #include <map>
 #include <memory>
 #include <vector>
@@ -58,6 +59,7 @@ struct RoomView
     // Sleeping, steps 30 yawn, 31 along the floor, 32 up the diagonal to the bed, 33 get in, 34 sleep cycles, 35 get out
     // (then 12, 13, 14 as after the bowl).
     int overId = -1, overTicks = 0; // the animation over the pet (the cure's rainbow bubbles), -1 = none
+    int thoughtIcon = -1, thoughtTicks = 0, refusePrize = 0; // the thought bubble after a refusal (icon tile, -1 = none), and why the pet refused (1 unhappy, 2 sick)
     RoomView() = default;
     RoomView(const RoomView &) = delete;
     RoomView &operator=(const RoomView &) = delete;
@@ -126,6 +128,11 @@ public:
     explicit RoomController(RoomEnv env) : RoomEnv(std::move(env)) {}
     void sfx(int id, int vol = 255) { sfxFn(id, vol); }
     std::function<void(int, int)> sfxFn;
+    // The mini-pet (game/minipet): set by runWalk after the controller is made.
+    std::function<void(float, float)> drawMiniPet; // it, at its spot in the room (camX, camY)
+    std::function<bool()> miniPetOut;              // a mini-pet is zapped in (IsMiniPetTrackingEnabled)
+    std::function<void()> miniPetTalk;             // Z on it (give / take items)
+    std::function<int()> miniPetHeight;            // GetMiniPetSpriteWidth: its sprite's height, for the arrow over it
     void playAnim(int aid, bool loop, int rate, Pose p, std::vector<AnimStep> next = {}) { playAnimFn(aid, loop, rate, p, std::move(next)); }
 
     // ---- player homes and hotels (EnterActivityAndRunLoop 0x04ab19); see room_scene.hpp ----
@@ -308,8 +315,50 @@ public:
     auto roomQuitRun()
     { startSleep(*room, true); }
 
+    // A refusal (RollPetRefusal gave 1 = unhappy or 2 = sick: StartPetActivity(0x10) = TickActor_RefusalEncounterSequence): the pet turns to the front
+    // if it was walking, shakes its head with its voice 0xc, and then the thought bubble goes up (sick for 2, mood for 1) unless one is already showing.
+    auto refusalBegin(RoomView &r)
+    {
+        r.eatAnim = gp::artOf(sp).refusalStyle;
+        r.eatFlip = false;
+        r.eatLoop = false;
+        r.eatFps = 14;
+        r.eatReverse = false;
+        r.animTicks = 0;
+        petSound(0xc, 0xff);
+        r.eatStep = 51;
+    }
+
+    auto startRoomRefusal(RoomView &r, int prize)
+    {
+        const bool turn = r.phase == RoomView::Phase::Walking || r.phase == RoomView::Phase::Settling;
+        r.phase = RoomView::Phase::Eating;
+        r.refusePrize = prize;
+        r.eatGivesHappy = false;
+        r.eatWash = false;
+        r.sleepQuit = false;
+        r.overId = -1;
+        if (turn)
+        {
+            r.eatAnim = gp::artOf(sp).turn90Style;
+            r.eatFlip = !r.faceLeft; // the art faces left
+            r.eatLoop = false;
+            r.eatFps = 14;
+            r.eatReverse = false;
+            r.animTicks = 0;
+            r.eatStep = 52;
+        }
+        else
+            refusalBegin(r);
+    }
+
     auto roomActivityRun(int id)
     {
+        if (id > 0x100 && id <= 0x102) // a refusal: 0x100 + why (see barHost.onActivity)
+        {
+            startRoomRefusal(*room, id - 0x100);
+            return true;
+        }
         if (id != 5 && id != gp::kWashActivity)
             return false;
         // the engine system "room.activity": a button of the house bar that starts a sequence (activity "sleep" or "wash"); cancel or replace and nothing starts (a mod may do its own)
@@ -527,6 +576,23 @@ public:
             if (done(gp::artOf(sp).turn90Style))
                 r.eatStep = 17;
             break;
+        case 52: // a refusal: the pet turns to the front first
+            if (done(gp::artOf(sp).turn90Style))
+                refusalBegin(r);
+            break;
+        case 51: // the head-shake, then the bubble
+            if (done(gp::artOf(sp).refusalStyle))
+            {
+                if (r.thoughtIcon < 0)
+                {
+                    r.thoughtIcon = r.refusePrize == 2 ? gp::kThoughtSickIcon : gp::kThoughtMoodIcon;
+                    r.thoughtTicks = 0;
+                }
+                r.phase = RoomView::Phase::Idle;
+                r.eatStep = 0;
+                r.animTicks = 0;
+            }
+            break;
         case 40: // a first-time message: the pet turns to the front first (TickActor_SettleFacing)
             if (done(gp::artOf(sp).turn90Style))
                 tutorialBegin(r);
@@ -743,6 +809,13 @@ public:
         // The diagonal in and out of the door meets the floor line here (StartPetActivity(3) and Pet_WalkOutAndBack).
         const int floorX = gp::kRoomDoorX + (gp::kRoomFloorY - gp::kRoomDoorY) * 2;
         ++r.visitTicks; // the visiting pet's idle keeps playing whatever the player is doing
+        if (r.thoughtIcon >= 0) // the refusal's thought bubble runs its course (5 s up, then it folds away)
+        {
+            const AnimRef G = animRefById("base:anim/" + std::to_string(gp::kThoughtAnimGrow) + "@28c");
+            const AnimRef H = animRefById("base:anim/" + std::to_string(gp::kThoughtAnimHold) + "@28c");
+            if (++r.thoughtTicks >= gp::kThoughtShowTicks && gp::thoughtView(r.thoughtTicks, int(G.size()), int(H.size())).done)
+                r.thoughtIcon = -1;
+        }
         if (r.phase == P::Placed) // the item is down: hold the room, then fade back to the inventory
         {
             if (++r.animTicks >= gp::kPlacedHoldTicks)
@@ -878,6 +951,7 @@ public:
                                  : r.nearby == gp::kDecorBowl      ? "bowl"
                                  : r.nearby == gp::kDecorVisitor   ? "visitor"
                                  : r.nearby == gp::kDecorBed       ? "bed"
+                                 : r.nearby == gp::kDecorMiniPet   ? "minipet"
                                                                    : nullptr;
             if (target)
             {
@@ -897,7 +971,9 @@ public:
                     else if (r.nearby == gp::kDecorVisitor) // Z on the visiting pet opens the item screen in mode 2 to give it items
                         startGive(r);
                     else if (r.nearby == gp::kDecorBed) // Z at the bed: sleep (activity 5)
-                        startSleep(r, false); });
+                        startSleep(r, false);
+                    else if (r.nearby == gp::kDecorMiniPet && miniPetTalk) // Z on the mini-pet: offer to give or take items
+                        miniPetTalk(); });
                 if (ran && r.nearby != gp::kDecorDoor)
                     return;
             }
@@ -914,6 +990,9 @@ public:
                        : -1;
         if (free)
             r.nearby = gp::visitRules(r.nearby, r.x, r.hasVisitor, r.forRent); // the visiting pet; a house for rent has only the door
+        // The mini-pet, in the player's own home only, while the pet's x is in its reach (EnterActivityAndRunLoop 0x04ab19)
+        if (free && miniPetOut && miniPetOut() && r.location == slot && r.x > gp::minipet::kRoomTalkMin && r.x <= gp::minipet::kRoomTalkMax)
+            r.nearby = gp::kDecorMiniPet;
         r.scroll = gp::roomScroll(r.scroll, r.x, gp::kRoomWidthTiles, W);
     }
 
@@ -985,6 +1064,8 @@ public:
         }
 
         // The pet whose home this is, in its settled-idle pose (drawn just before the player's pet, like the ROM does).
+        if (drawMiniPet && miniPetOut && miniPetOut())
+            drawMiniPet(scrollF, 0.f); // after the scenery, before the visiting pet and the pet (DrawMiniPetSpriteAtPosition(0x2ee, 0xaf))
         if (r.hasVisitor)
         {
             const gp::AnimChoice ac = gp::settledIdle(r.visitSpecies, true);
@@ -1060,6 +1141,35 @@ public:
                 SDL_RenderCopyF(ren, (*A.tex)[size_t(f)], nullptr, &rc);
             }
         }
+        if (r.thoughtIcon >= 0) // the thought bubble after a refusal (as outdoors, DrawActiveBubbles)
+        {
+            const AnimRef G = animRefById("base:anim/" + std::to_string(gp::kThoughtAnimGrow) + "@28c");
+            const AnimRef H = animRefById("base:anim/" + std::to_string(gp::kThoughtAnimHold) + "@28c");
+            const gp::ThoughtView v = gp::thoughtView(r.thoughtTicks, int(G.size()), int(H.size()));
+            const AnimRef &A = v.anim == gp::kThoughtAnimHold ? H : G;
+            if (!v.done && A.size())
+            {
+                const int f = std::min(v.frame, int(A.size()) - 1);
+                const gp::SpriteFrame &s = A.anim->frames[size_t(f)];
+                const gp::BubbleOffset bo = gp::thoughtOffset(sp, 2, -1);
+                const float bx = rx - scrollF + bo.dx + offX, by = ry + bo.dy + gp::bubbleLower(sp) + offY;
+                SDL_FRect rc{bx - s.anchorX + s.dx, by - s.anchorY + s.dy, float(s.w), float(s.h)};
+                SDL_SetTextureBlendMode((*A.tex)[size_t(f)], SDL_BLENDMODE_BLEND);
+                SDL_SetTextureAlphaMod((*A.tex)[size_t(f)], 175); // the shadow layer: translucent
+                SDL_RenderCopyF(ren, (*A.tex)[size_t(f)], nullptr, &rc);
+                if (v.icon)
+                {
+                    const AnimRef I = animRefById(gp::uiSpriteId(r.thoughtIcon, 0x28c));
+                    if (I.size())
+                    {
+                        const gp::SpriteFrame &t = I.anim->frames[0];
+                        SDL_FRect ic{bx + gp::kThoughtIconDX - t.anchorX + t.dx, by + gp::kThoughtIconDY - t.anchorY + t.dy, float(t.w), float(t.h)};
+                        SDL_SetTextureBlendMode((*I.tex)[0], SDL_BLENDMODE_BLEND);
+                        SDL_RenderCopyF(ren, (*I.tex)[0], nullptr, &ic);
+                    }
+                }
+            }
+        }
         drawLayer(petSide(true));
         drawLayer(r.sprites.afterPet);
 
@@ -1081,7 +1191,12 @@ public:
                     have = true;
                 }
             }
-            else if (r.nearby < int(r.table.size()))
+            else if (r.nearby == gp::kDecorMiniPet && miniPetHeight)
+            {
+                mp = {gp::minipet::kRoomX, std::max(gp::minipet::kRoomY - miniPetHeight(), gp::kSelectorMinY)}; // over its head, never above y = 0x32
+                have = true;
+            }
+            else if (r.nearby >= 0 && r.nearby < int(r.table.size()))
             {
                 const gp::RoomDecoration &e = r.table[size_t(r.nearby)];
                 const AnimRef D = animRefById(uiIdP(e.sprite, e.palette));

@@ -2,7 +2,7 @@
 #pragma once
 #include "../../content/db.hpp"
 #include "../pet/player.hpp"
-#include "../npc/fixed_spawn.hpp"   // offeredKey
+#include "../npc/fixed_spawn.hpp"   // kingReturnedKey
 #include <functional>
 
 namespace gp
@@ -13,21 +13,21 @@ namespace gp
     {
         for (const Id &it : s.items)
         {
-            if (held(it) < 1 || p.hasFlag(offeredKey(it)))
+            if (held(it) < 1 || p.hasFlag(kingReturnedKey(it)))
                 continue;
-            p.setFlag(offeredKey(it));
+            p.setFlag(kingReturnedKey(it));
             return it;
         }
         return {};
     }
 
-    // CountItemOfferedFlagsSet / CountLegacyFlagsSet: how many of the set's items are already handed over (counting the king's
+    // CountKingItemsReturned / CountFlowersGivenToGardenia: how many of the set's items are already handed over (counting the king's
     // auto-marked one).
     inline int offeredCount(const OfferSetDef &s, const Player &p)
     {
         int n = 0;
         for (const Id &it : s.items)
-            n += p.hasFlag(offeredKey(it)) ? 1 : 0;
+            n += p.hasFlag(kingReturnedKey(it)) ? 1 : 0;
         return n;
     }
 
@@ -41,6 +41,6 @@ namespace gp
     inline void autoMarkOffers(const OfferSetDef &s, int questCounter, Player &p)
     {
         if (s.autoMarkAfterQuests > 0 && !s.autoMarkItem.empty() && questCounter >= s.autoMarkAfterQuests)
-            p.setFlag(offeredKey(s.autoMarkItem));
+            p.setFlag(kingReturnedKey(s.autoMarkItem));
     }
 }

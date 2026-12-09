@@ -1,4 +1,4 @@
-// keybinds.hpp - which key does what: Up, Down, Left, Right, Select, Cancel and Menu.
+// keybinds.hpp - which key does what: Up, Down, Left, Right, Select, Cancel, Menu and Zap.
 //
 // The game's code reads those seven keys in a lot of places as SDL's arrow keys, Z, X and Enter. Rather than change every place,
 // canonical() turns a rebound key into the default key of its action: a key bound to Select reads as Z, one bound to Menu as
@@ -29,13 +29,14 @@ namespace gp
         Select,
         Cancel,
         Menu,
+        Zap, // plugs the mini-pet in or out (game/minipet)
         kCount
     };
     constexpr int kActionCount = int(Action::kCount);
     constexpr SDL_Scancode kDefaultKeys[kActionCount] = {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
-                                                         SDL_SCANCODE_Z,  SDL_SCANCODE_X,    SDL_SCANCODE_RETURN};
-    constexpr SDL_Keycode kCanonicalKeys[kActionCount] = {SDLK_UP, SDLK_DOWN, SDLK_LEFT, SDLK_RIGHT, SDLK_z, SDLK_x, SDLK_RETURN};
-    constexpr const char *kActionNames[kActionCount] = {"Up", "Down", "Left", "Right", "Select", "Cancel", "Menu"};
+                                                         SDL_SCANCODE_Z,  SDL_SCANCODE_X,    SDL_SCANCODE_RETURN, SDL_SCANCODE_C};
+    constexpr SDL_Keycode kCanonicalKeys[kActionCount] = {SDLK_UP, SDLK_DOWN, SDLK_LEFT, SDLK_RIGHT, SDLK_z, SDLK_x, SDLK_RETURN, SDLK_c};
+    constexpr const char *kActionNames[kActionCount] = {"Up", "Down", "Left", "Right", "Select", "Cancel", "Menu", "Zap"};
 
     class KeyBinds
     {
